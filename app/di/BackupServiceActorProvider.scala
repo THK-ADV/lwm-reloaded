@@ -2,7 +2,7 @@ package di
 
 import java.io.File
 
-import akka.actor.{ActorRef, ActorSystem}
+import org.apache.pekko.actor.{ActorRef, ActorSystem}
 import javax.inject.{Inject, Provider, Singleton}
 import play.api.Configuration
 import service.actor.BackupServiceActor

@@ -2,7 +2,7 @@ package service.actor
 
 import java.time.LocalTime
 
-import akka.actor.{ActorRef, ActorSystem}
+import org.apache.pekko.actor.{ActorRef, ActorSystem}
 import di.{BackupServiceActorAnnotation, BlacklistApiServiceActorAnnotation, SemesterCreationActorAnnotation}
 import javax.inject.{Inject, Named}
 

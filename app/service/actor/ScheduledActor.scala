@@ -2,7 +2,7 @@ package service.actor
 
 import java.time.LocalTime
 
-import akka.actor.ActorRef
+import org.apache.pekko.actor.ActorRef
 
 import scala.util.Try
 

@@ -1,6 +1,6 @@
 package service.actor
 
-import akka.actor.{Actor, ActorLogging, Props}
+import org.apache.pekko.actor.{Actor, ActorLogging, Props}
 import javax.inject.{Inject, Singleton}
 import service.SemesterService
 

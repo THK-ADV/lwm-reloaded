@@ -1,6 +1,6 @@
 package di
 
-import akka.actor.{ActorRef, ActorSystem}
+import org.apache.pekko.actor.{ActorRef, ActorSystem}
 import dao.BlacklistDao
 import javax.inject.{Inject, Provider, Singleton}
 import play.api.Configuration

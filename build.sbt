@@ -1,5 +1,5 @@
 lazy val slickVersion = "3.4.1"
-lazy val mailVersion = "9.1.0"
+lazy val mailVersion = "10.1.0"
 
 lazy val root = (project in file("."))
   .enablePlugins(PlayScala)
@@ -19,14 +19,14 @@ lazy val root = (project in file("."))
 
 lazy val testDependencies = Seq(
   "org.scalatest" %% "scalatest" % "3.2.20" % Test,
-  "org.scalatestplus.play" %% "scalatestplus-play" % "6.0.2" % Test,
+  "org.scalatestplus.play" %% "scalatestplus-play" % "7.0.2" % Test,
   "org.scalatestplus" %% "scalacheck-1-20" % "3.2.20.0" % Test,
   "org.scalatestplus" %% "mockito-5-23" % "3.2.20.0" % Test,
-  "com.typesafe.akka" %% "akka-testkit" % play.core.PlayVersion.akkaVersion % Test
+  "org.apache.pekko" %% "pekko-testkit" % play.core.PlayVersion.pekkoVersion % Test
 )
 
 lazy val lwmDependencies = Seq(
-  "com.typesafe.play" %% "play-json" % "2.10.8",
+  "org.playframework" %% "play-json" % "3.0.6",
   "commons-io" % "commons-io" % "2.6",
   "org.apache.poi" % "poi" % "4.1.2",
   "joda-time" % "joda-time" % "2.12.2"
@@ -46,6 +46,6 @@ lazy val keycloakDependencies = Seq(
 )
 
 lazy val mailDependencies = Seq(
-  "com.typesafe.play" %% "play-mailer" % mailVersion,
-  "com.typesafe.play" %% "play-mailer-guice" % mailVersion
+  "org.playframework" %% "play-mailer" % mailVersion,
+  "org.playframework" %% "play-mailer-guice" % mailVersion
 )

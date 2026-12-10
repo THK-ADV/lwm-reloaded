@@ -1,6 +1,6 @@
 package controllers
 
-import akka.actor.ActorSystem
+import org.apache.pekko.actor.ActorSystem
 import controllers.helper.{
   AttributeFilter,
   ResultOps,

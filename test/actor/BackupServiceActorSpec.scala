@@ -2,8 +2,8 @@ package actor
 
 import java.io.File
 
-import akka.actor.ActorSystem
-import akka.testkit.{ImplicitSender, TestKit}
+import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.testkit.{ImplicitSender, TestKit}
 import base.TestBaseDefinition
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.when

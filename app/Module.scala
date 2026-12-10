@@ -1,4 +1,4 @@
-import akka.actor.ActorRef
+import org.apache.pekko.actor.ActorRef
 import auth.{KeycloakAuthorization, OAuthAuthorization}
 import com.google.inject.AbstractModule
 import com.google.inject.name.Names

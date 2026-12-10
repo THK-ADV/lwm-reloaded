@@ -1,7 +1,7 @@
 package actor
 
-import akka.actor.ActorSystem
-import akka.testkit.{ImplicitSender, TestKit}
+import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.testkit.{ImplicitSender, TestKit}
 import base.TestBaseDefinition
 import dao.{AbstractDaoSpec, BlacklistDao}
 import org.mockito.ArgumentMatchers.any
