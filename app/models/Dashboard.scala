@@ -3,7 +3,6 @@ package models
 import database.helper.LdapUserStatus
 import service.dashboard.{DashboardEvaluationResult, DashboardGroupLabel}
 
-import scala.collection.Seq
 
 sealed trait Dashboard {
   def user: User

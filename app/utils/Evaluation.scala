@@ -1,8 +1,5 @@
 package utils
 
-import scalaz.Monoid
-import scalaz.syntax.monoid._
-
 import scala.language.reflectiveCalls
 
 object Evaluation {
@@ -10,9 +7,9 @@ object Evaluation {
 
   def withValue[E, V](v: V): Evaluation[E, V] = Evaluation(List.empty[E], v)
 
-  def withError[E, V: Monoid](e: List[E]): Evaluation[E, V] = Evaluation(e, mzero[V])
+  def withError[E, V: Numeric](e: List[E]): Evaluation[E, V] = Evaluation(e, Numeric[V].zero)
 
-  def empty[E, V: Monoid]: Evaluation[E, V] = Evaluation(List.empty[E], mzero[V])
+  def empty[E, V: Numeric]: Evaluation[E, V] = Evaluation(List.empty[E], Numeric[V].zero)
 }
 
 sealed case class Evaluation[+E, +V](err: List[E], value: V) {

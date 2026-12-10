@@ -198,7 +198,7 @@ final class ScheduleEntryDaoSpec
 
   private def createCopy(labwork: LabworkDb): LabworkDb = {
     val labwork2 = labwork.copy(id = UUID.randomUUID)
-    runAsync(TableQuery[LabworkTable].forceInsert(labwork2))(_ => Unit)
+    runAsync(TableQuery[LabworkTable].forceInsert(labwork2))(_ => ())
     labwork2
   }
 

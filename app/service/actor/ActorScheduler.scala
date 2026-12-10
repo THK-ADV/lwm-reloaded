@@ -59,6 +59,6 @@ object ActorScheduler {
   }
 
   def schedule(system: ActorSystem, scheduled: ScheduledActor): Unit = {
-    system.scheduler.schedule(delayUntil(scheduled.fireTime), interval, scheduled.actor, scheduled.message)(system.dispatcher)
+    system.scheduler.scheduleAtFixedRate(delayUntil(scheduled.fireTime), interval, scheduled.actor, scheduled.message)(system.dispatcher)
   }
 }

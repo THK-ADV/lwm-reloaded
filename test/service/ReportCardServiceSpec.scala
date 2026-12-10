@@ -6,10 +6,10 @@ import base.TestBaseDefinition
 import models.{genesis, _}
 import models.genesis.{ScheduleEntryGen, ScheduleGen}
 import org.joda.time.{DateTime, LocalDate, LocalTime}
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 import database.ReportCardEvaluationDb
 
-final class ReportCardServiceSpec extends WordSpec with TestBaseDefinition {
+final class ReportCardServiceSpec extends AnyWordSpec with TestBaseDefinition {
 
   import utils.LwmDateTime._
   import models.ReportCardEntryType._

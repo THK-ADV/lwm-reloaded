@@ -47,9 +47,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       _ <- groupDap.invalidateMany(gs.map(_.id).toList)
       crds <- reportCardEntryDao.get()
       _ <- reportCardEntryDao.invalidateMany(crds.map(_.id).toList)
-    } yield Unit
+    } yield ()
 
-    async(clear)(_ => Unit)
+    async(clear)(_ => ())
   }
 
   "A LwmServiceDao" should {
@@ -71,10 +71,10 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         createReportCardEntries(groups).filterNot(_.labwork == labwork.id)
       val application = LabworkApplicationDb(labwork.id, student.id, Set.empty)
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => Unit)
-      async(groupDap.createMany(groups))(_ => Unit)
-      async(reportCardEntryDao.createMany(reportCardEntries))(_ => Unit)
-      async(labworkApplicationDao.create(application))(_ => Unit)
+      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
+      async(groupDap.createMany(groups))(_ => ())
+      async(reportCardEntryDao.createMany(reportCardEntries))(_ => ())
+      async(labworkApplicationDao.create(application))(_ => ())
 
       val destGrp = groups.find(_.labwork == labwork.id).get
 
@@ -111,9 +111,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       val reportCardEntries =
         createReportCardEntries(groups).filterNot(_.labwork == labwork.id)
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => Unit)
-      async(groupDap.createMany(groups))(_ => Unit)
-      async(reportCardEntryDao.createMany(reportCardEntries))(_ => Unit)
+      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
+      async(groupDap.createMany(groups))(_ => ())
+      async(reportCardEntryDao.createMany(reportCardEntries))(_ => ())
 
       val destGrp = groups.find(_.labwork == labwork.id).get
 
@@ -146,9 +146,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       val groups = createGroups
       val reportCardEntries = createReportCardEntries(groups)
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => Unit)
-      async(groupDap.createMany(groups))(_ => Unit)
-      async(reportCardEntryDao.createMany(reportCardEntries))(_ => Unit)
+      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
+      async(groupDap.createMany(groups))(_ => ())
+      async(reportCardEntryDao.createMany(reportCardEntries))(_ => ())
 
       val destGrp = groups.find(_.labwork == labwork.id).get
 
@@ -210,10 +210,10 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       val reportCardEntries =
         createReportCardEntries(groups).filterNot(_.labwork == labwork.id)
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => Unit)
-      async(groupDap.createMany(groups))(_ => Unit)
-      async(reportCardEntryDao.createMany(reportCardEntries))(_ => Unit)
-      async(groupDap.update(added))(_ => Unit)
+      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
+      async(groupDap.createMany(groups))(_ => ())
+      async(reportCardEntryDao.createMany(reportCardEntries))(_ => ())
+      async(groupDap.update(added))(_ => ())
 
       async(
         dao.insertStudentToGroup(student.id, labwork.id, destGrp.id).failed
@@ -242,10 +242,10 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       val reportCardEntries = createReportCardEntries(groups)
       val application = LabworkApplicationDb(labwork.id, student.id, Set.empty)
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => Unit)
-      async(groupDap.createMany(groups))(_ => Unit)
-      async(reportCardEntryDao.createMany(reportCardEntries))(_ => Unit)
-      async(labworkApplicationDao.create(application))(_ => Unit)
+      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
+      async(groupDap.createMany(groups))(_ => ())
+      async(reportCardEntryDao.createMany(reportCardEntries))(_ => ())
+      async(labworkApplicationDao.create(application))(_ => ())
 
       async(dao.removeStudentFromGroup(student.id, labwork.id, group.id)) {
         case (deletedGrp, deletedLapp, deletedCards) =>
@@ -292,10 +292,10 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         createReportCardEntries(groups).filterNot(_.labwork == labwork.id)
       val application = LabworkApplicationDb(labwork.id, student.id, Set.empty)
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => Unit)
-      async(groupDap.createMany(groups))(_ => Unit)
-      async(reportCardEntryDao.createMany(reportCardEntries))(_ => Unit)
-      async(labworkApplicationDao.create(application))(_ => Unit)
+      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
+      async(groupDap.createMany(groups))(_ => ())
+      async(reportCardEntryDao.createMany(reportCardEntries))(_ => ())
+      async(labworkApplicationDao.create(application))(_ => ())
 
       async(dao.removeStudentFromGroup(student.id, labwork.id, group.id)) {
         case (deletedGrp, deletedLapp, deletedCards) =>
@@ -335,8 +335,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         .find(g => g.labwork == labwork.id && !g.members.contains(student.id))
         .get
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => Unit)
-      async(groupDap.createMany(groups))(_ => Unit)
+      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
+      async(groupDap.createMany(groups))(_ => ())
 
       async(
         dao.removeStudentFromGroup(student.id, labwork.id, group.id).failed
@@ -362,8 +362,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       group = group.copy(members = group.members + student.id)
       groups = groups.map(g => if (g.id == group.id) group else g)
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => Unit)
-      async(groupDap.createMany(groups))(_ => Unit)
+      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
+      async(groupDap.createMany(groups))(_ => ())
 
       async(
         dao.removeStudentFromGroup(student.id, labwork.id, group.id).failed
@@ -389,8 +389,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       group = group.copy(members = Set(student.id))
       groups = groups.map(g => if (g.id == group.id) group else g)
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => Unit)
-      async(groupDap.createMany(groups))(_ => Unit)
+      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
+      async(groupDap.createMany(groups))(_ => ())
 
       async(
         dao.removeStudentFromGroup(student.id, labwork.id, group.id).failed
@@ -424,9 +424,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         else e
       )
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => Unit)
-      async(groupDap.createMany(groups))(_ => Unit)
-      async(reportCardEntryDao.createMany(reportCardEntries))(_ => Unit)
+      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
+      async(groupDap.createMany(groups))(_ => ())
+      async(reportCardEntryDao.createMany(reportCardEntries))(_ => ())
 
       async(
         dao.moveStudentToGroup(
@@ -482,9 +482,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         e.labwork == labwork.id && e.student == student.id
       )
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => Unit)
-      async(groupDap.createMany(groups))(_ => Unit)
-      async(reportCardEntryDao.createMany(reportCardEntries))(_ => Unit)
+      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
+      async(groupDap.createMany(groups))(_ => ())
+      async(reportCardEntryDao.createMany(reportCardEntries))(_ => ())
 
       async(
         dao
@@ -516,9 +516,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         groups.find(g => g.id != srcGroup.id && g.labwork == labwork.id).get
       val reportCardEntries = createReportCardEntries(groups)
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => Unit)
-      async(groupDap.createMany(groups))(_ => Unit)
-      async(reportCardEntryDao.createMany(reportCardEntries))(_ => Unit)
+      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
+      async(groupDap.createMany(groups))(_ => ())
+      async(reportCardEntryDao.createMany(reportCardEntries))(_ => ())
 
       async(
         dao
@@ -549,8 +549,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       val destGroup =
         groups.find(g => g.id != srcGroup.id && g.labwork == labwork.id).get
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => Unit)
-      async(groupDap.createMany(groups))(_ => Unit)
+      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
+      async(groupDap.createMany(groups))(_ => ())
 
       async(
         dao
@@ -584,9 +584,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         if (e.assignmentIndex == 1) e.copy(assignmentIndex = -1) else e
       )
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => Unit)
-      async(groupDap.createMany(groups))(_ => Unit)
-      async(reportCardEntryDao.createMany(reportCardEntries))(_ => Unit)
+      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
+      async(groupDap.createMany(groups))(_ => ())
+      async(reportCardEntryDao.createMany(reportCardEntries))(_ => ())
 
       async(
         dao

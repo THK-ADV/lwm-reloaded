@@ -7,12 +7,9 @@ import models.{genesis, _}
 import models.genesis.{Conflict, ScheduleEntryGen, ScheduleGen}
 import models.helper.TimetableDateEntry
 import org.joda.time._
-import scalaz.Functor
 import service.ScheduleService.{Crossover, Evaluator, Mutator}
 import utils.Evaluation._
 import utils.date.DateTimeOps._
-import utils.Ops.FunctorInstances.setF
-import utils.Ops.MonoidInstances.intM
 import utils.TypeClasses.{Cross, Eval, Mutate}
 import utils.{Gen, Genesis}
 
@@ -65,7 +62,7 @@ object ScheduleService {
 
   def eval(f: ScheduleGen => Evaluation) = Eval.instance[ScheduleGen, Conflict, Int](f)
 
-  def swap[A, F[X]](f: F[A])(left: A, right: A)(implicit F: Functor[F]): F[A] = F.map(f) {
+  def swap[A](set: Set[A])(left: A, right: A): Set[A] = set map {
     case x if x == left => right
     case y if y == right => left
     case z => z

@@ -2,10 +2,10 @@ package controllers.helper
 
 import auth.UserToken
 import base.TestBaseDefinition
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 import play.api.test.FakeRequest
 
-class RequestOpsSpec extends WordSpec with TestBaseDefinition with RequestOps {
+class RequestOpsSpec extends AnyWordSpec with TestBaseDefinition with RequestOps {
 
   "A RequestOpsSpec" should {
     "build query strings by using paths" in {

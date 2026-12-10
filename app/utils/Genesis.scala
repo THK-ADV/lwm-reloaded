@@ -2,14 +2,13 @@ package utils
 
 import utils.TypeClasses._
 import utils.Gen._
-import scalaz.Monoid
 import scala.util.Random._
 
 object Genesis {
 
   type GenAcc[A, E, V] = (Vector[Gen[A, E, V]], List[Evaluation[E, V]])
 
-  def byVariation[A, E, V: Monoid](pop: Vector[A], span: Int, n: Int = 10)
+  def byVariation[A, E, V: Numeric](pop: Vector[A], span: Int, n: Int = 10)
                                   (f: List[Evaluation[E, V]] => Boolean)
                                   (implicit
                                    e: Eval[A, E, V],
@@ -23,7 +22,7 @@ object Genesis {
   }
 
 
-  def byTaking[A, E, V: Monoid](pop: Vector[A], span: Int, n: Int = 10)
+  def byTaking[A, E, V: Numeric](pop: Vector[A], span: Int, n: Int = 10)
                                (implicit
                                 e: Eval[A, E, V],
                                 z: Zero[V],
@@ -34,7 +33,7 @@ object Genesis {
     attempt(lift[A, E, V](pop), span)((a, b) => (a.elem, b))(take(n) andThen replicate(size))
   }
 
-  def attempt[A, E, V: Monoid, C](ind: Vector[Gen[A, E, V]], times: Int)
+  def attempt[A, E, V, C](ind: Vector[Gen[A, E, V]], times: Int)
                                  (f: (Gen[A, E, V], Int) => C) //what to return
                                  (g: GenAcc[A, E, V] => Vector[Gen[A, E, V]]) //transformation from one generation to the other
                                  (implicit
@@ -58,9 +57,9 @@ object Genesis {
 
   def best[A, E, V](v: Vector[Gen[A, E, V]])(implicit ord: Ordering[V]): Gen[A, E, V] = v minBy (_.evaluate.value)
 
-  def evaluate[A, E, V: Monoid](v: Vector[Gen[A, E, V]])(implicit ef: Eval[A, E, V]): Vector[Gen[A, E, V]] = v map (_ evaluate ef.apply)
+  def evaluate[A, E, V](v: Vector[Gen[A, E, V]])(implicit ef: Eval[A, E, V]): Vector[Gen[A, E, V]] = v map (_ evaluate ef.apply)
 
-  def lift[A, E, V: Monoid](v: Vector[A]): Vector[Gen[A, E, V]] = v map withValue[A, E, V]
+  def lift[A, E, V: Numeric](v: Vector[A]): Vector[Gen[A, E, V]] = v map withValue[A, E, V]
 
   def take[A, E, V](n: Int)(implicit ord: Ordering[V]): GenAcc[A, E, V] => GenAcc[A, E, V] = {
     case (v, l) => (v sortBy (_.evaluate.value) take n, l)
@@ -69,14 +68,14 @@ object Genesis {
   def replicateWith[A, E, V](times: Int)
                             (f: List[Evaluation[E, V]] => Boolean)
                             (implicit
-                             mon: Monoid[V],
+                             num: Numeric[V],
                              mut: (Mutate[A, E, V], Mutate[A, E, V]),
                              cross: (Cross[A, E, V], Cross[A, E, V])): GenAcc[A, E, V] => Vector[Gen[A, E, V]] = {
-    case (v, l) if f(l) => replicate(times)(mon, mut._2, cross._2)((v, l))
-    case (v, l) => replicate(times)(mon, mut._1, cross._1)((v, l))
+    case (v, l) if f(l) => replicate(times)(num, mut._2, cross._2)((v, l))
+    case (v, l) => replicate(times)(num, mut._1, cross._1)((v, l))
   }
 
-  def replicate[A, E, V: Monoid](times: Int)(implicit mut: Mutate[A, E, V], cross: Cross[A, E, V]): GenAcc[A, E, V] => Vector[Gen[A, E, V]] = {
+  def replicate[A, E, V: Numeric](times: Int)(implicit mut: Mutate[A, E, V], cross: Cross[A, E, V]): GenAcc[A, E, V] => Vector[Gen[A, E, V]] = {
     case (v, _) =>
       println(v.map(_.evaluate.value))
 
@@ -84,7 +83,7 @@ object Genesis {
         case (vec, _) =>
           val s = vec.size
 
-          if (nextBoolean)
+          if (nextBoolean())
             vec :+ vec(nextInt(s)).fold((a, e) => withValue[A, E, V](mut(a, e)))
           else {
             val (l, r) = cross(vec(nextInt(s)).fold((_, _)), vec(nextInt(s)).fold((_, _)))
@@ -95,7 +94,7 @@ object Genesis {
 }
 
 object Gen {
-  def withValue[A, E, V: Monoid](v: A) = Gen(v, Evaluation.empty[E, V])
+  def withValue[A, E, V: Numeric](v: A) = Gen(v, Evaluation.empty[E, V])
 }
 
 case class Gen[A, E, V](elem: A, evaluate: Evaluation[E, V]) {

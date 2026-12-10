@@ -10,10 +10,10 @@ import scala.concurrent.{ExecutionContext, Future}
 class Webservice @Inject()(ws: WSClient, applicationLifecycle: ApplicationLifecycle) {
 
   def get[A](url: String)(parse: JsValue => A)(implicit executor: ExecutionContext): Future[A] =
-    ws.url(url).get.map(resp => parse(resp.json))
+    ws.url(url).get().map(resp => parse(resp.json))
 
   def getWithToken[A](url: String, token: String)(parse: JsValue => A)(implicit executor: ExecutionContext): Future[A] =
-    ws.url(url).addHttpHeaders("Authorization" -> token).get.map(resp => parse(resp.json))
+    ws.url(url).addHttpHeaders("Authorization" -> token).get().map(resp => parse(resp.json))
 
   def postWithToken[A](url: String, token: String, body: JsValue)(parse: JsValue => A)(implicit executor: ExecutionContext): Future[A] =
     ws.url(url).addHttpHeaders("Authorization" -> token, "Content-Type" -> "application/json").post(body).map(resp => parse(resp.json))

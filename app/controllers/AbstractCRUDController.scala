@@ -88,11 +88,8 @@ abstract class AbstractCRUDController[Protocol, T <: Table[DbModel] with UniqueT
   }
 
   protected def allWithFilter[A](f: (List[TableFilterPredicate], DefaultAttributes) => Future[Result])(implicit request: Request[AnyContent]): Future[Result] = {
-    import utils.Ops.MonadInstances.tryM
-    import utils.Ops._
-
     val (queryString, defaults) = extractAttributes(request.queryString)
-    val filter = makeTableFilter(queryString).sequence
+    val filter = Try(makeTableFilter(queryString).map(_.get))
 
     for {
       filter <- Future.fromTry(filter)

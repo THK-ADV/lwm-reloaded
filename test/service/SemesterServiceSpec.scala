@@ -1,12 +1,12 @@
 package service
 
 import base.{AsyncSpec, LwmFakeApplication, TestBaseDefinition}
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.inject.guice.GuiceableModule
 import service.actor.NaturalDescribableYear
 
-class SemesterServiceSpec extends WordSpec with TestBaseDefinition with GuiceOneAppPerSuite {
+class SemesterServiceSpec extends AnyWordSpec with TestBaseDefinition with GuiceOneAppPerSuite {
 
   private val service = app.injector.instanceOf(classOf[SemesterService])
 

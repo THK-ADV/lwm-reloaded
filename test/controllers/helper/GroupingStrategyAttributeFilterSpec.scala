@@ -1,9 +1,9 @@
 package controllers.helper
 
 import base.TestBaseDefinition
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 
-class GroupingStrategyAttributeFilterSpec extends WordSpec with TestBaseDefinition with AttributeFilter with GroupingStrategyAttributeFilter {
+class GroupingStrategyAttributeFilterSpec extends AnyWordSpec with TestBaseDefinition with AttributeFilter with GroupingStrategyAttributeFilter {
 
   import service.GroupingStrategy._
 

@@ -2,10 +2,10 @@ package controllers.helper
 
 import base.TestBaseDefinition
 import org.joda.time.DateTime
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 import utils.date.DateTimeOps.DateTimeConverter
 
-final class AttributeFilterSpec extends WordSpec with TestBaseDefinition with AttributeFilter {
+final class AttributeFilterSpec extends AnyWordSpec with TestBaseDefinition with AttributeFilter {
 
   private val attributes = Map(
     "firstAttribute" -> Seq("firstValue"),

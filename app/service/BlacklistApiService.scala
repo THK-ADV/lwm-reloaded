@@ -26,7 +26,7 @@ final class BlacklistApiServiceImpl @Inject()(ws: Webservice) extends BlacklistA
 
   def parse(json: JsValue, year: Int): List[BlacklistDb] = {
     val blacklists = for {
-      (key, value) <- json.asOpt[JsObject].fold(Seq.empty[(String, JsValue)])(_.fields) if (value \ "datum").isDefined
+      (key, value) <- json.asOpt[JsObject].toList.flatMap(_.fields) if (value \ "datum").isDefined
       dateString = (value \ "datum").as[String]
       date = LocalDate.parse(dateString, dateFormatter)
     } yield BlacklistDb.entireDay(legalHolidayLabel(year, key), date, global = true)

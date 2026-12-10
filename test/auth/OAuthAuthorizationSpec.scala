@@ -1,13 +1,13 @@
 package auth
 
 import base.{LwmFakeApplication, TestBaseDefinition}
-import org.scalatest.WordSpec
-import org.scalatest.mockito.MockitoSugar
+import org.scalatest.wordspec.AnyWordSpec
+import org.scalatestplus.mockito.MockitoSugar
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.inject.guice.GuiceableModule
 import play.api.test.FakeRequest
 
-class OAuthAuthorizationSpec extends WordSpec with TestBaseDefinition with GuiceOneAppPerSuite with LwmFakeApplication with MockitoSugar {
+class OAuthAuthorizationSpec extends AnyWordSpec with TestBaseDefinition with GuiceOneAppPerSuite with LwmFakeApplication with MockitoSugar {
 
   val auth = app.injector.instanceOf(classOf[OAuthAuthorization])
 

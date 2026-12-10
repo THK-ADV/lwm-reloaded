@@ -63,17 +63,17 @@ object AbstractDaoSpec {
       ReportCardEntryTypeDb(reportCardEntry, entryType.entryType)
     }.toSet
 
-  final def takeSomeOf[A](traversable: Traversable[A]) = if (
+  final def takeSomeOf[A](traversable: Iterable[A]) = if (
     traversable.isEmpty
   ) traversable
   else traversable.take(nextInt(traversable.size - 1) + 1)
 
-  final def takeOneOf[A](traversable: Traversable[A]) = shuffle(
+  final def takeOneOf[A](traversable: Iterable[A]) = shuffle(
     traversable
   ).head
 
   final def populateBlacklists(amount: Int) = (0 until amount).map { i =>
-    val global = nextBoolean
+    val global = nextBoolean()
 
     val (date, start, end) = {
       val date = LocalDate.now.plusDays(i)
@@ -295,7 +295,7 @@ object AbstractDaoSpec {
         takeOneOf(labworks).id,
         i.toString,
         nextInt(10) + 1,
-        (if (nextBoolean) BoolBased else IntBased).toString
+        (if (nextBoolean()) BoolBased else IntBased).toString
       )
     }.toList
 

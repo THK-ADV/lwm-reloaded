@@ -9,7 +9,7 @@ trait OAuthAuthorization {
 
   def authorized[R](request: Request[R]): Future[VerifiedToken]
 
-  def bearerToken[_](request: Request[_]): Option[String] = request.headers.get(AuthorizationHeader)
+  def bearerToken(request: Request[_]): Option[String] = request.headers.get(AuthorizationHeader)
     .map(_.split(" "))
     .filter(_.length == 2)
     .filter(_.head.equalsIgnoreCase(BearerPrefix))

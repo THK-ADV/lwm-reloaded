@@ -1,12 +1,12 @@
 package utils
 
 import base.TestBaseDefinition
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 import utils.PreferenceSort._
 
 import scala.util.Random
 
-class PreferenceSortSpec extends WordSpec with TestBaseDefinition {
+class PreferenceSortSpec extends AnyWordSpec with TestBaseDefinition {
 
   val l = Vector(
     prefs(1, 4),

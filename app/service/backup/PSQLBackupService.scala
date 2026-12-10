@@ -82,18 +82,16 @@ final class PSQLBackupService @Inject()(
   def toJson(seq: Seq[UniqueEntity]): JsValue = Json.toJson(seq)
 
   override def persist(items: Vector[BackupItem], rootFolder: File, shouldOverride: Boolean)(implicit encoding: String): Try[Vector[File]] = {
-    import utils.Ops.MonadInstances.tryM
-    import utils.Ops._
-
     val backupFile = new File(rootFolder, s"Backup_${LocalDateTime.now.toString("yyyy-MM-dd-HH:mm:ss")}")
 
-    items.map { item =>
+    Try(items.map { item =>
       val file = if (shouldOverride)
         new File(backupFile, s"${item.fileName}.${item.fileExtension}")
       else
         new File(backupFile, s"${UUID.randomUUID.hashCode.toString}_${item.fileName}.${item.fileExtension}")
 
-      Try(FileUtils.write(file, item.writable, encoding)).map(_ => file) // side effect
-    }.sequence
+      FileUtils.write(file, item.writable, encoding)
+      file
+    })
   }
 }

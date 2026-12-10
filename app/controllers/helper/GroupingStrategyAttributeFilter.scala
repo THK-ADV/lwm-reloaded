@@ -2,7 +2,6 @@ package controllers.helper
 
 import service.GroupingStrategy
 
-import scala.collection.Map
 import scala.util.{Failure, Try}
 
 trait GroupingStrategyAttributeFilter {

@@ -10,7 +10,7 @@ abstract class AbstractExpandableDaoSpec[T <: Table[DbModel] with UniqueTable, D
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
-  protected final def zipAndCompare[Db, Lwm <: UniqueEntity](lhs: Traversable[Db], rhs: Traversable[Lwm]): Boolean = {
+  protected final def zipAndCompare[Db, Lwm <: UniqueEntity](lhs: Iterable[Db], rhs: Iterable[Lwm]): Boolean = {
     if (lhs.isEmpty) false else (lhs.map(_.asInstanceOf[Lwm]) ++ rhs).groupBy(_.id).forall {
       case (_, pairs) => pairs.size == 2 && pairs.head == pairs.last
     }

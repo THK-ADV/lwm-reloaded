@@ -18,7 +18,7 @@ final class BlacklistDaoSpec extends AbstractDaoSpec[BlacklistTable, BlacklistDb
   import utils.date.DateTimeOps._
 
   val dao = app.injector.instanceOf(classOf[BlacklistDao])
-  implicit val ctx = app.injector.instanceOf(classOf[ExecutionContext])
+  implicit val ctx: ExecutionContext = app.injector.instanceOf(classOf[ExecutionContext])
 
   override protected def name: String = "blacklist"
 
@@ -61,9 +61,9 @@ final class BlacklistDaoSpec extends AbstractDaoSpec[BlacklistTable, BlacklistDb
         _ <- dao.create(bl2)
         _ <- dao.create(bl3)
         _ <- dao.create(bl4)
-      } yield Unit
+      } yield ()
 
-      async(f)(_ shouldBe Unit)
+      async(f)(_ shouldBe ())
     }
 
     "not create a local Blacklist if a global one exists on the same day" in {

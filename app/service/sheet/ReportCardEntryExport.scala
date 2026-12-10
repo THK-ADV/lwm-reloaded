@@ -12,7 +12,7 @@ object ReportCardEntryExport extends DefaultExportTemplate {
 
   def createSheet(cards: List[ReportCardEntryAtom], labwork: Labwork): Try[ByteArrayOutputStream] = {
     val sheet = Sheet(s"Detailierte Praktikumsergebnisse für ${labwork.label}", header(labwork), rowHeader(), content(cards), defaultFooter())
-    SheetService.createSheet(sheet)(_ => Unit)
+    SheetService.createSheet(sheet)(_ => ())
   }
 
   private def today(): String =

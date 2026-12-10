@@ -33,7 +33,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       } yield ReportCardEntryDb(s.id, l.id, "", randomLocalDate.sqlDate, randomLocalTime.sqlTime, randomLocalTime.sqlTime, randomRoom.id, Set.empty)
       val labwork = labs(2).id
 
-      async(dao.createMany(entries))(_ => Unit)
+      async(dao.createMany(entries))(_ => ())
       async(dao.attendeeEmailAddressesOf(labwork)) { emails =>
         val s = entries.filter(_.labwork == labwork).map(_.student)
         emails should contain theSameElementsAs students.filter(u => s.contains(u.id)).map(_.email)
@@ -58,7 +58,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
 
       val reportCards = cards(studs)
 
-      async(dao.createMany(reportCards))(_ => Unit)
+      async(dao.createMany(reportCards))(_ => ())
       async(dao.numberOfStudents(ls.head.course, ls.head.id))(_ shouldBe 20)
       async(dao.numberOfStudents(ls(1).course, ls(1).id))(_ shouldBe 20)
     }

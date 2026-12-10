@@ -7,8 +7,8 @@ import akka.testkit.{ImplicitSender, TestKit}
 import base.TestBaseDefinition
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.when
-import org.scalatest.WordSpecLike
-import org.scalatest.mockito.MockitoSugar.mock
+import org.scalatest.wordspec.AnyWordSpecLike
+import org.scalatestplus.mockito.MockitoSugar.mock
 import service.actor.BackupServiceActor
 import service.backup.BackupService
 
@@ -16,7 +16,7 @@ import scala.concurrent.Future
 
 class BackupServiceActorSpec
   extends TestKit(ActorSystem("BackupServiceActorSpec"))
-    with WordSpecLike
+    with AnyWordSpecLike
     with TestBaseDefinition
     with ImplicitSender {
 
@@ -24,7 +24,7 @@ class BackupServiceActorSpec
 
   val backupService = mock[BackupService]
 
-  override def afterAll: Unit = {
+  override def afterAll(): Unit = {
     TestKit.shutdownActorSystem(system)
   }
 

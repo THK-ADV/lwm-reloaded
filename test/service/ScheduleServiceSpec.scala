@@ -8,14 +8,13 @@ import models.{genesis, _}
 import models.genesis.{Conflict, ScheduleEntryGen, ScheduleGen}
 import org.joda.time.{LocalDate, LocalTime, Weeks}
 import org.joda.time.format.DateTimeFormat
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 import utils.Evaluation
 
 import scala.language.postfixOps
 import scala.util.Random._
-import utils.Ops.MonoidInstances._
 
-final class ScheduleServiceSpec extends WordSpec with TestBaseDefinition {
+final class ScheduleServiceSpec extends AnyWordSpec with TestBaseDefinition {
   import dao.AbstractDaoSpec._
 
   "A ScheduleService" should {

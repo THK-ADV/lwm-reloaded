@@ -8,7 +8,6 @@ import models.{UniqueDbEntity, UniqueEntity}
 import slick.jdbc.PostgresProfile.api._
 import slick.lifted.Rep
 
-import scala.collection.Seq
 import scala.concurrent.Future
 
 trait Retrieved[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity] {

@@ -4,7 +4,6 @@ import java.sql.Timestamp
 
 import play.api.mvc.{AnyContent, Request}
 
-import scala.collection.Map
 import scala.util.Try
 
 trait AttributeFilter {

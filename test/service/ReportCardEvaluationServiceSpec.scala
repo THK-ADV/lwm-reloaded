@@ -5,11 +5,11 @@ import models.ReportCardEntryType._
 import models.helper.EvaluationProperty._
 import models.{ReportCardEntry, ReportCardEntryType, ReportCardEvaluation, ReportCardEvaluationPattern}
 import org.joda.time.{DateTime, LocalDate, LocalTime}
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 
 import java.util.UUID
 
-class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
+class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinition {
 
   import service.ReportCardEvaluationService._
 

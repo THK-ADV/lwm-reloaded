@@ -28,5 +28,5 @@ abstract class PostgresDbSpec extends DatabaseSpec with DatabaseTables {
 
   protected def dropSchemas(): Unit = runAsyncSequence(dropAction())
 
-  protected def clearTables(): Unit = runAsyncSequence(tables.reverseMap(_.delete): _*)
+  protected def clearTables(): Unit = runAsyncSequence(tables.reverse.map(_.delete): _*)
 }

@@ -27,5 +27,5 @@ trait LwmFakeApplication {
   override def fakeApplication() = new GuiceApplicationBuilder()
     .configure(fakeDbConfig)
     .overrides(bindings: _*)
-    .build
+    .build()
 }

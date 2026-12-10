@@ -98,7 +98,7 @@ class RoleDaoSpec extends PostgresDbSpec {
   override protected def beforeAll(): Unit = {
     super.beforeAll()
 
-    async(dao.createMany(roles))(_ => Unit)
+    async(dao.createMany(roles))(_ => ())
   }
 
   override protected def bindings: Seq[GuiceableModule] = Seq.empty

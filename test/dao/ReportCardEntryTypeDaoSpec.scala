@@ -93,7 +93,7 @@ final class ReportCardEntryTypeDaoSpec extends AbstractDaoSpec[ReportCardEntryTy
   override protected val validUpdateOnDbEntity: ReportCardEntryTypeDb = dbEntity.copy(bool = Some(false), int = 3)
 
   override protected val dbEntities: List[ReportCardEntryTypeDb] = cards.tail flatMap { card =>
-    0 until 5 map (i => ReportCardEntryTypeDb(card.id, i.toString, if (nextBoolean) Some(nextBoolean) else None, nextInt(10)))
+    0 until 5 map (i => ReportCardEntryTypeDb(card.id, i.toString, if (nextBoolean()) Some(nextBoolean()) else None, nextInt(10)))
   }
 
   override protected val lwmAtom: ReportCardEntryType = dbEntity.toUniqueEntity

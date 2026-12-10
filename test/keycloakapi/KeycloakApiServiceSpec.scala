@@ -2,7 +2,7 @@ package keycloakapi
 
 import base.{AsyncSpec, FileSpec, LwmFakeApplication, TestBaseDefinition}
 import models.{Employee, Student, User}
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.inject.guice.GuiceableModule
 import play.api.libs.json.{JsError, JsResult, JsSuccess, Json}
@@ -10,7 +10,7 @@ import play.api.libs.json.{JsError, JsResult, JsSuccess, Json}
 import java.util.UUID
 
 class KeycloakApiServiceSpec
-    extends WordSpec
+    extends AnyWordSpec
     with TestBaseDefinition
     with GuiceOneAppPerSuite
     with LwmFakeApplication

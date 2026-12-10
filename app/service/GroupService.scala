@@ -9,7 +9,7 @@ object GroupService {
 
   private val alphabetLetters = 26
 
-  private def alphabet: List[String] = 'A' to 'Z' map (_.toString) toList
+  private def alphabet: List[String] = ('A' to 'Z').map(_.toString).toList
 
   private def zipWithAlphabet(people: List[Vector[UUID]]) = alphabeticalOrdering(people.size) zip people
 

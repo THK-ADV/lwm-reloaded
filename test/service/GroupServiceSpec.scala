@@ -5,11 +5,11 @@ import java.util.UUID
 import base.TestBaseDefinition
 import models.LabworkApplication
 import org.joda.time.DateTime
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 
 import scala.util.Random
 
-class GroupServiceSpec extends WordSpec with TestBaseDefinition {
+class GroupServiceSpec extends AnyWordSpec with TestBaseDefinition {
 
   "A GroupServiceSpec" should {
     "generate no alphabetical sequence if amount of chars is less than zero" in {

@@ -10,7 +10,7 @@ object ApplicantExport extends DefaultExportTemplate {
 
   def createSheet(apps: List[LabworkApplicationAtom], labwork: LabworkAtom): Try[ByteArrayOutputStream] = {
     val sheet = Sheet(s"Anmeldungen für ${labwork.label}", defaultHeader(labwork), rowHeader(), content(apps), defaultFooter())
-    SheetService.createSheet(sheet)(_ => Unit)
+    SheetService.createSheet(sheet)(_ => ())
   }
 
   private def rowHeader(): RowHeader = {

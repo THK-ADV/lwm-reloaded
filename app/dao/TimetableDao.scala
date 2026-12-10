@@ -69,7 +69,7 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, TimetableLik
     }.result.map(_.groupBy(_._1).map {
       case ((timetable, labwork), dependencies) =>
         val blacklists = dependencies.flatMap(_._2)
-        val entries = dependencies.flatMap(_._3).groupBy(_._1).mapValues(_.flatMap(_._2))
+        val entries = dependencies.flatMap(_._3).groupBy(_._1).view.mapValues(_.flatMap(_._2)).toMap
 
         build(timetable, labwork, blacklists, entries)
     }.toSeq)

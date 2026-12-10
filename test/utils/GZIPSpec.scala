@@ -2,11 +2,11 @@ package utils
 
 import base.TestBaseDefinition
 import org.scalacheck.{Gen => Generator}
-import org.scalatest.WordSpec
-import org.scalatest.prop.PropertyChecks
+import org.scalatest.wordspec.AnyWordSpec
+import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
 import play.api.libs.json.Json
 
-final class GZIPSpec extends WordSpec with TestBaseDefinition with PropertyChecks {
+final class GZIPSpec extends AnyWordSpec with TestBaseDefinition with ScalaCheckPropertyChecks {
 
   "A GZIP" should {
 

@@ -3,7 +3,7 @@ package service
 import base.{AsyncSpec, LwmFakeApplication, TestBaseDefinition}
 import keycloakapi.KeycloakUser
 import models.{Employee, Lecturer, Student}
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.inject.guice.GuiceableModule
 import play.api.libs.json.{JsError, JsSuccess}
@@ -11,7 +11,7 @@ import play.api.libs.json.{JsError, JsSuccess}
 import java.util.UUID
 
 class UserSyncServiceSpec
-    extends WordSpec
+    extends AnyWordSpec
     with TestBaseDefinition
     with GuiceOneAppPerSuite
     with LwmFakeApplication
@@ -36,7 +36,7 @@ class UserSyncServiceSpec
       )
       val res =
         service.update(stu, JsSuccess(k1))(_ => Some(enrollment))
-      val user = res.right.value.asInstanceOf[Student]
+      val user = res.value.asInstanceOf[Student]
       user.id shouldBe stu.id
       user.systemId shouldBe stu.systemId
       user.firstname shouldBe k1.firstname
@@ -50,7 +50,7 @@ class UserSyncServiceSpec
       val emp = Employee("e1", "cid1", "el1", "ef1", "ee1", UUID.randomUUID())
       val k1 = KeycloakUser("kf1", "kl1", "ke1", "e1", "cid1", None, None)
       val res = service.update(emp, JsSuccess(k1))(_ => None)
-      val user = res.right.value.asInstanceOf[Employee]
+      val user = res.value.asInstanceOf[Employee]
       user.id shouldBe emp.id
       user.systemId shouldBe emp.systemId
       user.firstname shouldBe k1.firstname
@@ -62,7 +62,7 @@ class UserSyncServiceSpec
       val lec = Lecturer("l1", "cid1", "ll1", "lf1", "le1", UUID.randomUUID())
       val k1 = KeycloakUser("kf1", "kl1", "ke1", "l1", "cid1", None, None)
       val res = service.update(lec, JsSuccess(k1))(_ => None)
-      val user = res.right.value.asInstanceOf[Lecturer]
+      val user = res.value.asInstanceOf[Lecturer]
       user.id shouldBe lec.id
       user.systemId shouldBe lec.systemId
       user.firstname shouldBe k1.firstname

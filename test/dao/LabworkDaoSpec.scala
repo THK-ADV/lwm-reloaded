@@ -30,7 +30,7 @@ final class LabworkDaoSpec extends AbstractDaoSpec[LabworkTable, LabworkDb, Labw
   override protected val validUpdateOnDbEntity: LabworkDb =
     dbEntity.copy(description = "updateDescription", published = !dbEntity.published)
 
-  override protected val dbEntities: List[LabworkDb] = (semesters.tail, courses.tail, degrees.tail).zipped.toList.map {
+  override protected val dbEntities: List[LabworkDb] = semesters.tail.lazyZip(courses.tail).lazyZip(degrees.tail).toList.map {
     case (s, c, d) =>
       val r = UUID.randomUUID.toString
       LabworkDb(s"label $r", s"desc $r", s.id, c.id, d.id)

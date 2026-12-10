@@ -6,7 +6,6 @@ import database.helper.LdapUserStatus._
 import keycloakapi.{KeycloakApiService, KeycloakUser}
 import models.{Employee, Lecturer, Student, User}
 import play.api.libs.json.{JsError, JsResult, JsSuccess}
-import utils.Ops.zipOpt
 
 import java.util.UUID
 import javax.inject.{Inject, Singleton}
@@ -56,7 +55,8 @@ class UserSyncService @Inject() (
           case lecturer: Lecturer =>
             Right(updateLecturer(latest, lecturer))
           case student: Student =>
-            zipOpt(latest.registrationId, latest.degreeAbbrev)
+            latest.registrationId
+              .zip(latest.degreeAbbrev)
               .toRight(
                 "student must have a registration id and an enrollment"
               )

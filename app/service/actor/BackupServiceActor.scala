@@ -36,14 +36,14 @@ final class BackupServiceActor @Inject()(
 
       val requester = sender()
 
-      backup onComplete {
+      backup() onComplete {
         case Success(files) => requester ! files
         case Failure(error) => requester ! error
       }
     case BackupRequestAsync =>
       log.info("beginning backup request")
 
-      backup onComplete {
+      backup() onComplete {
         case Success(files) =>
           log.info(s"successfully backup'ed ${files.size} files")
         case Failure(throwable) =>

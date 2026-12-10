@@ -19,7 +19,7 @@ final class GroupDaoSpec extends AbstractExpandableDaoSpec[GroupTable, GroupDb, 
   private lazy val privateStudents = populateStudents(20 * 8 * 2)(degrees)
   private lazy val privateLabs = populateLabworks(10)(semesters, courses, degrees)
 
-  private def takeSomeStudents(amount: Int) = shuffle(privateStudents) take (if (nextBoolean) amount + nextInt(3) else amount - nextInt(3))
+  private def takeSomeStudents(amount: Int) = shuffle(privateStudents) take (if (nextBoolean()) amount + nextInt(3) else amount - nextInt(3))
 
   "A GroupDaoSpec also" should {
     "filter by students properly" in {
@@ -37,7 +37,7 @@ final class GroupDaoSpec extends AbstractExpandableDaoSpec[GroupTable, GroupDb, 
         GroupDb("F", takeOneOf(privateLabs).id, takeSomeStudents(5).+:(superPrivateStudent3).map(_.id).toSet)
       )
 
-      runAsync(TableQuery[UserTable].forceInsertAll(superPrivateStudents))(_ => Unit)
+      runAsync(TableQuery[UserTable].forceInsertAll(superPrivateStudents))(_ => ())
       async(dao.createMany(groups))(_ should contain theSameElementsAs groups)
 
       async(dao.get(List(studentFilter(superPrivateStudent1.id)), atomic = false)) { g =>

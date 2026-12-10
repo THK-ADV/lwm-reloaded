@@ -32,7 +32,7 @@ final class ReportCardEvaluationDaoSpec extends AbstractDaoSpec[ReportCardEvalua
 
   override protected val dbEntities: List[ReportCardEvaluationDb] = labworks take 4 flatMap { l =>
     students take 10 flatMap { s =>
-      0 until 5 map (i => ReportCardEvaluationDb(s.id, l.id, i.toString, nextBoolean, nextInt(10)))
+      0 until 5 map (i => ReportCardEvaluationDb(s.id, l.id, i.toString, nextBoolean(), nextInt(10)))
     }
   }
 

@@ -1,14 +1,13 @@
 package utils
 
-import org.scalatest.prop.PropertyChecks
-import org.scalatest.{Matchers, WordSpec}
+import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
+import org.scalatest.matchers.should.Matchers
+import org.scalatest.wordspec.AnyWordSpec
 import utils.Evaluation._
 import utils.Genesis._
 import utils.TypeClasses._
 
-final class GenesisApiSpec extends WordSpec with Matchers with PropertyChecks {
-
-  implicit val monInt: scalaz.Monoid[Int] = scalaz.Monoid.instance[Int](_ + _, 0)
+final class GenesisApiSpec extends AnyWordSpec with Matchers with ScalaCheckPropertyChecks {
 
   implicit val ordering: Ordering[(Int, Int)] = (x: (Int, Int), y: (Int, Int)) => x._1 - y._1
 
@@ -37,7 +36,7 @@ final class GenesisApiSpec extends WordSpec with Matchers with PropertyChecks {
         val v1 = a.toCharArray.toVector
         val v2 = b.toCharArray.toVector
         val gen = Gen.withValue[Vector[Char], Char, Int](v1)
-        val evaluated = evaluate[Vector[Char], Char, Int](Vector(gen))(monInt, ev(v2))
+        val evaluated = evaluate[Vector[Char], Char, Int](Vector(gen))(ev(v2))
         val diff = v1 diff v2
         evaluated.head.evaluate.err forall diff.contains
       }
@@ -77,8 +76,8 @@ final class GenesisApiSpec extends WordSpec with Matchers with PropertyChecks {
       val l2 = List(Evaluation.withValue(1), Evaluation.withValue(2))
       val vec = Genesis.lift[Int, Nothing, Int]((0 to 50).toVector)
 
-      val rep1 = Genesis.replicateWith[Int, Nothing, Int](10)(_.size % 2 == 0)(monInt, (mut1, mut2), (cross1, cross2))((vec, l1))
-      val rep2 = Genesis.replicateWith[Int, Nothing, Int](10)(_.size % 2 == 0)(monInt, (mut1, mut2), (cross1, cross2))((vec, l2))
+      val rep1 = Genesis.replicateWith[Int, Nothing, Int](10)(_.size % 2 == 0)(Numeric[Int], (mut1, mut2), (cross1, cross2))((vec, l1))
+      val rep2 = Genesis.replicateWith[Int, Nothing, Int](10)(_.size % 2 == 0)(Numeric[Int], (mut1, mut2), (cross1, cross2))((vec, l2))
 
       rep1 map (_.elem) forall (_ < 100) shouldBe true
       rep2 map (_.elem) exists (_ > 100) shouldBe true

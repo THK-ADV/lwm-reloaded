@@ -7,15 +7,16 @@ import dao._
 import models.UniqueEntity
 import org.apache.commons.io.FileUtils
 import org.mockito.Mockito._
-import org.scalatest.mockito.MockitoSugar
-import org.scalatest.{TryValues, WordSpec}
+import org.scalatestplus.mockito.MockitoSugar
+import org.scalatest.TryValues
+import org.scalatest.wordspec.AnyWordSpec
 import play.api.libs.json.{Json, Writes}
 import service.backup.{BackupItem, BackupService, PSQLBackupService}
 
 import scala.concurrent.Future
 import scala.util.Try
 
-final class BackupServiceSpec extends WordSpec with TestBaseDefinition with AsyncSpec with MockitoSugar with TryValues {
+final class BackupServiceSpec extends AnyWordSpec with TestBaseDefinition with AsyncSpec with MockitoSugar with TryValues {
 
   import dao.AbstractDaoSpec._
 

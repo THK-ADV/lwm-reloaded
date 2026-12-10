@@ -40,5 +40,5 @@ trait DatabaseTables {
 
   protected def createAction(): DBIOAction[Unit, NoStream, Effect.Schema] = DBIO.seq(tables.map(_.schema.create): _*)
 
-  protected def dropAction(): DBIOAction[Unit, NoStream, Effect.Schema] = DBIO.seq(tables.reverseMap(_.schema.drop): _*)
+  protected def dropAction(): DBIOAction[Unit, NoStream, Effect.Schema] = DBIO.seq(tables.reverse.map(_.schema.drop): _*)
 }

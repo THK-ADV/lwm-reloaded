@@ -11,7 +11,7 @@ object GroupMemberExport extends DefaultExportTemplate {
 
   def createSheet(groups: List[GroupAtom], labwork: Labwork): Try[ByteArrayOutputStream] = {
     val sheet = Sheet(s"Gruppen für ${labwork.label}", header(), rowHeader(), content(groups), defaultFooter())
-    SheetService.createSheet(sheet)(_ => Unit)
+    SheetService.createSheet(sheet)(_ => ())
   }
 
   private def header(): SheetHeader = SheetHeader(

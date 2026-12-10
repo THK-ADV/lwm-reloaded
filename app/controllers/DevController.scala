@@ -7,8 +7,7 @@ import service.Webservice
 import utils.date.DateTimeFormatterPattern
 
 import javax.inject.Inject
-import scala.concurrent.{ExecutionContext, Future}
-import scala.util.Try
+import scala.concurrent.ExecutionContext
 
 class DevController @Inject()(
   cc: ControllerComponents,
@@ -21,16 +20,8 @@ class DevController @Inject()(
   with ResultOps {
 
   def go() = Action.async(parse.json) { request =>
-    import utils.Ops.MonadInstances.tryM
-    import utils.Ops._
-
     val token = request.body.\("token").as[String]
     val base = "http://praktikum.gm.fh-koeln.de:9000"
-
-    def mergeManyGets[A](request: List[Future[Try[List[A]]]]): Future[List[A]] =
-      Future.sequence(request)
-        .map(_.sequence.map(_.flatten))
-        .flatMap(Future.fromTry)
 
     ???
   }

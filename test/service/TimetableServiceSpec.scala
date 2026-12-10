@@ -8,12 +8,12 @@ import database.{BlacklistDb, TimetableDb}
 import org.joda.time.LocalDate
 import org.mockito.ArgumentMatchers._
 import org.mockito.Mockito._
-import org.scalatest.WordSpec
-import org.scalatest.mockito.MockitoSugar
+import org.scalatest.wordspec.AnyWordSpec
+import org.scalatestplus.mockito.MockitoSugar
 
 import scala.concurrent.Future
 
-class TimetableServiceSpec extends WordSpec with TestBaseDefinition with MockitoSugar {
+class TimetableServiceSpec extends AnyWordSpec with TestBaseDefinition with MockitoSugar {
 
   import TimetableService._
   import utils.date.DateTimeOps.{LocalDateConverter, SqlDateConverter}
@@ -101,11 +101,11 @@ import models._
 import models.helper.TimetableDateEntry
 import org.joda.time._
 import org.joda.time.format.DateTimeFormat
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 
 import scala.util.Random.nextInt
 
-class TimetableServiceSpec extends WordSpec with TestBaseDefinition {
+class TimetableServiceSpec extends AnyWordSpec with TestBaseDefinition {
 
   "A TimetableService" should {
 
@@ -293,8 +293,8 @@ class TimetableServiceSpec extends WordSpec with TestBaseDefinition {
   private def assertEverything(entries: Vector[TimetableDateEntry],
                                blacklists: Vector[Blacklist],
                                result: Vector[TimetableDateEntry])
-                              (countSizeAssert: (Int) => Unit)
-                              (resultSizeAssert: (Int) => Unit) {
+                              (countSizeAssert: (Int) => ())
+                              (resultSizeAssert: (Int) => ()) {
     val count = blacklists.count(l => entries.exists { d =>
       val lhs = new Interval(l.date.toDateTime(l.start), l.date.toDateTime(l.end))
       val rhs = new Interval(d.date.toDateTime(d.start), d.date.toDateTime(d.end))

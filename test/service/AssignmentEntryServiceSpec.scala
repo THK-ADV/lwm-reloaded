@@ -7,12 +7,12 @@ import dao.AssignmentEntryDao
 import models.{AssignmentEntry, AssignmentEntryProtocol, AssignmentEntryType}
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito._
-import org.scalatest.WordSpec
-import org.scalatest.mockito.MockitoSugar
+import org.scalatest.wordspec.AnyWordSpec
+import org.scalatestplus.mockito.MockitoSugar
 
 import scala.concurrent.Future
 
-class AssignmentEntryServiceSpec extends WordSpec with TestBaseDefinition with MockitoSugar with AsyncSpec {
+class AssignmentEntryServiceSpec extends AnyWordSpec with TestBaseDefinition with MockitoSugar with AsyncSpec {
 
   import slick.jdbc.PostgresProfile.api._
 

@@ -3,11 +3,11 @@ package service
 import base.TestBaseDefinition
 import models.Blacklist
 import org.joda.time.DateTime
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 import org.scalatest.time.{Seconds, Span}
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 
-final class BlacklistApiServiceSpec extends WordSpec with TestBaseDefinition with GuiceOneAppPerSuite {
+final class BlacklistApiServiceSpec extends AnyWordSpec with TestBaseDefinition with GuiceOneAppPerSuite {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 

@@ -2,10 +2,11 @@ package service
 
 import base.TestBaseDefinition
 import org.joda.time.LocalDate
-import org.scalatest.{OptionValues, WordSpec}
+import org.scalatest.OptionValues
+import org.scalatest.wordspec.AnyWordSpec
 import service.actor.NaturalDescribableYear
 
-class NaturalDescribableYearSpec extends WordSpec with TestBaseDefinition with OptionValues {
+class NaturalDescribableYearSpec extends AnyWordSpec with TestBaseDefinition with OptionValues {
 
   import service.actor.NaturalDescribableYear._
 

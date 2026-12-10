@@ -6,8 +6,8 @@ import base.TestBaseDefinition
 import dao.{AbstractDaoSpec, SemesterDao}
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.when
-import org.scalatest.WordSpecLike
-import org.scalatest.mockito.MockitoSugar._
+import org.scalatest.wordspec.AnyWordSpecLike
+import org.scalatestplus.mockito.MockitoSugar._
 import service.SemesterService
 import service.actor.SemesterCreationActor.{CreationRequestAsync, CreationRequestSync}
 import service.actor.{NaturalDescribableYear, SemesterCreationActor}
@@ -17,14 +17,14 @@ import scala.util.Success
 
 class SemesterCreationActorSpec
   extends TestKit(ActorSystem("SemesterCreationActorSpec"))
-    with WordSpecLike
+    with AnyWordSpecLike
     with TestBaseDefinition
     with ImplicitSender {
 
   val semesterDao = mock[SemesterDao]
   val semesterService = new SemesterService(semesterDao)
 
-  override def afterAll: Unit = {
+  override def afterAll(): Unit = {
     TestKit.shutdownActorSystem(system)
   }
 

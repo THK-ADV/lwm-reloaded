@@ -6,8 +6,8 @@ import base.TestBaseDefinition
 import dao.{AbstractDaoSpec, BlacklistDao}
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.when
-import org.scalatest.WordSpecLike
-import org.scalatest.mockito.MockitoSugar.mock
+import org.scalatest.wordspec.AnyWordSpecLike
+import org.scalatestplus.mockito.MockitoSugar.mock
 import service.BlacklistApiService
 import service.actor.{BlacklistApiServiceActor, NaturalDescribableYear}
 
@@ -16,7 +16,7 @@ import scala.util.Success
 
 class BlacklistApiServiceActorSpec
   extends TestKit(ActorSystem("BlacklistApiServiceActorSpec"))
-    with WordSpecLike
+    with AnyWordSpecLike
     with TestBaseDefinition
     with ImplicitSender {
 
@@ -25,7 +25,7 @@ class BlacklistApiServiceActorSpec
   val blackListDao = mock[BlacklistDao]
   val blacklistApiService = mock[BlacklistApiService]
 
-  override def afterAll: Unit = {
+  override def afterAll(): Unit = {
     TestKit.shutdownActorSystem(system)
   }
 

@@ -6,10 +6,10 @@ import base.TestBaseDefinition
 import org.apache.commons.io.FileUtils
 import org.apache.poi.ss.usermodel.IndexedColors
 import org.joda.time.LocalDate
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 import service.sheet._
 
-class SheetServiceSpec extends WordSpec with TestBaseDefinition {
+class SheetServiceSpec extends AnyWordSpec with TestBaseDefinition {
 
   "A SheetServiceSpec" should {
 
@@ -42,7 +42,7 @@ class SheetServiceSpec extends WordSpec with TestBaseDefinition {
       val footer = SheetFooter("Generiert durch das Praktikumstool (praktikum.gm.fh-koeln.de)", true)
 
       val sheet = Sheet("A", sheetHeader, rowHeader, cols, footer)
-      val res = SheetService.createSheet(sheet)(_ => Unit)
+      val res = SheetService.createSheet(sheet)(_ => ())
 
       val f = new File("foo.xls")
       FileUtils.writeByteArrayToFile(f, res.success.value.toByteArray)

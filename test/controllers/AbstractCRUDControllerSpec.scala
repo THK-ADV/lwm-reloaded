@@ -3,7 +3,7 @@ package controllers
 import base.DatabaseSpec
 import dao.AuthorityDao
 import dao.helper.NoEntityFound
-import org.scalatest.mockito.MockitoSugar
+import org.scalatestplus.mockito.MockitoSugar
 import play.api.inject.guice.GuiceableModule
 import play.api.libs.json._
 import play.api.mvc._
@@ -47,14 +47,14 @@ class AbstractCRUDControllerSpec extends DatabaseSpec with MockitoSugar with Res
   override protected def beforeAll(): Unit = {
     super.beforeAll()
 
-    async(dao.createSchema)(_ => Unit)
-    async(dao.createMany(items))(_ => Unit)
+    async(dao.createSchema)(_ => ())
+    async(dao.createMany(items))(_ => ())
   }
 
   override protected def afterAll(): Unit = {
     super.afterAll()
 
-    async(dao.dropSchema)(_ => Unit)
+    async(dao.dropSchema)(_ => ())
   }
 
   "A AbstractCRUDControllerSpec" should {

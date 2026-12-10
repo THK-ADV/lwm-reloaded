@@ -17,7 +17,7 @@ object PreferenceSort {
    *
    *  Elements which satisfy this criteria are sorted next to each other, otherwise they get appended when the sorting procedure is finished.
    */
-  def sort[A](all: TraversableOnce[Pair[A]]): Vector[A] = {
+  def sort[A](all: Iterable[Pair[A]]): Vector[A] = {
     val withPrefs = all.filter(_._2.nonEmpty)
     val withoutPrefs = all.filter(_._2.isEmpty) map (_._1)
 

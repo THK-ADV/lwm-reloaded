@@ -4,10 +4,10 @@ import java.sql.{Date, Time}
 
 import base.{DateGenerator, TestBaseDefinition}
 import org.joda.time.{DateTime, LocalDate, LocalTime}
-import org.scalatest.WordSpec
-import org.scalatest.prop.PropertyChecks
+import org.scalatest.wordspec.AnyWordSpec
+import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
 
-final class DateTimeOpsSpec extends WordSpec with TestBaseDefinition with DateGenerator with PropertyChecks {
+final class DateTimeOpsSpec extends AnyWordSpec with TestBaseDefinition with DateGenerator with ScalaCheckPropertyChecks {
 
   "A DateTimeOpsSpec" should {
 

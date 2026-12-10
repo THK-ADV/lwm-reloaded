@@ -17,17 +17,17 @@ class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
 
   override protected def beforeAll(): Unit = {
     super.beforeAll()
-    runAsync(dao.tableQuery.schema.create)(_ => Unit)
+    runAsync(dao.tableQuery.schema.create)(_ => ())
   }
 
   override protected def afterAll(): Unit = {
     super.afterAll()
-    runAsync(dao.tableQuery.schema.drop)(_ => Unit)
+    runAsync(dao.tableQuery.schema.drop)(_ => ())
   }
 
   override protected def beforeEach(): Unit = {
     super.beforeEach()
-    runAsync(dao.tableQuery.delete)(_ => Unit)
+    runAsync(dao.tableQuery.delete)(_ => ())
   }
 
   private def createSemester(i: String, sy: Int, sm: Int, sd: Int, ey: Int, em: Int, ed: Int, exy: Int, exm: Int, exd: Int) = SemesterDb(
@@ -56,7 +56,7 @@ class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
         createSemester(i.toString, i, 1, 1, i, 11, 30, i, 12, 1)
       }.toList
 
-      async(dao.createMany(semesters))(_ => Unit)
+      async(dao.createMany(semesters))(_ => ())
       async(dao.current)(_ shouldBe empty)
     }
 
@@ -70,7 +70,7 @@ class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
       val start = localDate(2019, 3, 3)
       val end = localDate(2020, 5, 3)
 
-      async(dao.createMany(semesters))(_ => Unit)
+      async(dao.createMany(semesters))(_ => ())
 
       async(dao.get(List(startFilter(start)))) { semester =>
         semester.size shouldBe 1
@@ -93,7 +93,7 @@ class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
         createSemester(i.toString, i, 1, 1, i, 11, 30, i, 12, 1)
       }.toList
 
-      async(dao.createMany(semesters))(_ => Unit)
+      async(dao.createMany(semesters))(_ => ())
 
       val since1 = now.minusYears(3)
       async(dao.get(List(sinceFilter(since1)))) { semestersSince =>

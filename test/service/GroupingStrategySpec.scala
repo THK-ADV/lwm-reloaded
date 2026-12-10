@@ -3,9 +3,9 @@ package service
 import java.util.UUID
 
 import base.TestBaseDefinition
-import org.scalatest.WordSpec
+import org.scalatest.wordspec.AnyWordSpec
 
-class GroupingStrategySpec extends WordSpec with TestBaseDefinition {
+class GroupingStrategySpec extends AnyWordSpec with TestBaseDefinition {
 
   import service.GroupingStrategy._
 

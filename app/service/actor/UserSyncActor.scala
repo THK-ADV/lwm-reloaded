@@ -69,7 +69,7 @@ object UserSyncActor {
       case Sync(user) =>
         println(s"syncing ${user.systemId} ...")
         sync(user)
-        sender ! Unit
+        sender() ! ()
       case Finish =>
         println("user sync finished")
         context.stop(self)

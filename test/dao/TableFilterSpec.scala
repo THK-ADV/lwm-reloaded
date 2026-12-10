@@ -88,7 +88,7 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
       val l5 = (ll2(2).id, UUID.randomUUID)
       val entries = List(l1, l2, l3, l4, l5)
 
-      runAsync(TableQuery[FakeLabworkTable].forceInsertAll(entries))(_ => Unit)
+      runAsync(TableQuery[FakeLabworkTable].forceInsertAll(entries))(_ => ())
 
       runAsync(
         TableQuery[FakeLabworkTable].filter(courseFilter(c).apply).result
@@ -112,7 +112,7 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
         ("fake to success", UUID.randomUUID)
       )
 
-      runAsync(TableQuery[FakeLabelTable].forceInsertAll(entries))(_ => Unit)
+      runAsync(TableQuery[FakeLabelTable].forceInsertAll(entries))(_ => ())
 
       runAsync(
         TableQuery[FakeLabelTable].filter(labelFilterEquals("dunno")).result
@@ -155,9 +155,7 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
         make(2012, 1, 1, 15, 0, 0, 18, 0, 0)
       )
 
-      runAsync(TableQuery[FakeDateStartEndTable].forceInsertAll(entries))(_ =>
-        Unit
-      )
+      runAsync(TableQuery[FakeDateStartEndTable].forceInsertAll(entries))(_ => ())
 
       runAsync(
         TableQuery[FakeDateStartEndTable]
