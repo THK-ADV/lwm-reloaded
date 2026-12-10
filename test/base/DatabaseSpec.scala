@@ -2,7 +2,7 @@ package base
 
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
-import slick.jdbc.JdbcBackend.Database
+import slick.jdbc.PostgresProfile.api.Database
 import slick.jdbc.JdbcProfile
 
 trait DatabaseSpec extends AnyWordSpec with TestBaseDefinition with GuiceOneAppPerSuite with LwmFakeApplication with AsyncSpec {

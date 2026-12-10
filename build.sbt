@@ -1,4 +1,4 @@
-lazy val slickVersion = "3.4.1"
+lazy val slickVersion = "3.6.1"
 lazy val mailVersion = "10.1.0"
 
 lazy val root = (project in file("."))
@@ -13,7 +13,6 @@ lazy val root = (project in file("."))
     libraryDependencies ++= lwmDependencies,
     libraryDependencies ++= testDependencies,
     libraryDependencies ++= postgresDependencies,
-    libraryDependencies ++= keycloakDependencies,
     libraryDependencies ++= mailDependencies
   )
 
@@ -27,22 +26,16 @@ lazy val testDependencies = Seq(
 
 lazy val lwmDependencies = Seq(
   "org.playframework" %% "play-json" % "3.0.6",
-  "commons-io" % "commons-io" % "2.6",
-  "org.apache.poi" % "poi" % "4.1.2",
-  "joda-time" % "joda-time" % "2.12.2"
+  "commons-io" % "commons-io" % "2.22.0",
+  "org.apache.poi" % "poi" % "6.0.0",
+  "joda-time" % "joda-time" % "2.15.1",
+  "com.github.jwt-scala" %% "jwt-play-json" % "12.0.0"
 )
 
 lazy val postgresDependencies = Seq(
   "com.typesafe.slick" %% "slick" % slickVersion,
   "com.typesafe.slick" %% "slick-hikaricp" % slickVersion,
-  "org.postgresql" % "postgresql" % "42.5.1"
-)
-
-lazy val keycloakDependencies = Seq(
-  "org.keycloak" % "keycloak-core" % "4.7.0.Final",
-  "org.keycloak" % "keycloak-adapter-core" % "4.7.0.Final",
-  "org.jboss.logging" % "jboss-logging" % "3.3.0.Final",
-  "org.apache.httpcomponents" % "httpclient" % "4.5.1"
+  "org.postgresql" % "postgresql" % "42.7.15"
 )
 
 lazy val mailDependencies = Seq(

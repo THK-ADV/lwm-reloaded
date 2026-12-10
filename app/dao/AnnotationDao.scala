@@ -3,7 +3,7 @@ package dao
 import database.{AnnotationDb, AnnotationTable}
 import models.AnnotationLike
 import models.AnnotationLike.{Annotation, AnnotationAtom}
-import slick.jdbc.JdbcBackend.Database
+import slick.jdbc.PostgresProfile.api.Database
 import slick.jdbc.JdbcProfile
 
 import javax.inject.Inject

@@ -5,7 +5,7 @@ import dao.helper.TableFilter
 import database.ReportCardEntryTable
 import database.helper.LdapUserStatus
 import models._
-import slick.jdbc.JdbcBackend.Database
+import slick.jdbc.PostgresProfile.api.Database
 import slick.jdbc.JdbcProfile
 import utils.Ops.unwrap
 

@@ -1,11 +1,10 @@
 import org.apache.pekko.actor.ActorRef
-import auth.{KeycloakAuthorization, OAuthAuthorization}
+import auth.{KeycloakAuthorization, KeycloakRealm, OAuthAuthorization}
 import com.google.inject.AbstractModule
 import com.google.inject.name.Names
 import dao._
 import di._
 import keycloakapi.KeycloakApiConfig
-import org.keycloak.adapters.KeycloakDeployment
 import play.api.{Configuration, Environment}
 import security.{SecurityActionChain, SecurityActionChainImpl}
 import service._
@@ -48,9 +47,7 @@ class Module(environment: Environment, implicit val config: Configuration)
       .in(classOf[Singleton])
 
     bind(classOf[ScheduleService]).toProvider(classOf[ScheduleServiceProvider])
-    bind(classOf[KeycloakDeployment]).toProvider(
-      classOf[KeycloakDeploymentProvider]
-    )
+    bind(classOf[KeycloakRealm]).toProvider(classOf[KeycloakRealmProvider])
     bind(classOf[MailerService]).toProvider(classOf[MailerServiceProvider])
     bind(classOf[KeycloakApiConfig]).toProvider(
       classOf[KeycloakApiConfigProvider]

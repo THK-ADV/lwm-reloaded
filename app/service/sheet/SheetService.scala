@@ -36,7 +36,7 @@ case class Sheet(name: String, header: SheetHeader, rowHeader: RowHeader, rowCon
 object SheetService {
 
   private def withSheet(name: String)(f: (HSSFSheet, HSSFWorkbook) => Unit): Try[ByteArrayOutputStream] = {
-    val book = HSSFWorkbookFactory.createWorkbook()
+    val book = new HSSFWorkbook()
 
     for {
       sheet <- Try(book.createSheet(name))
