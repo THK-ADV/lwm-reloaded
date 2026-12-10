@@ -13,4 +13,7 @@ trait TestBaseDefinition
     with EitherValues
     with TryValues {
   this: Suite =>
+
+  // not implicit, otherwise ScalaTest's `===` shadows Slick's column comparison
+  override def convertToEqualizer[T](left: T): Equalizer[T] = super.convertToEqualizer(left)
 }

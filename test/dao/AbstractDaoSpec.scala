@@ -358,7 +358,7 @@ object AbstractDaoSpec {
 
 abstract class AbstractDaoSpec[T <: Table[
   DbModel
-] with UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity]
+] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity]
   extends PostgresDbSpec {
 
   import scala.concurrent.ExecutionContext.Implicits.global

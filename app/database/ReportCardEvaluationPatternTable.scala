@@ -14,9 +14,9 @@ class ReportCardEvaluationPatternTable(tag: Tag) extends Table[ReportCardEvaluat
 
   def property = column[String]("property")
 
-  override def * = (labwork, entryType, min, property, lastModified, invalidated, id) <> ((ReportCardEvaluationPatternDb.apply _).tupled, ReportCardEvaluationPatternDb.unapply)
+  override def * = (labwork, entryType, min, property, lastModified, invalidated, id).mapTo[ReportCardEvaluationPatternDb]
 }
 
 case class ReportCardEvaluationPatternDb(labwork: UUID, entryType: String, min: Int, property: String, lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
-  override def toUniqueEntity = ReportCardEvaluationPattern(labwork, entryType, min, EvaluationProperty(property), id)
+  override def toUniqueEntity: ReportCardEvaluationPattern = ReportCardEvaluationPattern(labwork, entryType, min, EvaluationProperty(property), id)
 }

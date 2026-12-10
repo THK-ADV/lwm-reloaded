@@ -29,7 +29,7 @@ object KeycloakAuthorization {
       (__ \ "status").read[String] and
       (__ \ "degreeAbbrev").readNullable[String] and
       (__ \ "registrationId").readNullable[String]
-  )(UserToken.apply _)
+  )(UserToken.apply)
 }
 
 class KeycloakAuthorization @Inject() (

@@ -7,7 +7,7 @@ import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
 
 trait DatabaseExpander[DbModel <: UniqueDbEntity] {
-  def expandCreationOf[E <: Effect](entities: DbModel*): PostgresProfile.api.DBIOAction[Seq[DbModel], PostgresProfile.api.NoStream, Write with Any]
+  def expandCreationOf[E <: Effect](entities: DbModel*): PostgresProfile.api.DBIOAction[Seq[DbModel], PostgresProfile.api.NoStream, Write & Any]
 
   def expandUpdateOf(entity: DbModel): DBIOAction[DbModel, NoStream, Write]
 

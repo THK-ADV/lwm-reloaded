@@ -71,7 +71,7 @@ final class ReportCardRescheduledController @Inject()(
         newFilter = systemIdByReportCardEntryFilter(systemId) :: filter
         reschedules <- abstractDao.get(newFilter, defaults.atomic, defaults.valid, defaults.lastModified)
       } yield reschedules).jsonResult
-    }(newRequest)
+    }(using newRequest)
   }
 
   def createFrom(course: String) = restrictedContext(course)(Create) asyncAction { request =>

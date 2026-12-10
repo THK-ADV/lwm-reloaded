@@ -1,4 +1,4 @@
-FROM sbtscala/scala-sbt:eclipse-temurin-25.0.5_8_1.13.1_2.13.18
+FROM sbtscala/scala-sbt:eclipse-temurin-25.0.5_8_1.13.1_3.10.1
 LABEL maintainer="alexander.dobrynin@th-koeln.de"
 
 WORKDIR /lwm

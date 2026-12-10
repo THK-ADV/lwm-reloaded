@@ -14,6 +14,6 @@ object Conflict {
   implicit val writes: Writes[Conflict] = (
     (JsPath \ "entry").write[ScheduleEntryGen] and
       (JsPath \ "members").writeSeq[UUID] and
-      (JsPath \ "group").write[Group](Group.writes)
-    ) (unlift(Conflict.unapply))
+      (JsPath \ "group").write[Group](using Group.writes)
+    ) (Tuple.fromProductTyped[Conflict])
 }

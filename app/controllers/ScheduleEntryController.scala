@@ -79,7 +79,7 @@ final class ScheduleEntryController @Inject()(
     }
 
     (for {
-      s <- Future.fromTry(parseJson(request)(ScheduleGen.reads))
+      s <- Future.fromTry(parseJson(request)(using ScheduleGen.reads))
       gs = groups(s.entries)
       se = scheduleEntries(s.entries, s.labwork)
       _ <- groupDao.createMany(gs)
@@ -132,7 +132,7 @@ final class ScheduleEntryController @Inject()(
       considerSemesterIndex = boolOf(request.queryString)(semesterIndexConsiderationAttribute).getOrElse(true)
       comps <- abstractDao.competitive(labAtom, atomic = true, considerSemesterIndex = considerSemesterIndex)
 
-      i = intOf(request.queryString) _
+      i = intOf(request.queryString)
       pop = i(popAttribute)
       gen = i(genAttribute)
       elite = i(eliteAttribute)

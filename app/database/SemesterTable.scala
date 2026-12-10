@@ -15,11 +15,11 @@ class SemesterTable(tag: Tag) extends Table[SemesterDb](tag, "SEMESTERS") with U
 
   def examStart = column[Date]("EXAM_START")
 
-  override def * = (label, abbreviation, start, end, examStart, lastModified, invalidated, id) <> ((SemesterDb.apply _).tupled, SemesterDb.unapply)
+  override def * = (label, abbreviation, start, end, examStart, lastModified, invalidated, id).mapTo[SemesterDb]
 }
 
 case class SemesterDb(label: String, abbreviation: String, start: Date, end: Date, examStart: Date, lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
   import utils.date.DateTimeOps._
 
-  override def toUniqueEntity = Semester(label, abbreviation, start.localDate, end.localDate, examStart.localDate, id)
+  override def toUniqueEntity: Semester = Semester(label, abbreviation, start.localDate, end.localDate, examStart.localDate, id)
 }

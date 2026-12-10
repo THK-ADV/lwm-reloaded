@@ -15,7 +15,7 @@ import javax.inject.Inject
 import scala.concurrent.Future
 import scala.util.{Failure, Success, Try}
 
-abstract class AbstractCRUDController[Protocol, T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity] @Inject()(cc: ControllerComponents)
+abstract class AbstractCRUDController[Protocol, T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity] @Inject()(cc: ControllerComponents)
   extends AbstractController(cc)
     with Secured
     with SecureControllerContext
@@ -44,7 +44,7 @@ abstract class AbstractCRUDController[Protocol, T <: Table[DbModel] with UniqueT
 
   protected def parsed(id: Option[UUID], action: DbModel => Future[DbModel])(implicit request: Request[AnyContent]): Future[LwmModel] = {
     for {
-      protocol <- Future.fromTry(parseJson(request)(reads))
+      protocol <- Future.fromTry(parseJson(request)(using reads))
       dbModel = toDbModel(protocol, id)
       result <- action(dbModel)
       atomic = isAtomic(default = false)

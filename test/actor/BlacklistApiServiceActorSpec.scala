@@ -35,7 +35,7 @@ class BlacklistApiServiceActorSpec
       val blacklists = AbstractDaoSpec.populateBlacklists(5)
       val successfulBlacklists = blacklists.map(Success.apply)
 
-      when(blacklistApiService.fetchLegalHolidays(any())(any())).thenReturn(Future.successful(blacklists))
+      when(blacklistApiService.fetchLegalHolidays(any())(using any())).thenReturn(Future.successful(blacklists))
       when(blackListDao.createManyPartial(any())).thenReturn(Future.successful(successfulBlacklists))
 
       val props = BlacklistApiServiceActor.props(blacklistApiService, blackListDao, Some(NaturalDescribableYear(2018)))
@@ -50,7 +50,7 @@ class BlacklistApiServiceActorSpec
       val blacklists = AbstractDaoSpec.populateBlacklists(5)
       val successfulBlacklists = blacklists.map(Success.apply)
 
-      when(blacklistApiService.fetchLegalHolidays(any())(any())).thenReturn(Future.successful(blacklists))
+      when(blacklistApiService.fetchLegalHolidays(any())(using any())).thenReturn(Future.successful(blacklists))
       when(blackListDao.createManyPartial(any())).thenReturn(Future.successful(successfulBlacklists))
 
       val props = BlacklistApiServiceActor.props(blacklistApiService, blackListDao, Some(NaturalDescribableYear(2018)))
@@ -65,7 +65,7 @@ class BlacklistApiServiceActorSpec
       val blacklists = AbstractDaoSpec.populateBlacklists(5)
       val successfulBlacklists = blacklists.map(Success.apply)
 
-      when(blacklistApiService.fetchLegalHolidays(any())(any())).thenReturn(Future.successful(blacklists))
+      when(blacklistApiService.fetchLegalHolidays(any())(using any())).thenReturn(Future.successful(blacklists))
       when(blackListDao.createManyPartial(any())).thenReturn(Future.successful(successfulBlacklists))
 
       val props = BlacklistApiServiceActor.props(blacklistApiService, blackListDao, None)
@@ -77,7 +77,7 @@ class BlacklistApiServiceActorSpec
     }
 
     "fail when apiService fails" in {
-      when(blacklistApiService.fetchLegalHolidays(any())(any())).thenReturn(Future.failed(new Throwable("failed")))
+      when(blacklistApiService.fetchLegalHolidays(any())(using any())).thenReturn(Future.failed(new Throwable("failed")))
       when(blackListDao.createManyPartial(any())).thenReturn(Future.successful(List.empty))
 
       val props = BlacklistApiServiceActor.props(blacklistApiService, blackListDao, Some(NaturalDescribableYear(2018)))
@@ -91,7 +91,7 @@ class BlacklistApiServiceActorSpec
     "fail when blacklistDao fails" in {
       val blacklists = AbstractDaoSpec.populateBlacklists(5)
 
-      when(blacklistApiService.fetchLegalHolidays(any())(any())).thenReturn(Future.successful(blacklists))
+      when(blacklistApiService.fetchLegalHolidays(any())(using any())).thenReturn(Future.successful(blacklists))
       when(blackListDao.createManyPartial(any())).thenReturn(Future.failed(new Throwable("failed")))
 
       val props = BlacklistApiServiceActor.props(blacklistApiService, blackListDao, Some(NaturalDescribableYear(2018)))

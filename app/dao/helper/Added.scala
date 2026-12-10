@@ -9,8 +9,8 @@ import slick.jdbc.PostgresProfile.api._
 import scala.concurrent.Future
 import scala.util.Try
 
-trait Added[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity] {
-  self: Core with Expandable[DbModel] with Accessible[T, DbModel] =>
+trait Added[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
+  self: Core & Expandable[DbModel] & Accessible[T, DbModel] =>
 
   protected def existsQuery(entity: DbModel): Query[T, DbModel, Seq]
 
@@ -30,7 +30,7 @@ trait Added[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity] {
     db.run(action.transactionally).map(_ => entities)
   }
 
-  def createQuery(entity: DbModel): DBIOAction[DbModel, NoStream, Effect.Read with Write with Effect.Transactional] = {
+  def createQuery(entity: DbModel): DBIOAction[DbModel, NoStream, Effect.Read & Write & Effect.Transactional] = {
     val singleQuery = for {
       existing <- existsQuery(entity).result
       created <- if (existing.nonEmpty)
@@ -51,7 +51,7 @@ trait Added[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity] {
     expandedQuery.transactionally
   }
 
-  final def createManyQuery(entities: Seq[DbModel]): DBIOAction[Seq[DbModel], NoStream, Effect.Read with Write with Effect.Transactional] = {
+  final def createManyQuery(entities: Seq[DbModel]): DBIOAction[Seq[DbModel], NoStream, Effect.Read & Write & Effect.Transactional] = {
     DBIO.sequence(entities map createQuery)
   }
 }

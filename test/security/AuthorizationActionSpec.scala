@@ -2,7 +2,6 @@ package security
 
 import auth.{OAuthAuthorization, UserToken}
 import base.LwmFakeApplication
-import org.mockito.ArgumentMatchers._
 import org.mockito.Mockito._
 import org.scalatestplus.mockito.MockitoSugar
 import org.scalatestplus.play.PlaySpec
@@ -43,7 +42,7 @@ class AuthorizationActionSpec
         )
       )
 
-      val action = authAction(r => Results.Ok(r.systemId))
+      val action = authAction((r: IdRequest[AnyContent]) => Results.Ok(r.systemId))
       val result = call(action, FakeRequest())
 
       status(result) mustEqual OK
@@ -54,7 +53,7 @@ class AuthorizationActionSpec
       when(authMock.authorized(any))
         .thenReturn(Future.failed(new Throwable("some message")))
 
-      val action = authAction(r => Results.Ok(r.systemId))
+      val action = authAction((r: IdRequest[AnyContent]) => Results.Ok(r.systemId))
       val result = call(action, FakeRequest())
 
       status(result) mustEqual UNAUTHORIZED

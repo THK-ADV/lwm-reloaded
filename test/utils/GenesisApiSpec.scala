@@ -28,7 +28,7 @@ final class GenesisApiSpec extends AnyWordSpec with Matchers with ScalaCheckProp
     "accumulate its errors with each evaluation" in {
       def ev(v: Vector[Char]) = Eval.instance[Vector[Char], Char, Int] {
         _.foldLeft(Evaluation.empty[Char, Int]) {
-          case (eval, char) => if (v contains char) eval else eval mapErrWhole (_ :+ char)
+          case (eval, char) => if (v contains char) eval else eval.mapErrWhole(_ :+ char)
         }
       }
 
@@ -36,7 +36,7 @@ final class GenesisApiSpec extends AnyWordSpec with Matchers with ScalaCheckProp
         val v1 = a.toCharArray.toVector
         val v2 = b.toCharArray.toVector
         val gen = Gen.withValue[Vector[Char], Char, Int](v1)
-        val evaluated = evaluate[Vector[Char], Char, Int](Vector(gen))(ev(v2))
+        val evaluated = evaluate[Vector[Char], Char, Int](Vector(gen))(using ev(v2))
         val diff = v1 diff v2
         evaluated.head.evaluate.err forall diff.contains
       }
@@ -53,7 +53,7 @@ final class GenesisApiSpec extends AnyWordSpec with Matchers with ScalaCheckProp
 
       def addOne(t: GenAcc[Int, Nothing, Int]): Vector[Gen[Int, Nothing, Int]] = {
         parasite = t._2
-        t._1 map (_ map (_ + 1))
+        t._1 map (_.map(_ + 1))
       }
 
       Genesis.attempt[Int, Nothing, Int, Gen[Int, Nothing, Int]](data, 4)((a, _) => a)(addOne)
@@ -76,8 +76,8 @@ final class GenesisApiSpec extends AnyWordSpec with Matchers with ScalaCheckProp
       val l2 = List(Evaluation.withValue(1), Evaluation.withValue(2))
       val vec = Genesis.lift[Int, Nothing, Int]((0 to 50).toVector)
 
-      val rep1 = Genesis.replicateWith[Int, Nothing, Int](10)(_.size % 2 == 0)(Numeric[Int], (mut1, mut2), (cross1, cross2))((vec, l1))
-      val rep2 = Genesis.replicateWith[Int, Nothing, Int](10)(_.size % 2 == 0)(Numeric[Int], (mut1, mut2), (cross1, cross2))((vec, l2))
+      val rep1 = Genesis.replicateWith[Int, Nothing, Int](10)(_.size % 2 == 0)(using Numeric[Int], (mut1, mut2), (cross1, cross2))((vec, l1))
+      val rep2 = Genesis.replicateWith[Int, Nothing, Int](10)(_.size % 2 == 0)(using Numeric[Int], (mut1, mut2), (cross1, cross2))((vec, l2))
 
       rep1 map (_.elem) forall (_ < 100) shouldBe true
       rep2 map (_.elem) exists (_ > 100) shouldBe true

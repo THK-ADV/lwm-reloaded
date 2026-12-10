@@ -56,7 +56,7 @@ final class BlacklistController @Inject()(cc: ControllerComponents, val authorit
     implicit val blrReads: Reads[BlacklistRangeCreationRequest] = Json.reads[BlacklistRangeCreationRequest]
 
     (for {
-      json <- Future.fromTry(parseJson(request)(blrReads))
+      json <- Future.fromTry(parseJson(request)(using blrReads))
       blacklists = fromRange(json.label, json.start, json.end)
       created <- abstractDao.createMany(blacklists)
     } yield created.map(_.toUniqueEntity)).jsonResult

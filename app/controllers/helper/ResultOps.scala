@@ -26,7 +26,7 @@ trait ResultOps {
 
   protected def ok[A](entity: A)(implicit writes: Writes[A]): Result = Ok(Json.toJson(entity))
 
-  protected def ok(fields: (String, JsValueWrapper)*): Result = Ok(Json.obj(fields: _*))
+  protected def ok(fields: (String, JsValueWrapper)*): Result = Ok(Json.obj(fields*))
 
   protected def notFound(element: String): Result = NotFound(msgJson(s"No such element for $element"))
 

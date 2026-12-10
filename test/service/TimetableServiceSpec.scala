@@ -6,7 +6,6 @@ import base.TestBaseDefinition
 import dao.{BlacklistDao, TimetableDao}
 import database.{BlacklistDb, TimetableDb}
 import org.joda.time.LocalDate
-import org.mockito.ArgumentMatchers._
 import org.mockito.Mockito._
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar

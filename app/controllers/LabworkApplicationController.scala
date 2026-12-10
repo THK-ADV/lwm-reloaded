@@ -57,7 +57,7 @@ final class LabworkApplicationController @Inject() (
       student <- userDao.getBySystemId(systemId, atomic = false)
       protocol <-
         if (checkInJson)
-          Future.fromTry(parseJson(request)(reads)).map(Some.apply)
+          Future.fromTry(parseJson(request)(using reads)).map(Some.apply)
         else Future.successful(None)
       res <- student match {
         case Some(student) =>
@@ -195,6 +195,5 @@ final class LabworkApplicationController @Inject() (
     case Create => SecureBlock(restrictionId, List(CourseManager))
     case Update => SecureBlock(restrictionId, List(CourseManager))
     case Delete => SecureBlock(restrictionId, List(CourseManager))
-    case _      => PartialSecureBlock(List(God))
   }
 }

@@ -48,21 +48,21 @@ object ScheduleEntryProtocol {
 object ScheduleEntryAtom {
 
   implicit val writes: Writes[ScheduleEntryAtom] = (
-    (JsPath \ "labwork").write[LabworkAtom](LabworkAtom.writes) and
+    (JsPath \ "labwork").write[LabworkAtom](using LabworkAtom.writes) and
       (JsPath \ "start").write[LocalTime] and
       (JsPath \ "end").write[LocalTime] and
       (JsPath \ "date").write[LocalDate] and
-      (JsPath \ "room").write[Room](Room.writes) and
+      (JsPath \ "room").write[Room](using Room.writes) and
       (JsPath \ "supervisor").writeSet[User] and
-      (JsPath \ "group").write[Group](Group.writes) and
+      (JsPath \ "group").write[Group](using Group.writes) and
       (JsPath \ "id").write[UUID]
-    ) (unlift(ScheduleEntryAtom.unapply))
+    ) (Tuple.fromProductTyped[ScheduleEntryAtom])
 }
 
 object ScheduleEntryLike {
 
   implicit val writes: Writes[ScheduleEntryLike] = {
-    case scheduleEntry: ScheduleEntry => Json.toJson(scheduleEntry)(ScheduleEntry.writes)
-    case scheduleEntryAtom: ScheduleEntryAtom => Json.toJson(scheduleEntryAtom)(ScheduleEntryAtom.writes)
+    case scheduleEntry: ScheduleEntry => Json.toJson(scheduleEntry)(using ScheduleEntry.writes)
+    case scheduleEntryAtom: ScheduleEntryAtom => Json.toJson(scheduleEntryAtom)(using ScheduleEntryAtom.writes)
   }
 }

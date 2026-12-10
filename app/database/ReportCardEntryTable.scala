@@ -43,7 +43,7 @@ case class ReportCardEntryDb(
   id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
 
-  override def toUniqueEntity = ReportCardEntry(
+  override def toUniqueEntity: ReportCardEntry = ReportCardEntry(
     student,
     labwork,
     label,

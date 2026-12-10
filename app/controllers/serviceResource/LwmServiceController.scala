@@ -33,19 +33,19 @@ final class LwmServiceController @Inject()(
   import models.GroupLike.{writes => groupWrites}
 
   def insertStudentToGroup(course: String) = restrictedContext(course)(Create) asyncAction { request =>
-    (parseJson[GroupChangeRequest] _ andThen mapJson andThen (r => r(insertIntoGroup))) (request)
+    mapJson(parseJson[GroupChangeRequest](request))(insertIntoGroup)
   }
 
   def removeStudentFromGroup(course: String) = restrictedContext(course)(Delete) asyncAction { request =>
-    (parseJson[GroupChangeRequest] _ andThen mapJson andThen (r => r(removeFromGroup))) (request)
+    mapJson(parseJson[GroupChangeRequest](request))(removeFromGroup)
   }
 
   def moveStudentToGroup(course: String) = restrictedContext(course)(Update) asyncAction { request =>
-    (parseJson[GroupMovingRequest] _ andThen mapJson andThen (r => r(moveToGroup))) (request)
+    mapJson(parseJson[GroupMovingRequest](request))(moveToGroup)
   }
 
   def evaluateExplicit(course: String) = restrictedContext(course)(Create) asyncAction { request =>
-    (parseJson[ExplicitEvaluationRequest] _ andThen mapJson andThen (r => r(evalExplicit))) (request)
+    mapJson(parseJson[ExplicitEvaluationRequest](request))(evalExplicit)
   }
 
   def mergeUsers() = contextFrom(Update) asyncAction { request =>
@@ -105,7 +105,7 @@ final class LwmServiceController @Inject()(
       case Success(r) =>
         f(r)
       case Failure(e) =>
-        (badRequest _ andThen Future.successful) (e)
+        (badRequest andThen Future.successful) (e)
     }
 
   override protected def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {

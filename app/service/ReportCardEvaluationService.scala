@@ -16,7 +16,7 @@ object ReportCardEvaluationService {
     ReportCardEvaluation(student, labwork, entryType, boolean, int, DateTime.now)
 
   private def evaluate(student: UUID, cards: List[ReportCardEntry], patterns: List[ReportCardEvaluationPattern], labwork: UUID): List[ReportCardEvaluation] = {
-    val eval = freshEval(student, labwork) _
+    val eval = freshEval(student, labwork)
 
     patterns.map { pattern =>
       val counts = count(cards, pattern.entryType, pattern.property)

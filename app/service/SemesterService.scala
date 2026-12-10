@@ -11,7 +11,7 @@ import service.actor.NaturalDescribableYear
 @Singleton
 final class SemesterService @Inject()(private val semesterDao: SemesterDao) {
 
-  def createSemester(year: NaturalDescribableYear) = (semesters _ andThen semesterDao.createManyPartial) (year)
+  def createSemester(year: NaturalDescribableYear) = (semesters andThen semesterDao.createManyPartial) (year)
 
   def semesters(year: NaturalDescribableYear): List[SemesterDb] = List(summerSemester(year), winterSemester(year))
 

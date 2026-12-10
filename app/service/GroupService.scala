@@ -32,7 +32,7 @@ object GroupService {
   }
 
   def groupApplicantsBy(strategy: GroupingStrategy)(applicants: Vector[LabworkApplication], labwork: UUID): Vector[Group] = {
-    (sort _ andThen strategy.group andThen zipWithAlphabet) (applicants)
+    (sort andThen strategy.group andThen zipWithAlphabet) (applicants)
       .map(t => Group(t._1, labwork, t._2.toSet)).toVector
   }
 }

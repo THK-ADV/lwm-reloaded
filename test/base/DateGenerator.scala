@@ -28,7 +28,7 @@ trait DateGenerator {
     .withMillisOfSecond(milliSeconds)
 
   def dates: Gen[DateTime] =
-    Gen.choose(0, DateTime.now.toInstant.getMillis).map(DateTime.now().withMillis(_))
+    Gen.choose(0L, DateTime.now.toInstant.getMillis).map(DateTime.now().withMillis(_))
 
   def randomLocalDate = dates.sample.get.toLocalDate
 

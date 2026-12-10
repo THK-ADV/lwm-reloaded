@@ -46,21 +46,21 @@ object ReportCardEvaluationProtocol {
 object ReportCardEvaluationAtom {
 
   implicit val writes: Writes[ReportCardEvaluationAtom] = (
-    (JsPath \ "student").write[User](User.writes) and
-      (JsPath \ "labwork").write[LabworkAtom](LabworkAtom.writes) and
+    (JsPath \ "student").write[User](using User.writes) and
+      (JsPath \ "labwork").write[LabworkAtom](using LabworkAtom.writes) and
       (JsPath \ "label").write[String] and
       (JsPath \ "bool").write[Boolean] and
       (JsPath \ "int").write[Int] and
       (JsPath \ "lastModified").write[DateTime] and
       (JsPath \ "id").write[UUID]
-    ) (unlift(ReportCardEvaluationAtom.unapply))
+    ) (Tuple.fromProductTyped[ReportCardEvaluationAtom])
 }
 
 object ReportCardEvaluationLike {
 
   implicit val writes: Writes[ReportCardEvaluationLike] = {
-    case normal: ReportCardEvaluation => Json.toJson(normal)(ReportCardEvaluation.writes)
-    case atom: ReportCardEvaluationAtom => Json.toJson(atom)(ReportCardEvaluationAtom.writes)
+    case normal: ReportCardEvaluation => Json.toJson(normal)(using ReportCardEvaluation.writes)
+    case atom: ReportCardEvaluationAtom => Json.toJson(atom)(using ReportCardEvaluationAtom.writes)
   }
 }
 

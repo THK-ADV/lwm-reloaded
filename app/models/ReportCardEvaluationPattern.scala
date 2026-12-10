@@ -18,8 +18,7 @@ object ReportCardEvaluationPattern {
       (JsPath \ "min").write[Int] and
       (JsPath \ "property").write[EvaluationProperty] and
       (JsPath \ "id").write[UUID]
-    ) (unlift(ReportCardEvaluationPattern.unapply)
-  )
+    ) (Tuple.fromProductTyped[ReportCardEvaluationPattern])
 }
 
 object ReportCardEvaluationPatternProtocol {
@@ -29,5 +28,5 @@ object ReportCardEvaluationPatternProtocol {
       (JsPath \ "entryType").read[String] and
       (JsPath \ "min").read[Int] and
       (JsPath \ "property").read[EvaluationProperty]
-    ) (ReportCardEvaluationPatternProtocol.apply _)
+    ) (ReportCardEvaluationPatternProtocol.apply)
 }

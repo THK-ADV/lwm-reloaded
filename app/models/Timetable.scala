@@ -58,28 +58,28 @@ object TimetableEntryAtom {
 
   implicit val writes: Writes[TimetableEntryAtom] = (
     (JsPath \ "supervisor").writeSet[User] and
-      (JsPath \ "room").write[Room](Room.writes) and
+      (JsPath \ "room").write[Room](using Room.writes) and
       (JsPath \ "dayIndex").write[Int] and
       (JsPath \ "start").write[LocalTime] and
       (JsPath \ "end").write[LocalTime]
-    ) (unlift(TimetableEntryAtom.unapply))
+    ) (Tuple.fromProductTyped[TimetableEntryAtom])
 }
 
 object TimetableAtom {
 
   implicit val writes: Writes[TimetableAtom] = (
-    (JsPath \ "labwork").write[Labwork](Labwork.writes) and
+    (JsPath \ "labwork").write[Labwork](using Labwork.writes) and
       (JsPath \ "entries").writeSet[TimetableEntryAtom] and
       (JsPath \ "start").write[LocalDate] and
-      (JsPath \ "localBlacklist").writeSet[Blacklist](Blacklist.writes) and
+      (JsPath \ "localBlacklist").writeSet[Blacklist](using Blacklist.writes) and
       (JsPath \ "id").write[UUID]
-    ) (unlift(TimetableAtom.unapply))
+    ) (Tuple.fromProductTyped[TimetableAtom])
 }
 
 object TimetableLike {
 
   implicit val writes: Writes[TimetableLike] = {
-    case timetable: Timetable => Json.toJson(timetable)(Timetable.writes)
-    case atom: TimetableAtom => Json.toJson(atom)(TimetableAtom.writes)
+    case timetable: Timetable => Json.toJson(timetable)(using Timetable.writes)
+    case atom: TimetableAtom => Json.toJson(atom)(using TimetableAtom.writes)
   }
 }

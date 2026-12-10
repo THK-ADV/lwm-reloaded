@@ -31,11 +31,11 @@ class GroupMembershipTable(tag: Tag) extends Table[GroupMembership](tag, "GROUP_
 
   override protected def userColumnName: String = "STUDENT"
 
-  override def * = (group, user, id) <> ((GroupMembership.apply _).tupled, GroupMembership.unapply)
+  override def * = (group, user, id).mapTo[GroupMembership]
 }
 
 case class GroupDb(label: String, labwork: UUID, members: Set[UUID], lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
-  override def toUniqueEntity = Group(label, labwork, members, id)
+  override def toUniqueEntity: Group = Group(label, labwork, members, id)
 }
 
 case class GroupMembership(group: UUID, student: UUID, id: UUID = UUID.randomUUID) extends UniqueEntity

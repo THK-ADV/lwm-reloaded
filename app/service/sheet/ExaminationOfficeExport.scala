@@ -13,7 +13,7 @@ import scala.util.Try
 object ExaminationOfficeExport extends DefaultExportTemplate {
 
   def createSheet(evals: Seq[ReportCardEvaluationAtom], labwork: LabworkAtom, firstName: String, lastName: String): Try[ByteArrayOutputStream] = {
-    val content = (hasPassed _ andThen merge andThen toContent) (evals)
+    val content = (hasPassed andThen merge andThen toContent) (evals)
     val sheet = Sheet(labwork.degree.label, defaultHeader(labwork), rowHeader(), content, defaultFooter())
 
     SheetService.createSheet(sheet) { sheet0 =>

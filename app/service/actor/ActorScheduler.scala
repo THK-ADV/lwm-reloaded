@@ -54,11 +54,11 @@ object ActorScheduler {
     val n = now.toSecondOfDay
     val diff = t - n
 
-    val delay = if (diff < 0) interval.toSeconds + diff else diff
+    val delay: Long = if (diff < 0) interval.toSeconds + diff else diff
     delay.seconds
   }
 
   def schedule(system: ActorSystem, scheduled: ScheduledActor): Unit = {
-    system.scheduler.scheduleAtFixedRate(delayUntil(scheduled.fireTime), interval, scheduled.actor, scheduled.message)(system.dispatcher)
+    system.scheduler.scheduleAtFixedRate(delayUntil(scheduled.fireTime), interval, scheduled.actor, scheduled.message)(using system.dispatcher)
   }
 }

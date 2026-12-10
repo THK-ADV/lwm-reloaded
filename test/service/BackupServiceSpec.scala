@@ -24,7 +24,7 @@ final class BackupServiceSpec extends AnyWordSpec with TestBaseDefinition with A
 
   private implicit val encoding: String = BackupService.encoding
 
-  private implicit def listWrites[W](implicit w: Writes[W]): Writes[List[W]] = Writes.list[W](w)
+  private implicit def listWrites[W](implicit w: Writes[W]): Writes[List[W]] = Writes.list[W](using w)
 
   val usr = (employees ++ students).map(_.toUniqueEntity)
   val crs = courses.map(_.toUniqueEntity)

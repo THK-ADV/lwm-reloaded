@@ -55,8 +55,8 @@ final class QueryController @Inject()(
   implicit val readsCombined: Reads[Expression.Combined] = (
     (JsPath \ "lhs").lazyRead[Expression](readsExpr) and
       (JsPath \ "rhs").lazyRead[Expression](readsExpr) and
-      (JsPath \ "operator").read[Operator](readsOp)
-    ) (Expression.Combined.apply _)
+      (JsPath \ "operator").read[Operator](using readsOp)
+    ) (Expression.Combined.apply)
 
   def queryOptions() = contextFrom(Get) action { _ =>
     Ok(Json.toJson(Key.values()))

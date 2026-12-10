@@ -31,16 +31,16 @@ object AuthorityAtom {
 
   implicit val writes: Writes[AuthorityAtom] = (
     (JsPath \ "user").write[User] and
-      (JsPath \ "role").write[Role](Role.writes) and
-      (JsPath \ "course").writeNullable[CourseAtom](CourseAtom.writes) and
+      (JsPath \ "role").write[Role](using Role.writes) and
+      (JsPath \ "course").writeNullable[CourseAtom](using CourseAtom.writes) and
       (JsPath \ "id").write[UUID]
-    ) (unlift(AuthorityAtom.unapply))
+    ) (Tuple.fromProductTyped[AuthorityAtom])
 }
 
 object AuthorityLike {
 
   implicit val writes: Writes[AuthorityLike] = {
-    case normal: Authority => Json.toJson(normal)(Authority.writes)
-    case atom: AuthorityAtom => Json.toJson(atom)(AuthorityAtom.writes)
+    case normal: Authority => Json.toJson(normal)(using Authority.writes)
+    case atom: AuthorityAtom => Json.toJson(atom)(using AuthorityAtom.writes)
   }
 }

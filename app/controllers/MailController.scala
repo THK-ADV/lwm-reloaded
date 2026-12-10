@@ -35,7 +35,7 @@ class MailController @Inject()(
 
   def sendMailWithBody(course: String) = restrictedContext(course)(Create) asyncAction { request =>
     val result = for {
-      protocol <- Future.fromTry(parseJson(request)(reads))
+      protocol <- Future.fromTry(parseJson(request)(using reads))
       ids <- mailerService.sendEmail(protocol.subject, protocol.body, protocol.bcc)
     } yield (protocol.bcc, ids)
 
@@ -44,7 +44,7 @@ class MailController @Inject()(
 
   def sendMailToAttendeesOf(course: String, labwork: String) = restrictedContext(course)(Create) asyncAction { request =>
     val result = for {
-      protocol <- Future.fromTry(parseJson(request)(reads))
+      protocol <- Future.fromTry(parseJson(request)(using reads))
       labworkId <- Future.fromTry(Try(UUID.fromString(labwork)))
       maybeLabwork <- labworkDao.getSingle(labworkId) if maybeLabwork.isDefined
       lab = maybeLabwork.get.asInstanceOf[LabworkAtom]

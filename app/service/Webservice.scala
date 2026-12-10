@@ -3,6 +3,7 @@ package service
 import javax.inject.Inject
 import play.api.inject.ApplicationLifecycle
 import play.api.libs.json.JsValue
+import play.api.libs.ws.JsonBodyWritables.writeableOf_JsValue
 import play.api.libs.ws.WSClient
 
 import scala.concurrent.{ExecutionContext, Future}

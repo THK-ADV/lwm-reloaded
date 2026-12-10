@@ -52,8 +52,8 @@ object UserProtocol {
     val registrationId = json.\("registrationId")
 
     if (enrollment.isDefined && registrationId.isDefined)
-      Json.fromJson(json)(readsStudent)
-    else Json.fromJson(json)(readsEmployee)
+      Json.fromJson(json)(using readsStudent)
+    else Json.fromJson(json)(using readsEmployee)
   }
 }
 
@@ -61,12 +61,12 @@ object User {
 
   implicit val writes: Writes[User] = {
     case postgresStudent: Student =>
-      Json.toJson(postgresStudent)(Student.writes)
+      Json.toJson(postgresStudent)(using Student.writes)
     case postgresStudentAtom: StudentAtom =>
-      Json.toJson(postgresStudentAtom)(StudentAtom.writes)
+      Json.toJson(postgresStudentAtom)(using StudentAtom.writes)
     case postgresEmployee: Employee =>
-      Json.toJson(postgresEmployee)(Employee.writes)
+      Json.toJson(postgresEmployee)(using Employee.writes)
     case postgresLecturer: Lecturer =>
-      Json.toJson(postgresLecturer)(Lecturer.writes)
+      Json.toJson(postgresLecturer)(using Lecturer.writes)
   }
 }

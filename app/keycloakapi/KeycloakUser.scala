@@ -29,5 +29,5 @@ object KeycloakUser {
       firstStringOf(JsPath \ "attributes" \ "campusId") and
       firstStringOrNullOf(JsPath \ "attributes" \ "degreeAbbrev") and
       firstStringOrNullOf(JsPath \ "attributes" \ "registrationId")
-  )(KeycloakUser.apply _)
+  )(KeycloakUser.apply)
 }

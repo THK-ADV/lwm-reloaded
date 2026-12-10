@@ -47,7 +47,7 @@ class ReportCardEntryTypeController @Inject()(
   def batchUpdate(course: String, labwork: String) = restrictedContext(course)(Update) asyncAction { request =>
     for {
       lid <- labwork.uuidF
-      p <- Future.fromTry(parseJson(request)(batchReads))
+      p <- Future.fromTry(parseJson(request)(using batchReads))
       res <- if (p.bool.isDefined)
         abstractDao.updateFields(p.users, p.assignmentEntry, lid, p.entryType, p.bool.get)
       else if (p.int.isDefined)

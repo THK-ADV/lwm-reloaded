@@ -20,7 +20,7 @@ object TimetableService { // TODO DI
       blacklists.exists { b =>
         val blacklist = new Interval(b.date.toDateTime(b.start), b.date.toDateTime(b.end))
 
-        entry overlaps blacklist
+        entry.overlaps(blacklist)
       }
     }
   }
@@ -49,7 +49,7 @@ object TimetableService { // TODO DI
 
     takeAppointments(filtered, assignments, groupSize) match {
       case enough if enough.size >= appointments => enough
-      case _ => extrapolateTimetableByWeeks(entries, start, weeks plus Weeks.ONE, blacklists, assignments, groupSize)
+      case _ => extrapolateTimetableByWeeks(entries, start, weeks.plus(Weeks.ONE), blacklists, assignments, groupSize)
     }
   }
 
@@ -89,7 +89,7 @@ object TimetableService { // TODO DI
           id = timetable.id
         )
 
-        timetableDao update toTimetableDb
+        timetableDao.update(toTimetableDb)
       }
 
       if (blacklist.global)

@@ -77,7 +77,7 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
   }
 
   override protected val databaseExpander: Option[DatabaseExpander[LabworkApplicationDb]] = Some(new DatabaseExpander[LabworkApplicationDb] {
-    override def expandCreationOf[X <: Effect](entities: LabworkApplicationDb*): jdbc.PostgresProfile.api.DBIOAction[Seq[LabworkApplicationDb], jdbc.PostgresProfile.api.NoStream, Effect.Write with Any] = {
+    override def expandCreationOf[X <: Effect](entities: LabworkApplicationDb*): jdbc.PostgresProfile.api.DBIOAction[Seq[LabworkApplicationDb], jdbc.PostgresProfile.api.NoStream, Effect.Write & Any] = {
       val friends = entities.flatMap(l => l.friends.map(f => LabworkApplicationFriend(l.id, f)))
 
       for {

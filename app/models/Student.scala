@@ -55,7 +55,7 @@ object StudentAtom {
       (JsPath \ "firstname").write[String] and
       (JsPath \ "email").write[String] and
       (JsPath \ "registrationId").write[String] and
-      (JsPath \ "enrollment").write[Degree](Degree.writes) and
+      (JsPath \ "enrollment").write[Degree](using Degree.writes) and
       (JsPath \ "id").write[UUID]
-  )(unlift(StudentAtom.unapply))
+  )(Tuple.fromProductTyped[StudentAtom])
 }

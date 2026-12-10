@@ -19,8 +19,8 @@ object ScheduleEntryGen {
       (JsPath \ "date").write[LocalDate] and
       (JsPath \ "room").write[UUID] and
       (JsPath \ "supervisor").writeSet[UUID] and
-      (JsPath \ "group").write[Group](Group.writes)
-    ) (unlift(ScheduleEntryGen.unapply))
+      (JsPath \ "group").write[Group](using Group.writes)
+    ) (Tuple.fromProductTyped[ScheduleEntryGen])
 
   implicit val reads: Reads[ScheduleEntryGen] = Json.reads[ScheduleEntryGen]
 }

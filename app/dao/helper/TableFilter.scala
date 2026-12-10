@@ -7,7 +7,7 @@ import slick.lifted.Rep
 import java.sql.{Date, Time}
 import java.util.UUID
 
-trait TableFilter[T <: Table[_]] {
+trait TableFilter[T <: Table[?]] {
   type TableFilterPredicate = T => Rep[Boolean]
 }
 

@@ -31,13 +31,13 @@ class LabworkApplicationFriendTable(tag: Tag) extends Table[LabworkApplicationFr
 
   def labworkApplicationFk = foreignKey("LABWORKAPPLICATIONS_fkey", labworkApplication, TableQuery[LabworkApplicationTable])(_.id)
 
-  override def * = (labworkApplication, user, lastModified, invalidated, id) <> ((LabworkApplicationFriend.apply _).tupled, LabworkApplicationFriend.unapply)
+  override def * = (labworkApplication, user, lastModified, invalidated, id).mapTo[LabworkApplicationFriend]
 
   override protected def userColumnName: String = "FRIEND"
 }
 
 case class LabworkApplicationDb(labwork: UUID, applicant: UUID, friends: Set[UUID], lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
-  override def toUniqueEntity = LabworkApplication(labwork, applicant, friends, lastModified.dateTime, id)
+  override def toUniqueEntity: LabworkApplication = LabworkApplication(labwork, applicant, friends, lastModified.dateTime, id)
 }
 
 case class LabworkApplicationFriend(labworkApplication: UUID, friend: UUID, lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {

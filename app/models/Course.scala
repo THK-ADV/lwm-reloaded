@@ -16,8 +16,8 @@ case class CourseProtocol(label: String, description: String, abbreviation: Stri
 object CourseLike {
 
   implicit val writes: Writes[CourseLike] = {
-    case normal: Course => Json.toJson(normal)(Course.writes)
-    case atom: CourseAtom => Json.toJson(atom)(CourseAtom.writes)
+    case normal: Course => Json.toJson(normal)(using Course.writes)
+    case atom: CourseAtom => Json.toJson(atom)(using CourseAtom.writes)
   }
 }
 
@@ -35,9 +35,9 @@ object CourseAtom {
     (JsPath \ "label").write[String] and
       (JsPath \ "description").write[String] and
       (JsPath \ "abbreviation").write[String] and
-      (JsPath \ "lecturer").write[User](User.writes) and
+      (JsPath \ "lecturer").write[User](using User.writes) and
       (JsPath \ "semesterIndex").write[Int] and
       (JsPath \ "id").write[UUID]
-    ) (unlift(CourseAtom.unapply))
+    ) (Tuple.fromProductTyped[CourseAtom])
 }
 

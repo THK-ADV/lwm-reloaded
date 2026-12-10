@@ -8,11 +8,11 @@ import utils.date.DateTimeOps.DateTimeConverter
 
 import scala.concurrent.Future
 
-trait Updated[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity] {
+trait Updated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
   self: Core
-    with Expandable[DbModel]
-    with Accessible[T, DbModel]
-    with Retrieved[T, DbModel, _] =>
+    & Expandable[DbModel]
+    & Accessible[T, DbModel]
+    & Retrieved[T, DbModel, ?] =>
 
   protected def shouldUpdate(existing: DbModel, toUpdate: DbModel): Boolean
 

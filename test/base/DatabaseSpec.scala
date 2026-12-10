@@ -14,5 +14,5 @@ trait DatabaseSpec extends AnyWordSpec with TestBaseDefinition with GuiceOneAppP
 
   protected final def runAsync[R](action: DBIOAction[R, NoStream, Nothing])(assert: R => Unit): Unit = async(db.run(action))(assert)
 
-  protected final def runAsyncSequence[R](args: DBIO[R]*): Unit = async(db.run(DBIO.seq(args: _*).transactionally))(_ => ())
+  protected final def runAsyncSequence[R](args: DBIO[R]*): Unit = async(db.run(DBIO.seq(args*).transactionally))(_ => ())
 }

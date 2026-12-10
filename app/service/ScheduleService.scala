@@ -100,7 +100,7 @@ object ScheduleService {
     val leftSlot = new Interval(left.date.toDateTime(left.start), left.date.toDateTime(left.end))
     val rightSlot = new Interval(right.date.toDateTime(right.start), right.date.toDateTime(right.end))
 
-    leftSlot overlaps rightSlot
+    leftSlot.overlaps(rightSlot)
   }
 
   def exchange(left: UUID, right: UUID, s: ScheduleGen) = replaceSchedule(s)(replaceEntry(_)(replaceGroup(_)(swap(_)(left, right))))
@@ -176,8 +176,8 @@ final class ScheduleServiceImpl @Inject()(val pops: Int, val gens: Int, val elit
     case ((s1, e1), (s2, e2)) =>
       (shuffle(e1.err), shuffle(e2.err)) match {
         case (h1 :: _, h2 :: _) =>
-          lazy val rl = replaceWithin(s1)(h1.group, randomAvoiding(h1.group)(s1.entries.map(_.group)))
-          lazy val rr = replaceWithin(s2)(h2.group, randomAvoiding(h2.group)(s2.entries.map(_.group)))
+          lazy val rl = replaceWithin(s1)(h1.group, randomAvoiding(h1.group)(using s1.entries.map(_.group)))
+          lazy val rr = replaceWithin(s2)(h2.group, randomAvoiding(h2.group)(using s2.entries.map(_.group)))
 
           (rl, rr)
         case _ => (s1, s2)
@@ -193,7 +193,7 @@ final class ScheduleServiceImpl @Inject()(val pops: Int, val gens: Int, val elit
           right.entries.find(e => !e.group.members.contains(one)) match {
             case Some(e) => exchange(one, e.group.members.head, left)
             case None =>
-              val ex = randomGroup(right.entries.map(_.group)).members.head
+              val ex = randomGroup(using right.entries.map(_.group)).members.head
               exchange(one, ex, left)
           }
         case ((Nil, _)) => left
@@ -219,8 +219,8 @@ final class ScheduleServiceImpl @Inject()(val pops: Int, val gens: Int, val elit
     } yield Conflict(entry, members.toVector, entry.group)
 
     conflicts.foldLeft(withValue[Conflict, Int](factor)) {
-      case (eval, Some(c)) => eval add c map (_ + c.members.size)
+      case (eval, Some(c)) => eval.add(c).map(_ + c.members.size)
       case (eval, _) => eval
-    } map (_ * conflicts.count(_.isDefined))
+    }.map(_ * conflicts.count(_.isDefined))
   }
 }

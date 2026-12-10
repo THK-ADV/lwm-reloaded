@@ -31,7 +31,7 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, GroupLike] with CrossInv
   def groupHasAtLeastTwoMembers(group: UUID): FixedSqlAction[Boolean, NoStream, Effect.Read] =
     (groupMembershipQuery.filter(groupFilter(group)).size > 1).result
 
-  def add(student: UUID, group: UUID): DBIOAction[GroupMembership, NoStream, Effect.Read with Effect.Write] =
+  def add(student: UUID, group: UUID): DBIOAction[GroupMembership, NoStream, Effect.Read & Effect.Write] =
     for {
       exists <- isInGroup(student, group)
       membership <- if (exists)
@@ -40,7 +40,7 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, GroupLike] with CrossInv
         (groupMembershipQuery returning groupMembershipQuery) += GroupMembership(group, student)
     } yield membership
 
-  def remove(student: UUID, group: UUID): DBIOAction[Int, NoStream, Effect.Read with Effect.Write] =
+  def remove(student: UUID, group: UUID): DBIOAction[Int, NoStream, Effect.Read & Effect.Write] =
     for {
       exists <- isInGroup(student, group)
       membership <- if (exists)
@@ -86,7 +86,7 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, GroupLike] with CrossInv
     existing.labwork == toUpdate.labwork && existing.label == toUpdate.label
 
   override protected val databaseExpander: Option[DatabaseExpander[GroupDb]] = Some(new DatabaseExpander[GroupDb] {
-    override def expandCreationOf[E <: Effect](entities: GroupDb*): jdbc.PostgresProfile.api.DBIOAction[Seq[GroupDb], jdbc.PostgresProfile.api.NoStream, Effect.Write with Any] = for {
+    override def expandCreationOf[E <: Effect](entities: GroupDb*): jdbc.PostgresProfile.api.DBIOAction[Seq[GroupDb], jdbc.PostgresProfile.api.NoStream, Effect.Write & Any] = for {
       _ <- groupMembershipQuery ++= entities.flatMap(g => g.members.map(s => GroupMembership(g.id, s)))
     } yield entities
 
@@ -94,7 +94,7 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, GroupLike] with CrossInv
       _ <- groupMembershipQuery.filter(_.group === entity.id).delete
     } yield entity
 
-    override def expandUpdateOf(entity: GroupDb): DBIOAction[GroupDb, NoStream, Effect.Write with Effect.Write] = for {
+    override def expandUpdateOf(entity: GroupDb): DBIOAction[GroupDb, NoStream, Effect.Write & Effect.Write] = for {
       d <- expandDeleteOf(entity)
       c <- expandCreationOf(d)
     } yield c.head

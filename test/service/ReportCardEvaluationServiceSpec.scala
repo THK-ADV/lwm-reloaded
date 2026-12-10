@@ -66,7 +66,7 @@ class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinitio
   "count number of bools and ints of entryTypes properly" in {
     val student = UUID.randomUUID
     val labwork = UUID.randomUUID
-    val freshReportCard = reportCardEntry(student, labwork) _
+    val freshReportCard = reportCardEntry(student, labwork)
 
     val cardEntries = List(
       freshReportCard(0, Set(att(Some(true)), cert(Some(true)))),
@@ -84,7 +84,7 @@ class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinitio
   "create positive evaluations results when everything is fine" in {
     val student = UUID.randomUUID
     val labwork = UUID.randomUUID
-    val freshReportCard = reportCardEntry(student, labwork) _
+    val freshReportCard = reportCardEntry(student, labwork)
 
     val cardEntries = List(
       freshReportCard(0, Set(att(Some(true)), cert(Some(true)))),
@@ -110,7 +110,7 @@ class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinitio
   "create negative evaluations results if something is missing" in {
     val student = UUID.randomUUID
     val labwork = UUID.randomUUID
-    val freshReportCard = reportCardEntry(student, labwork) _
+    val freshReportCard = reportCardEntry(student, labwork)
 
     val cardEntries = List(
       freshReportCard(0, Set(att(Some(true)), cert(Some(true)))),
@@ -143,7 +143,7 @@ class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinitio
   "create negative evaluations results if everything is missing" in {
     val student = UUID.randomUUID
     val labwork = UUID.randomUUID
-    val freshReportCard = reportCardEntry(student, labwork) _
+    val freshReportCard = reportCardEntry(student, labwork)
 
     val cardEntries = List(
       freshReportCard(0, Set(att(None), cert(None))),
@@ -176,7 +176,7 @@ class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinitio
   "do nothing if patterns are empty" in {
     val student = UUID.randomUUID
     val labwork = UUID.randomUUID
-    val freshReportCard = reportCardEntry(student, labwork) _
+    val freshReportCard = reportCardEntry(student, labwork)
 
     val cardEntries = List(
       freshReportCard(0, Set(att(Some(true)), cert(Some(true)))),
@@ -191,7 +191,7 @@ class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinitio
   "ignore results if they are not reflected in patterns" in {
     val student = UUID.randomUUID
     val labwork = UUID.randomUUID
-    val freshReportCard = reportCardEntry(student, labwork) _
+    val freshReportCard = reportCardEntry(student, labwork)
 
     val cardEntries = List(
       freshReportCard(0, Set(att(Some(true)), cert(Some(true)))),
@@ -214,7 +214,7 @@ class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinitio
   "don't change fresh evaluations if there are no existing ones" in {
     val student = UUID.randomUUID
     val labwork = UUID.randomUUID
-    val freshEval = eval(student, labwork) _
+    val freshEval = eval(student, labwork)
 
     val newEvals = List(
       freshEval(Attendance.entryType, true, 3),
@@ -228,7 +228,7 @@ class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinitio
   "update an existing evaluation if there is a new delta" in {
     val student = UUID.randomUUID
     val labwork = UUID.randomUUID
-    val freshEval = eval(student, labwork) _
+    val freshEval = eval(student, labwork)
 
     val existingEvals = List(
       freshEval(Attendance.entryType, true, 3),
@@ -254,7 +254,7 @@ class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinitio
   "update an existing evaluation and create a new one if there is a delta" in {
     val student = UUID.randomUUID
     val labwork = UUID.randomUUID
-    val freshEval = eval(student, labwork) _
+    val freshEval = eval(student, labwork)
 
     val existingEvals = List(
       freshEval(Attendance.entryType, true, 3),
@@ -286,7 +286,7 @@ class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinitio
   "skip delta eval if the given student is fast forwarded" in {
     val student = UUID.randomUUID
     val labwork = UUID.randomUUID
-    val freshEval = eval(student, labwork) _
+    val freshEval = eval(student, labwork)
 
     val existingEvals = List(
       ReportCardEvaluation(student, labwork, Attendance.entryType, bool = true, FastForwardValue, DateTime.now),
@@ -307,7 +307,7 @@ class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinitio
   "skip delta eval if the given student is fired" in {
     val student = UUID.randomUUID
     val labwork = UUID.randomUUID
-    val freshEval = eval(student, labwork) _
+    val freshEval = eval(student, labwork)
 
     val existingEvals = List(
       ReportCardEvaluation(student, labwork, Attendance.entryType, bool = false, FireValue, DateTime.now),

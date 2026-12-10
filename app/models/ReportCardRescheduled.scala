@@ -2,7 +2,7 @@ package models
 
 import java.util.UUID
 import org.joda.time.{DateTime, LocalDate, LocalTime}
-import play.api.libs.functional.syntax.{unlift, _}
+import play.api.libs.functional.syntax._
 import play.api.libs.json.{JsPath, Json, Reads, Writes}
 import utils.date.DateTimeJsonFormatter._
 
@@ -39,8 +39,8 @@ case class ReportCardRescheduledAtom(date: LocalDate,
 object ReportCardRescheduledLike {
 
   implicit val writes: Writes[ReportCardRescheduledLike] = {
-    case normal: ReportCardRescheduled => Json.toJson(normal)(ReportCardRescheduled.writes)
-    case atom: ReportCardRescheduledAtom => Json.toJson(atom)(ReportCardRescheduledAtom.writes)
+    case normal: ReportCardRescheduled => Json.toJson(normal)(using ReportCardRescheduled.writes)
+    case atom: ReportCardRescheduledAtom => Json.toJson(atom)(using ReportCardRescheduledAtom.writes)
   }
 }
 
@@ -58,9 +58,9 @@ object ReportCardRescheduledAtom {
     (JsPath \ "date").write[LocalDate] and
       (JsPath \ "start").write[LocalTime] and
       (JsPath \ "end").write[LocalTime] and
-      (JsPath \ "room").write[Room](Room.writes) and
+      (JsPath \ "room").write[Room](using Room.writes) and
       (JsPath \ "reason").writeNullable[String] and
       (JsPath \ "lastModified").write[DateTime] and
       (JsPath \ "id").write[UUID]
-    ) (unlift(ReportCardRescheduledAtom.unapply))
+    ) (Tuple.fromProductTyped[ReportCardRescheduledAtom])
 }

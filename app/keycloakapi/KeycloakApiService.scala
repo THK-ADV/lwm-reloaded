@@ -1,6 +1,7 @@
 package keycloakapi
 
 import play.api.libs.json.{JsError, JsResult, JsSuccess, JsValue}
+import play.api.libs.ws.DefaultBodyWritables.writeableOf_urlEncodedSimpleForm
 import play.api.libs.ws.WSClient
 
 import javax.inject.{Inject, Singleton}

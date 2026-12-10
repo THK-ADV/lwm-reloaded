@@ -44,7 +44,7 @@ final class StudentSearchController @Inject()(
             "course" -> Json.toJson(course),
             "labworks" -> content.map {
               case (labwork, reportCardEntryData, evals) => Json.obj(
-                "labwork" -> Json.toJson(labwork)(LabworkAtom.writes),
+                "labwork" -> Json.toJson(labwork)(using LabworkAtom.writes),
                 "reportCardEntries" -> reportCardEntryData.map {
                   case (e, as, rs) => Json.obj(
                     "reportCardEntry" -> Json.toJson(e),

@@ -52,7 +52,7 @@ object ReportCardEntryDao extends TableFilter[ReportCardEntryTable] {
       rs.start === start &&
       rs.end === end &&
       rs.date === date
-  ).sorted(_.lastModified).take(1).exists
+  ).sorted(using _.lastModified).take(1).exists
 
   def indexFilter(index: Int): TableFilterPredicate = _.assignmentIndex === index
 }
@@ -268,7 +268,7 @@ trait ReportCardEntryDao
 
   override protected val databaseExpander: Option[DatabaseExpander[ReportCardEntryDb]] = Some(new DatabaseExpander[ReportCardEntryDb] {
 
-    override def expandCreationOf[E <: Effect](entities: ReportCardEntryDb*): DBIOAction[Seq[ReportCardEntryDb], NoStream, Effect.Write with Any] = {
+    override def expandCreationOf[E <: Effect](entities: ReportCardEntryDb*): DBIOAction[Seq[ReportCardEntryDb], NoStream, Effect.Write & Any] = {
       for {
         _ <- entryTypeQuery ++= entities.flatMap(_.entryTypes)
       } yield entities

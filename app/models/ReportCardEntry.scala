@@ -78,10 +78,10 @@ object ReportCardEntry {
       (JsPath \ "start").write[LocalTime] and
       (JsPath \ "end").write[LocalTime] and
       (JsPath \ "room").write[UUID] and
-      (JsPath \ "entryTypes").writeSet[ReportCardEntryType](ReportCardEntryType.writes) and
+      (JsPath \ "entryTypes").writeSet[ReportCardEntryType](using ReportCardEntryType.writes) and
       (JsPath \ "assignmentIndex").write[Int] and
       (JsPath \ "id").write[UUID]
-    ) (unlift(ReportCardEntry.unapply))
+    ) (Tuple.fromProductTyped[ReportCardEntry])
 }
 
 object ReportCardEntryProtocol {
@@ -92,22 +92,22 @@ object ReportCardEntryAtom {
 
   implicit val writes: Writes[ReportCardEntryAtom] = (
     (JsPath \ "student").write[User] and
-      (JsPath \ "labwork").write[Labwork](Labwork.writes) and
+      (JsPath \ "labwork").write[Labwork](using Labwork.writes) and
       (JsPath \ "label").write[String] and
       (JsPath \ "date").write[LocalDate] and
       (JsPath \ "start").write[LocalTime] and
       (JsPath \ "end").write[LocalTime] and
-      (JsPath \ "room").write[Room](Room.writes) and
-      (JsPath \ "entryTypes").writeSet[ReportCardEntryType](ReportCardEntryType.writes) and
+      (JsPath \ "room").write[Room](using Room.writes) and
+      (JsPath \ "entryTypes").writeSet[ReportCardEntryType](using ReportCardEntryType.writes) and
       (JsPath \ "assignmentIndex").write[Int] and
       (JsPath \ "id").write[UUID]
-    ) (unlift(ReportCardEntryAtom.unapply))
+    ) (Tuple.fromProductTyped[ReportCardEntryAtom])
 }
 
 object ReportCardEntryLike {
 
   implicit val writes: Writes[ReportCardEntryLike] = {
-    case normal: ReportCardEntry => Json.toJson(normal)(ReportCardEntry.writes)
-    case atom: ReportCardEntryAtom => Json.toJson(atom)(ReportCardEntryAtom.writes)
+    case normal: ReportCardEntry => Json.toJson(normal)(using ReportCardEntry.writes)
+    case atom: ReportCardEntryAtom => Json.toJson(atom)(using ReportCardEntryAtom.writes)
   }
 }

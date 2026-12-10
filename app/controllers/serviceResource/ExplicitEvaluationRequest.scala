@@ -34,6 +34,6 @@ object ExplicitEvaluationRequest {
     (JsPath \ "labwork").read[UUID] and
       (JsPath \ "student").read[UUID] and
       (JsPath \ "group").read[UUID] and
-      (JsPath \ "kind").read[ExplicitEvaluationType](ExplicitEvaluationType.reads)
-    ) (ExplicitEvaluationRequest.apply _)
+      (JsPath \ "kind").read[ExplicitEvaluationType](using ExplicitEvaluationType.reads)
+    ) (ExplicitEvaluationRequest.apply)
 }

@@ -28,7 +28,7 @@ class TimetableBlacklistTable(tag: Tag) extends Table[TimetableBlacklist](tag, "
 
   def blacklistFk = foreignKey("BLACKLISTS_fkey", blacklist, TableQuery[BlacklistTable])(_.id)
 
-  override def * = (timetable, blacklist, id) <> ((TimetableBlacklist.apply _).tupled, TimetableBlacklist.unapply)
+  override def * = (timetable, blacklist, id).mapTo[TimetableBlacklist]
 }
 
 class TimetableEntryTable(tag: Tag) extends Table[TimetableEntryDb](tag, "TIMETABLE_ENTRY") with UniqueTable with TimetableIdTable with RoomIdTable with DateStartEndTable {
@@ -53,11 +53,11 @@ class TimetableEntrySupervisorTable(tag: Tag) extends Table[TimetableEntrySuperv
 
   def timetableEntryFk = foreignKey("TIMETABLE_ENTRIES_fkey", timetableEntry, TableQuery[TimetableEntryTable])(_.id)
 
-  override def * = (timetableEntry, user, id) <> ((TimetableEntrySupervisor.apply _).tupled, TimetableEntrySupervisor.unapply)
+  override def * = (timetableEntry, user, id).mapTo[TimetableEntrySupervisor]
 }
 
 case class TimetableDb(labwork: UUID, entries: Set[TimetableEntry], start: Date, localBlacklist: Set[UUID], lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
-  override def toUniqueEntity = Timetable(labwork, entries, start.localDate, localBlacklist, id)
+  override def toUniqueEntity: Timetable = Timetable(labwork, entries, start.localDate, localBlacklist, id)
 }
 
 case class TimetableEntryDb(timetable: UUID, room: UUID, supervisor: Set[UUID], dayIndex: Int, start: Time, end: Time, id: UUID = UUID.randomUUID) extends UniqueEntity {

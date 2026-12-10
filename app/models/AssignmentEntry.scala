@@ -32,21 +32,21 @@ object AssignmentEntry {
 
 object AssignmentEntryAtom {
   implicit val writes: Writes[AssignmentEntryAtom] = (
-    (JsPath \ "labwork").write[Labwork](Labwork.writes) and
+    (JsPath \ "labwork").write[Labwork](using Labwork.writes) and
       (JsPath \ "index").write[Int] and
       (JsPath \ "label").write[String] and
       (JsPath \ "types").writeSet[AssignmentEntryType] and
       (JsPath \ "duration").write[Int] and
       (JsPath \ "id").write[UUID]
-    ) (unlift(AssignmentEntryAtom.unapply))
+    ) (Tuple.fromProductTyped[AssignmentEntryAtom])
 
 }
 
 object AssignmentEntryLike {
 
   implicit val writes: Writes[AssignmentEntryLike] = {
-    case normal: AssignmentEntry => Json.toJson(normal)(AssignmentEntry.writes)
-    case atom: AssignmentEntryAtom => Json.toJson(atom)(AssignmentEntryAtom.writes)
+    case normal: AssignmentEntry => Json.toJson(normal)(using AssignmentEntry.writes)
+    case atom: AssignmentEntryAtom => Json.toJson(atom)(using AssignmentEntryAtom.writes)
   }
 }
 

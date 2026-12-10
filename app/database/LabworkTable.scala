@@ -25,9 +25,9 @@ class LabworkTable(tag: Tag) extends Table[LabworkDb](tag, "LABWORK") with Uniqu
 
   def degreeFk = foreignKey("DEGREES_fkey", degree, TableQuery[DegreeTable])(_.id)
 
-  override def * = (label, description, semester, course, degree, subscribable, published, lastModified, invalidated, id) <> ((LabworkDb.apply _).tupled, LabworkDb.unapply)
+  override def * = (label, description, semester, course, degree, subscribable, published, lastModified, invalidated, id).mapTo[LabworkDb]
 }
 
 case class LabworkDb(label: String, description: String, semester: UUID, course: UUID, degree: UUID, subscribable: Boolean = false, published: Boolean = false, lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
-  override def toUniqueEntity = Labwork(label, description, semester, course, degree, subscribable, published, id)
+  override def toUniqueEntity: Labwork = Labwork(label, description, semester, course, degree, subscribable, published, id)
 }

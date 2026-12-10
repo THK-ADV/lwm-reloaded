@@ -12,11 +12,11 @@ import java.sql.Timestamp
 import java.util.UUID
 import scala.concurrent.Future
 
-trait Invalidated[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity] {
+trait Invalidated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
   self: Core
-    with Expandable[DbModel]
-    with Accessible[T, DbModel]
-    with Retrieved[T, DbModel, _] =>
+    & Expandable[DbModel]
+    & Accessible[T, DbModel]
+    & Retrieved[T, DbModel, ?] =>
 
   final def invalidate(entity: DbModel): Future[DbModel] = invalidate(entity.id)
 

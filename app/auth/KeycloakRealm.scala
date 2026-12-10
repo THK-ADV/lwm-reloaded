@@ -12,5 +12,5 @@ object KeycloakRealm {
   implicit val reads: Reads[KeycloakRealm] = (
     (__ \ "auth-server-url").read[String] and
       (__ \ "realm").read[String]
-  )(KeycloakRealm.apply _)
+  )(KeycloakRealm.apply)
 }

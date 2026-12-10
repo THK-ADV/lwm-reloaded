@@ -134,7 +134,6 @@ final class ReportCardEvaluationController @Inject()(
   override protected def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
     case Create | Get | Delete | Update => SecureBlock(restrictionId, List(CourseManager))
     case GetAll => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
-    case _ => PartialSecureBlock(List(God))
   }
 
   override protected def contextFrom: PartialFunction[Rule, SecureContext] = {

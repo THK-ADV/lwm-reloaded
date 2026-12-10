@@ -11,7 +11,7 @@ import utils.date.DateTimeOps._
 class ReportCardRescheduledTable(tag: Tag) extends Table[ReportCardRescheduledDb](tag, "REPORT_CARD_RESCHEDULED") with UniqueTable with DateStartEndTable with RoomIdTable with ReportCardEntryIdTable {
   def reason = column[Option[String]]("REASON")
 
-  override def * = (reportCardEntry, date, start, end, room, reason, lastModified, invalidated, id) <> ((ReportCardRescheduledDb.apply _).tupled, ReportCardRescheduledDb.unapply)
+  override def * = (reportCardEntry, date, start, end, room, reason, lastModified, invalidated, id).mapTo[ReportCardRescheduledDb]
 }
 
 case class ReportCardRescheduledDb(
@@ -25,7 +25,7 @@ case class ReportCardRescheduledDb(
   invalidated: Option[Timestamp] = None,
   id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
-  override def toUniqueEntity = ReportCardRescheduled(
+  override def toUniqueEntity: ReportCardRescheduled = ReportCardRescheduled(
     date.localDate,
     start.localTime,
     end.localTime,

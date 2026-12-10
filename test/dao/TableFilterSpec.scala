@@ -57,7 +57,7 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
   override protected def beforeAll(): Unit = {
     super.beforeAll()
 
-    runAsyncSequence(schemas.map(_.schema.create): _*)
+    runAsyncSequence(schemas.map(_.schema.create)*)
 
     runAsyncSequence(
       TableQuery[UserTable].forceInsertAll(employees),
@@ -69,7 +69,7 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
   }
 
   override protected def afterAll(): Unit = {
-    runAsyncSequence(schemas.map(_.schema.drop): _*)
+    runAsyncSequence(schemas.map(_.schema.drop)*)
 
     super.afterAll()
   }

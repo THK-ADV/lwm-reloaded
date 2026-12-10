@@ -30,7 +30,7 @@ object ReportCardEntryType {
       (JsPath \ "bool").write[Option[Boolean]] and
       (JsPath \ "int").write[Int] and
       (JsPath \ "id").write[UUID]
-    ) (unlift(ReportCardEntryType.unapply))
+    ) (Tuple.fromProductTyped[ReportCardEntryType])
 }
 
 object ReportCardEntryTypeProtocol {
@@ -41,5 +41,5 @@ object ReportCardEntryTypeProtocol {
     (JsPath \ "entryType").read[String] and
       (JsPath \ "bool").readNullable[Boolean] and
       (JsPath \ "int").read[Int]
-    ) (ReportCardEntryTypeProtocol.apply _)
+    ) (ReportCardEntryTypeProtocol.apply)
 }

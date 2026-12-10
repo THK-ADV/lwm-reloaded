@@ -9,10 +9,10 @@ object Ops {
 
   implicit class JsPathX(p: JsPath) {
     def writeSet[A](implicit w: Writes[A]): OWrites[Set[A]] =
-      Writes.at[Set[A]](p)(Writes.set(w))
+      Writes.at[Set[A]](p)(using Writes.set(using w))
 
     def writeSeq[A](implicit w: Writes[A]): OWrites[Seq[A]] =
-      Writes.at[Seq[A]](p)(Writes.seq(w))
+      Writes.at[Seq[A]](p)(using Writes.seq(using w))
   }
 
   implicit class FutureOps[T](val futures: List[Future[T]])(implicit

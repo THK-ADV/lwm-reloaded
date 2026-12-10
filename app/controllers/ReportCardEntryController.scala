@@ -68,7 +68,7 @@ final class ReportCardEntryController @Inject()(
       service
         .withAnnotationCountAndReschedulesInLabwork(filter, defaults.atomic, defaults.lastModified)
         .jsonResult
-    }(requestWithScheduleEntry)
+    }(using requestWithScheduleEntry)
   }
 
   def withReschedules(course: String) = restrictedContext(course)(GetAll) asyncAction { request =>
@@ -78,7 +78,7 @@ final class ReportCardEntryController @Inject()(
       service
         .withReschedules(filter, defaults.atomic, defaults.valid, defaults.lastModified)
         .jsonResult
-    }(newRequest)
+    }(using newRequest)
   }
 
   def invalidateFrom(course: String, labwork: String) = restrictedContext(course)(Delete) asyncAction { _ =>
@@ -123,7 +123,7 @@ final class ReportCardEntryController @Inject()(
     implicit val reads: Reads[ReportCardEntryDescription] = Json.reads[ReportCardEntryDescription]
 
     (for {
-      descriptions <- Future.fromTry(parseJsonArray(request)(listReads(reads)))
+      descriptions <- Future.fromTry(parseJsonArray(request)(using listReads(using reads)))
       labworkId <- labwork.uuidF
       atomic = isAtomic(default = true)
       cards <- service.extendBy(labworkId, descriptions, atomic)

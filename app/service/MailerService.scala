@@ -14,7 +14,7 @@ class MailerService @Inject()(
 
   def sendEmail(subject: String, body: String, bcc: Seq[String]): Future[Seq[String]] = (sender, chunkSize) match {
     case (Some(from), Some(chunk)) =>
-      val template = makeEmail(subject, body, from) _
+      val template = makeEmail(subject, body, from)
 
       Future {
         bcc.grouped(chunk).map(template andThen mailerClient.send).toList

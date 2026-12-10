@@ -5,7 +5,7 @@ import database.DateStartEndTable
 import slick.jdbc.PostgresProfile.api._
 import scala.util.{Failure, Try}
 
-trait TimeRangeTableFilter[T <: Table[_] with DateStartEndTable]
+trait TimeRangeTableFilter[T <: Table[?] & DateStartEndTable]
   extends TableFilter[T]
     with TimeRangeFilter {
 

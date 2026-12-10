@@ -15,7 +15,7 @@ class AnnotationTable(tag: Tag) extends Table[AnnotationDb](tag, "ANNOTATIONS") 
 
   override protected def userColumnName: String = "AUTHOR"
 
-  override def * = (reportCardEntry, user, message, lastModified, invalidated, id) <> ((AnnotationDb.apply _).tupled, AnnotationDb.unapply)
+  override def * = (reportCardEntry, user, message, lastModified, invalidated, id).mapTo[AnnotationDb]
 }
 
 case class AnnotationDb(reportCardEntry: UUID, author: UUID, message: String, lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {

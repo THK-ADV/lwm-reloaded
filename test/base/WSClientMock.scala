@@ -17,11 +17,11 @@ trait WSClientMock extends MockitoSugar {
 
   when(wsRequest.withHttpHeaders(any())).thenReturn(wsRequest)
   when(wsRequest.withAuth(any(), any(), any())).thenReturn(wsRequest)
-  when(wsRequest.withBody(any())(any())).thenReturn(wsRequest)
+  when(wsRequest.withBody(any())(using any())).thenReturn(wsRequest)
   when(wsRequest.withQueryStringParameters(any())).thenReturn(wsRequest)
   when(wsRequest.withMethod(any())).thenReturn(wsRequest)
 
   when(wsRequest.get()).thenReturn(Future.successful(wSResponse))
-  when(wsRequest.post(anyString())(any()))
+  when(wsRequest.post(anyString())(using any()))
     .thenReturn(Future.successful(wSResponse))
 }

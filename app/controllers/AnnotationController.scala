@@ -28,21 +28,21 @@ object AnnotationController {
     (JsPath \ "reportCardEntry").write[UUID] and
       (JsPath \ "author").write[UUID] and
       (JsPath \ "message").write[String] and
-      (JsPath \ "lastModified").write[DateTime](utils.date.DateTimeJsonFormatter.writeDateTime) and
+      (JsPath \ "lastModified").write[DateTime](using utils.date.DateTimeJsonFormatter.writeDateTime) and
       (JsPath \ "id").write[UUID]
-    ) (unlift(Annotation.unapply))
+    ) (Tuple.fromProductTyped[Annotation])
 
   implicit def annotationAtomWrites: Writes[AnnotationAtom] = (
     (JsPath \ "reportCardEntry").write[UUID] and
-      (JsPath \ "author").write[User](User.writes) and
+      (JsPath \ "author").write[User](using User.writes) and
       (JsPath \ "message").write[String] and
-      (JsPath \ "lastModified").write[DateTime](utils.date.DateTimeJsonFormatter.writeDateTime) and
+      (JsPath \ "lastModified").write[DateTime](using utils.date.DateTimeJsonFormatter.writeDateTime) and
       (JsPath \ "id").write[UUID]
-    ) (unlift(AnnotationAtom.unapply))
+    ) (Tuple.fromProductTyped[AnnotationAtom])
 
   implicit def annotationLikeWrites: Writes[AnnotationLike] = {
-    case normal: Annotation => Json.toJson(normal)(annotationWrites)
-    case atom: AnnotationAtom => Json.toJson(atom)(annotationAtomWrites)
+    case normal: Annotation => Json.toJson(normal)(using annotationWrites)
+    case atom: AnnotationAtom => Json.toJson(atom)(using annotationAtomWrites)
   }
 
   implicit def protocolReads: Reads[AnnotationProtocol] = Json.reads[AnnotationProtocol]

@@ -32,7 +32,7 @@ class BackupServiceActorSpec
 
     "backup files (sync)" in {
       val files = (0 until 5).map(_ => mock[File]).toVector
-      when(backupService.backup(any(), any())(any(), any())).thenReturn(Future.successful(files))
+      when(backupService.backup(any(), any())(using any(), any())).thenReturn(Future.successful(files))
 
       val props = BackupServiceActor.props(backupService, Some(mock[File]))
       val actor = system.actorOf(props)
@@ -44,7 +44,7 @@ class BackupServiceActorSpec
 
     "backup files (async)" in {
       val files = (0 until 5).map(_ => mock[File]).toVector
-      when(backupService.backup(any(), any())(any(), any())).thenReturn(Future.successful(files))
+      when(backupService.backup(any(), any())(using any(), any())).thenReturn(Future.successful(files))
 
       val props = BackupServiceActor.props(backupService, Some(mock[File]))
       val actor = system.actorOf(props)
@@ -55,7 +55,7 @@ class BackupServiceActorSpec
     }
 
     "fail when dest folder can't be created" in {
-      when(backupService.backup(any(), any())(any(), any())).thenReturn(Future.successful(Vector.empty))
+      when(backupService.backup(any(), any())(using any(), any())).thenReturn(Future.successful(Vector.empty))
 
       val props = BackupServiceActor.props(backupService, None)
       val actor = system.actorOf(props)
@@ -66,7 +66,7 @@ class BackupServiceActorSpec
     }
 
     "fail when backupService failes" in {
-      when(backupService.backup(any(), any())(any(), any())).thenReturn(Future.failed(new Throwable("failed")))
+      when(backupService.backup(any(), any())(using any(), any())).thenReturn(Future.failed(new Throwable("failed")))
 
       val props = BackupServiceActor.props(backupService, Some(mock[File]))
       val actor = system.actorOf(props)

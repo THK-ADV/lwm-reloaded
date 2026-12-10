@@ -37,7 +37,7 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
     } yield xs
   }
 
-  def updateIndices(xs: List[(UUID, Int)]): DBIOAction[List[Int], NoStream, Effect.Write with Effect.Transactional] = {
+  def updateIndices(xs: List[(UUID, Int)]): DBIOAction[List[Int], NoStream, Effect.Write & Effect.Transactional] = {
     val query = xs.map {
       case (id, i) => filterValidOnly(a => a.id === id).map(_.index).update(i)
     }
@@ -83,7 +83,7 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
 
   override protected val databaseExpander: Option[DatabaseExpander[AssignmentEntryDb]] = Some(new DatabaseExpander[AssignmentEntryDb] {
 
-    override def expandCreationOf[X <: Effect](entities: AssignmentEntryDb*): DBIOAction[Seq[AssignmentEntryDb], NoStream, Effect.Write with Any] = {
+    override def expandCreationOf[X <: Effect](entities: AssignmentEntryDb*): DBIOAction[Seq[AssignmentEntryDb], NoStream, Effect.Write & Any] = {
       for {
         _ <- assignmentEntryTypeQuery ++= entities.flatMap(_.types)
       } yield entities

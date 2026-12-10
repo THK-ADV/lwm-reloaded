@@ -10,8 +10,8 @@ import slick.lifted.Rep
 
 import scala.concurrent.Future
 
-trait Retrieved[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity] {
-  self: Core with Accessible[T, DbModel] =>
+trait Retrieved[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity] {
+  self: Core & Accessible[T, DbModel] =>
 
   protected def toAtomic(query: Query[T, DbModel, Seq]): Future[Seq[LwmModel]]
 
@@ -79,18 +79,15 @@ trait Retrieved[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity,
 
   final def filterValidOnly(query: Query[T, DbModel, Seq]): Query[T, DbModel, Seq] = query.filterBy(validOnly = true, None)
 
-  implicit class QueryOps(val query: Query[T, DbModel, Seq]) {
+  extension (query: Query[T, DbModel, Seq]) {
     def retrieve(atomic: Boolean): Future[Seq[LwmModel]] = if (atomic) toAtomic(query) else toUniqueEntity(query)
 
-    def filterBy(validOnly: Boolean, sinceLastModified: Option[String]): Query[T, DbModel, Seq] = query.filterLastModified(sinceLastModified).filterValidOnly(validOnly)
-
-    protected def filterValidOnly(validOnly: Boolean): Query[T, DbModel, Seq] = if (validOnly) query.filter(_.isValid) else query
-
-    protected def filterLastModified(sinceLastModified: Option[String]): Query[T, DbModel, Seq] = {
-      sinceLastModified.fold(query)(t => query.filter(_.lastModifiedSince(new Timestamp(t.toLong))))
+    def filterBy(validOnly: Boolean, sinceLastModified: Option[String]): Query[T, DbModel, Seq] = {
+      val modified = sinceLastModified.fold(query)(t => query.filter(_.lastModifiedSince(new Timestamp(t.toLong))))
+      if (validOnly) modified.filter(_.isValid) else modified
     }
 
-    def exactlyOne(action: DbModel => DBIOAction[DbModel, NoStream, Effect.All]): DBIOAction[DbModel, NoStream, Effect.Read with Effect.All] = {
+    def exactlyOne(action: DbModel => DBIOAction[DbModel, NoStream, Effect.All]): DBIOAction[DbModel, NoStream, Effect.Read & Effect.All] = {
       query.result.flatMap { entities =>
         entities.size match {
           case 1 =>
@@ -103,5 +100,4 @@ trait Retrieved[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity,
       }
     }
   }
-
 }

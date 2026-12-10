@@ -26,11 +26,11 @@ class FakeTable(tag: Tag) extends Table[FakeDb](tag, "FAKE") with UniqueTable {
 
   def int = column[Int]("INT")
 
-  override def * = (string, int, lastModified, invalidated, id) <> ((FakeDb.apply _).tupled, FakeDb.unapply)
+  override def * = (string, int, lastModified, invalidated, id).mapTo[FakeDb]
 }
 
 case class FakeDb(string: String, int: Int, lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
-  override def toUniqueEntity = FakeModel(string, int, id)
+  override def toUniqueEntity: FakeModel = FakeModel(string, int, id)
 }
 
 class FakeAbstractDao @Inject()(val db: Database, implicit val executionContext: ExecutionContext) extends AbstractDao[FakeTable, FakeDb, FakeModel] {

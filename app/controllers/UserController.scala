@@ -243,7 +243,7 @@ final class UserController @Inject() (
         .jsonResult { case (id, systemId) =>
           Json.obj("id" -> id, "systemId" -> systemId)
         }
-    }(newRequest)
+    }(using newRequest)
   }
 
   def allFrom(course: String) = restrictedContext(course)(GetAll) asyncAction {

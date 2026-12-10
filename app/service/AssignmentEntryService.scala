@@ -34,7 +34,7 @@ trait AssignmentEntryService {
     for {
       current <- dao.count(List(AssignmentEntryDao.labworkFilter(destLabwork))) if current == 0
       template <- dao.get(List(AssignmentEntryDao.labworkFilter(srcLabwork)), atomic = false) if template.nonEmpty
-      entries = template.map(toAssignmentEntry _ andThen toDbModel)
+      entries = template.map(toAssignmentEntry andThen toDbModel)
       result <- dao.createMany(entries.toList)
     } yield result.map(_.toUniqueEntity)
   }

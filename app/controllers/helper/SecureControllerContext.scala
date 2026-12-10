@@ -27,7 +27,7 @@ trait SecureControllerContext {
       simple = Action(block)
     )
 
-    def asyncAction(block: Request[AnyContent] => Future[Result]): Action[AnyContent] = apply[AnyContent](
+    infix def asyncAction(block: Request[AnyContent] => Future[Result]): Action[AnyContent] = apply[AnyContent](
       restricted = (id, roles) => securedAction.securedAsync(id, roles)(block),
       simple = Action.async(block)
     )

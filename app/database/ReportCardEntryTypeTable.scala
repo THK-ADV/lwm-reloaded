@@ -19,7 +19,7 @@ class ReportCardEntryTypeTable(tag: Tag) extends Table[ReportCardEntryTypeDb](ta
 
   def joinReportCardEntry(f: ReportCardEntryTable => Rep[Boolean]) = reportCardEntryFk.filter(e => e.isValid && e.id === reportCardEntry && f(e))
 
-  override def * = (reportCardEntry, entryType, bool, int, lastModified, invalidated, id) <> ((ReportCardEntryTypeDb.apply _).tupled, ReportCardEntryTypeDb.unapply)
+  override def * = (reportCardEntry, entryType, bool, int, lastModified, invalidated, id).mapTo[ReportCardEntryTypeDb]
 }
 
 case class ReportCardEntryTypeDb(
@@ -32,7 +32,7 @@ case class ReportCardEntryTypeDb(
   id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
 
-  override def toUniqueEntity = ReportCardEntryType(entryType, bool, int, id)
+  override def toUniqueEntity: ReportCardEntryType = ReportCardEntryType(entryType, bool, int, id)
 
   override def equals(obj: Any) = obj match {
     case ReportCardEntryTypeDb(e, t, _bool, _int, _, _, i) =>

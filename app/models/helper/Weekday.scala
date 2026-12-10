@@ -4,7 +4,7 @@ import org.joda.time.{DateTimeConstants, LocalDate}
 
 object Weekday {
 
-  implicit val ordering: Ordering[Weekday] = (x: Weekday, y: Weekday) => x compareTo y
+  implicit val ordering: Ordering[Weekday] = (x: Weekday, y: Weekday) => x.compareTo(y)
 
   def toDay(date: LocalDate): Weekday = toDay(date.getDayOfWeek)
 

@@ -32,11 +32,11 @@ class ScheduleEntrySupervisorTable(tag: Tag) extends Table[ScheduleEntrySupervis
 
   def scheduleEntryFk = foreignKey("SCHEDULE_ENTRIES_fkey", scheduleEntry, TableQuery[ScheduleEntryTable])(_.id)
 
-  override def * = (scheduleEntry, user, id) <> ((ScheduleEntrySupervisor.apply _).tupled, ScheduleEntrySupervisor.unapply)
+  override def * = (scheduleEntry, user, id).mapTo[ScheduleEntrySupervisor]
 }
 
 case class ScheduleEntryDb(labwork: UUID, start: Time, end: Time, date: Date, room: UUID, supervisor: Set[UUID], group: UUID, lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
-  override def toUniqueEntity = ScheduleEntry(labwork, start.localTime, end.localTime, date.localDate, room, supervisor, group, id)
+  override def toUniqueEntity: ScheduleEntry = ScheduleEntry(labwork, start.localTime, end.localTime, date.localDate, room, supervisor, group, id)
 
   override def equals(that: scala.Any) = that match {
     case ScheduleEntryDb(l, s, e, d, r, sup, g, _, _, i) =>

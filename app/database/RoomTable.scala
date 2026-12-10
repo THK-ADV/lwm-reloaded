@@ -11,9 +11,9 @@ import utils.date.DateTimeOps.DateTimeConverter
 class RoomTable(tag: Tag) extends Table[RoomDb](tag, "ROOMS") with UniqueTable with LabelTable with DescriptionTable {
   def capacity = column[Int]("CAPACITY")
 
-  override def * = (label, description, capacity, lastModified, invalidated, id) <> ((RoomDb.apply _).tupled, RoomDb.unapply)
+  override def * = (label, description, capacity, lastModified, invalidated, id).mapTo[RoomDb]
 }
 
 case class RoomDb(label: String, description: String, capacity: Int, lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
-  override def toUniqueEntity = Room(label, description, capacity, id)
+  override def toUniqueEntity: Room = Room(label, description, capacity, id)
 }

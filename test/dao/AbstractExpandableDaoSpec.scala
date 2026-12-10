@@ -5,7 +5,7 @@ import models.{UniqueDbEntity, UniqueEntity}
 import slick.dbio.{DBIOAction, NoStream}
 import slick.jdbc.PostgresProfile.api._
 
-abstract class AbstractExpandableDaoSpec[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity]
+abstract class AbstractExpandableDaoSpec[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity]
   extends AbstractDaoSpec[T, DbModel, LwmModel] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
@@ -31,7 +31,7 @@ abstract class AbstractExpandableDaoSpec[T <: Table[DbModel] with UniqueTable, D
       b._2 shouldBe isDefined
     }
 
-    runAsyncSequence(dbModel map (c => expanderSpecs(c, isDefined)): _*)
+    runAsyncSequence(dbModel map (c => expanderSpecs(c, isDefined))*)
   }
 
   protected def toAdd: List[DbModel]

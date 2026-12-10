@@ -12,7 +12,7 @@ trait GroupingStrategyAttributeFilter {
   protected lazy val maxAttribute = "max"
 
   protected final def extractGroupingStrategy(queryString: Map[String, Seq[String]]): Try[GroupingStrategy] = {
-    val v = valueOf(queryString) _
+    val v = valueOf(queryString)
 
     (v(countAttribute), v(minAttribute), v(maxAttribute)) match {
       case (Some(count), None, None) =>

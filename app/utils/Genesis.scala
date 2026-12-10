@@ -44,7 +44,7 @@ object Genesis {
     def go(vec: Vector[Gen[A, E, V]], history: List[Evaluation[E, V]], rem: Int): C = {
       val evaluated = evaluate(vec)
       if (rem == 0) f(best(evaluated), times)
-      else evaluated find (_ exists zero.apply) match {
+      else evaluated find (_.exists(zero.apply)) match {
         case Some(gen) => f(gen, times - rem)
         case None => go(g((evaluated, history)), accumulate(evaluated, history), rem - 1)
       }
@@ -57,7 +57,7 @@ object Genesis {
 
   def best[A, E, V](v: Vector[Gen[A, E, V]])(implicit ord: Ordering[V]): Gen[A, E, V] = v minBy (_.evaluate.value)
 
-  def evaluate[A, E, V](v: Vector[Gen[A, E, V]])(implicit ef: Eval[A, E, V]): Vector[Gen[A, E, V]] = v map (_ evaluate ef.apply)
+  def evaluate[A, E, V](v: Vector[Gen[A, E, V]])(implicit ef: Eval[A, E, V]): Vector[Gen[A, E, V]] = v map (_.evaluate(ef.apply))
 
   def lift[A, E, V: Numeric](v: Vector[A]): Vector[Gen[A, E, V]] = v map withValue[A, E, V]
 
@@ -71,8 +71,8 @@ object Genesis {
                              num: Numeric[V],
                              mut: (Mutate[A, E, V], Mutate[A, E, V]),
                              cross: (Cross[A, E, V], Cross[A, E, V])): GenAcc[A, E, V] => Vector[Gen[A, E, V]] = {
-    case (v, l) if f(l) => replicate(times)(num, mut._2, cross._2)((v, l))
-    case (v, l) => replicate(times)(num, mut._1, cross._1)((v, l))
+    case (v, l) if f(l) => replicate(times)(using num, mut._2, cross._2)((v, l))
+    case (v, l) => replicate(times)(using num, mut._1, cross._1)((v, l))
   }
 
   def replicate[A, E, V: Numeric](times: Int)(implicit mut: Mutate[A, E, V], cross: Cross[A, E, V]): GenAcc[A, E, V] => Vector[Gen[A, E, V]] = {
@@ -103,7 +103,7 @@ case class Gen[A, E, V](elem: A, evaluate: Evaluation[E, V]) {
 
   def map[B](f: A => B): Gen[B, E, V] = Gen(f(elem), evaluate)
 
-  def exists(p: V => Boolean): Boolean = evaluate existsV p
+  def exists(p: V => Boolean): Boolean = evaluate.existsV(p)
 
   def fold[D](f: (A, Evaluation[E, V]) => D): D = f(elem, evaluate)
 }

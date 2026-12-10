@@ -17,7 +17,7 @@ class AuthorityTable(tag: Tag) extends Table[AuthorityDb](tag, "AUTHORITIES") wi
 
   def roleFk = foreignKey("ROLES_fkey", role, TableQuery[RoleTable])(_.id)
 
-  override def * = (user, role, course, lastModified, invalidated, id) <> ((AuthorityDb.apply _).tupled, AuthorityDb.unapply)
+  override def * = (user, role, course, lastModified, invalidated, id).mapTo[AuthorityDb]
 
   override protected def userColumnName: String = "USER"
 
@@ -25,5 +25,5 @@ class AuthorityTable(tag: Tag) extends Table[AuthorityDb](tag, "AUTHORITIES") wi
 }
 
 case class AuthorityDb(user: UUID, role: UUID, course: Option[UUID] = None, lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
-  override def toUniqueEntity = Authority(user, role, course, id)
+  override def toUniqueEntity: Authority = Authority(user, role, course, id)
 }

@@ -20,12 +20,12 @@ final class GZIPSpec extends AnyWordSpec with TestBaseDefinition with ScalaCheck
       } yield List(c1, c2, c3, c4, c5).flatten.mkString
 
       forAll(strings) { string =>
-        (StringBasedGZIP.compress _ andThen StringBasedGZIP.decompress) (string) shouldBe string
+        (StringBasedGZIP.compress andThen StringBasedGZIP.decompress) (string) shouldBe string
       }
     }
 
     "compress and decompress empty strings properly" in {
-      (StringBasedGZIP.compress _ andThen StringBasedGZIP.decompress) ("") shouldBe empty
+      (StringBasedGZIP.compress andThen StringBasedGZIP.decompress) ("") shouldBe empty
     }
 
     "compress and decompress json objects properly" in {
@@ -38,7 +38,7 @@ final class GZIPSpec extends AnyWordSpec with TestBaseDefinition with ScalaCheck
       )
 
       forAll(json) { j =>
-        (JsonBasedGZIP.compress _ andThen JsonBasedGZIP.decompress) (j) shouldBe j
+        (JsonBasedGZIP.compress andThen JsonBasedGZIP.decompress) (j) shouldBe j
       }
     }
   }

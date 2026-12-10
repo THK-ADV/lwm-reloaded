@@ -55,18 +55,18 @@ object LabworkApplicationProtocol {
 object LabworkApplicationLike {
 
   implicit val writes: Writes[LabworkApplicationLike] = {
-    case normal: LabworkApplication => Json.toJson(normal)(LabworkApplication.writes)
-    case atom: LabworkApplicationAtom => Json.toJson(atom)(LabworkApplicationAtom.writes)
+    case normal: LabworkApplication => Json.toJson(normal)(using LabworkApplication.writes)
+    case atom: LabworkApplicationAtom => Json.toJson(atom)(using LabworkApplicationAtom.writes)
   }
 }
 
 object LabworkApplicationAtom {
 
   implicit val writes: Writes[LabworkApplicationAtom] = (
-    (JsPath \ "labwork").write[LabworkAtom](LabworkAtom.writes) and
+    (JsPath \ "labwork").write[LabworkAtom](using LabworkAtom.writes) and
       (JsPath \ "applicant").write[User] and
       (JsPath \ "friends").writeSet[User] and
       (JsPath \ "lastModified").write[DateTime] and
       (JsPath \ "id").write[UUID]
-    ) (unlift(LabworkApplicationAtom.unapply))
+    ) (Tuple.fromProductTyped[LabworkApplicationAtom])
 }
