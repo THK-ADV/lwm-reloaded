@@ -2,18 +2,19 @@ package dao
 
 import java.util.UUID
 
+import scala.util.Random.nextInt
+
 import database._
 import models._
 import play.api.inject.guice.GuiceableModule
 import slick.jdbc.PostgresProfile.api._
 
-import scala.util.Random.nextInt
-
-final class AssignmentEntryDaoSpec extends AbstractExpandableDaoSpec[AssignmentEntryTable, AssignmentEntryDb, AssignmentEntryLike] {
-
-  import AbstractDaoSpec._
+final class AssignmentEntryDaoSpec
+    extends AbstractExpandableDaoSpec[AssignmentEntryTable, AssignmentEntryDb, AssignmentEntryLike] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
+
+  import AbstractDaoSpec._
 
   def assignmentEntries(labwork: LabworkDb, number: Int) = {
     val types = AssignmentEntryType.all
@@ -25,27 +26,27 @@ final class AssignmentEntryDaoSpec extends AbstractExpandableDaoSpec[AssignmentE
     }.toSet
   }
 
-  override protected def name: String = "assignmentEntry"
+  protected override def name: String = "assignmentEntry"
 
-  override protected val dbEntity: AssignmentEntryDb =
+  protected override val dbEntity: AssignmentEntryDb =
     AssignmentEntryDb(labworks.head.id, 0, "label", Set.empty, 1)
 
-  override protected val invalidDuplicateOfDbEntity: AssignmentEntryDb =
+  protected override val invalidDuplicateOfDbEntity: AssignmentEntryDb =
     dbEntity.copy(id = UUID.randomUUID)
 
-  override protected val invalidUpdateOfDbEntity: AssignmentEntryDb =
+  protected override val invalidUpdateOfDbEntity: AssignmentEntryDb =
     dbEntity.copy(index = 1)
 
-  override protected val validUpdateOnDbEntity: AssignmentEntryDb =
+  protected override val validUpdateOnDbEntity: AssignmentEntryDb =
     dbEntity.copy(label = "new label", types = Set(AssignmentEntryTypeDb(dbEntity.id, "foo")))
 
-  override protected val dbEntities: List[AssignmentEntryDb] = labworks.slice(1, 6).tail.zipWithIndex map {
+  protected override val dbEntities: List[AssignmentEntryDb] = labworks.slice(1, 6).tail.zipWithIndex.map {
     case (labwork, i) => AssignmentEntryDb(labwork.id, i, i.toString, Set.empty, i)
   }
 
-  override protected val lwmAtom: AssignmentEntryLike = atom(dbEntity)
+  protected override val lwmAtom: AssignmentEntryLike = atom(dbEntity)
 
-  override protected val dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq(
+  protected override val dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq(
     TableQuery[UserTable].forceInsertAll(employees),
     TableQuery[SemesterTable].forceInsertAll(semesters),
     TableQuery[CourseTable].forceInsertAll(courses),
@@ -53,24 +54,26 @@ final class AssignmentEntryDaoSpec extends AbstractExpandableDaoSpec[AssignmentE
     TableQuery[LabworkTable].forceInsertAll(labworks)
   )
 
-  override protected val toAdd: List[AssignmentEntryDb] = labworks.drop(6).zip(List(5, 8, 3, 9, 4)).flatMap {
+  protected override val toAdd: List[AssignmentEntryDb] = labworks.drop(6).zip(List(5, 8, 3, 9, 4)).flatMap {
     case (labwork, number) => assignmentEntries(labwork, number)
   }
 
-  override protected val numberOfUpdates: Int = 1
+  protected override val numberOfUpdates: Int = 1
 
-  override protected val numberOfDeletions: Int = 1
+  protected override val numberOfDeletions: Int = 1
 
-  override protected def update(toUpdate: List[AssignmentEntryDb]): List[AssignmentEntryDb] = {
+  protected override def update(toUpdate: List[AssignmentEntryDb]): List[AssignmentEntryDb] = {
     toUpdate.map { chosen =>
-      chosen.copy(types = chosen.types.drop(1) ++ Set(
-        AssignmentEntryTypeDb(chosen.id, "type 1"),
-        AssignmentEntryTypeDb(chosen.id, "type 2")
-      ))
+      chosen.copy(types =
+        chosen.types.drop(1) ++ Set(
+          AssignmentEntryTypeDb(chosen.id, "type 1"),
+          AssignmentEntryTypeDb(chosen.id, "type 2")
+        )
+      )
     }
   }
 
-  override protected def atom(dbModel: AssignmentEntryDb): AssignmentEntryLike =
+  protected override def atom(dbModel: AssignmentEntryDb): AssignmentEntryLike =
     AssignmentEntryAtom(
       labworks.find(_.id == dbModel.labwork).get.toUniqueEntity,
       dbModel.index,
@@ -80,13 +83,16 @@ final class AssignmentEntryDaoSpec extends AbstractExpandableDaoSpec[AssignmentE
       dbModel.id
     )
 
-  override protected def expanderSpecs(dbModel: AssignmentEntryDb, isDefined: Boolean): DBIOAction[Unit, NoStream, Effect.Read] = {
+  protected override def expanderSpecs(
+      dbModel: AssignmentEntryDb,
+      isDefined: Boolean
+  ): DBIOAction[Unit, NoStream, Effect.Read] = {
     dao.assignmentEntryTypeQuery.filter(_.assignmentEntry === dbModel.id).result.map { types =>
       types should contain theSameElementsAs (if (isDefined) dbModel.types else Nil)
     }
   }
 
-  override protected val dao: AssignmentEntryDao = app.injector.instanceOf(classOf[AssignmentEntryDao])
+  protected override val dao: AssignmentEntryDao = app.injector.instanceOf(classOf[AssignmentEntryDao])
 
-  override protected def bindings: Seq[GuiceableModule] = Seq.empty
+  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

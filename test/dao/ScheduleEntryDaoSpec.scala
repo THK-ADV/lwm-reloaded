@@ -1,31 +1,34 @@
 package dao
 
-import java.sql.{Date, Time, Timestamp}
+import java.sql.Date
+import java.sql.Time
+import java.sql.Timestamp
 import java.util.UUID
 
-import base.{PostgresDbSpec, TestBaseDefinition}
+import scala.collection.immutable
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
+
+import base.PostgresDbSpec
+import base.TestBaseDefinition
 import database._
 import database.helper.LdapUserStatus
-import models.{LabworkAtom, ScheduleEntryLike}
+import models.LabworkAtom
+import models.ScheduleEntryLike
 import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 
-import scala.collection.immutable
-import scala.concurrent.{ExecutionContext, Future}
-
-final class ScheduleEntryDaoSpec
-    extends PostgresDbSpec
-    with TestBaseDefinition {
+final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition {
 
   import profile.api._
 
   implicit val ctx: ExecutionContext =
     app.injector.instanceOf(classOf[ExecutionContext])
 
-  val dao = app.injector.instanceOf(classOf[ScheduleEntryDao])
+  val dao        = app.injector.instanceOf(classOf[ScheduleEntryDao])
   val labworkDao = app.injector.instanceOf(classOf[LabworkDao])
 
-  override protected def beforeEach(): Unit = {
+  protected override def beforeEach(): Unit = {
     super.beforeEach()
     clearTables()
   }
@@ -48,7 +51,7 @@ final class ScheduleEntryDaoSpec
       populateScheduleEntries(1, labwork2.id)
 
       val result = for {
-        _ <- labworkDao.invalidate(labwork2)
+        _     <- labworkDao.invalidate(labwork2)
         comps <- competitive(labwork1.id, considerSemesterIndex = true)
       } yield comps
 
@@ -62,7 +65,7 @@ final class ScheduleEntryDaoSpec
       val scheduleEntries = populateScheduleEntries(1, labwork2.id)
 
       val result = for {
-        _ <- dao.invalidateMany(scheduleEntries.map(_.id).toList)
+        _     <- dao.invalidateMany(scheduleEntries.map(_.id).toList)
         comps <- competitive(labwork1.id, considerSemesterIndex = true)
       } yield comps
 
@@ -95,7 +98,7 @@ final class ScheduleEntryDaoSpec
       val comp2 = populateScheduleEntries(1, labwork3.id).toList
 
       val result = for {
-        _ <- labworkDao.invalidate(labwork2)
+        _     <- labworkDao.invalidate(labwork2)
         comps <- competitive(labwork1.id, considerSemesterIndex = true)
       } yield comps
 
@@ -110,10 +113,10 @@ final class ScheduleEntryDaoSpec
       val user1 =
         UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
       val course1 = CourseDb("", "", "", user1.id, 2)
-      val user2 =
+      val user2   =
         UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
       val course2 = CourseDb("", "", "", user2.id, 1)
-      val user3 =
+      val user3   =
         UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
       val course3 = CourseDb("", "", "", user3.id, 1)
 
@@ -151,13 +154,13 @@ final class ScheduleEntryDaoSpec
       val user1 =
         UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
       val course1 = CourseDb("", "", "", user1.id, 2)
-      val user2 =
+      val user2   =
         UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
       val course2 = CourseDb("", "", "", user2.id, 5)
-      val user3 =
+      val user3   =
         UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
       val course3 = CourseDb("", "", "", user3.id, 8)
-      val user4 =
+      val user4   =
         UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
       val course4 = CourseDb("", "", "", user4.id, 8)
 
@@ -208,7 +211,7 @@ final class ScheduleEntryDaoSpec
   ): Future[Seq[ScheduleEntryLike]] = {
     for {
       labworkAtom <- labworkDao.getSingle(labwork)
-      comps <- dao.competitive(
+      comps       <- dao.competitive(
         labworkAtom.get.asInstanceOf[LabworkAtom],
         atomic = false,
         considerSemesterIndex = considerSemesterIndex
@@ -218,10 +221,10 @@ final class ScheduleEntryDaoSpec
 
   private def populateLabwork: LabworkDb = {
     val semester = SemesterDb("", "", fakeDate, fakeDate, fakeDate)
-    val user =
+    val user     =
       UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
-    val course = CourseDb("", "", "", user.id, 1)
-    val degree = DegreeDb("", "")
+    val course  = CourseDb("", "", "", user.id, 1)
+    val degree  = DegreeDb("", "")
     val labwork = LabworkDb("", "", semester.id, course.id, degree.id)
 
     runAsyncSequence(
@@ -239,8 +242,8 @@ final class ScheduleEntryDaoSpec
       n: Int,
       labwork: UUID
   ): immutable.Seq[ScheduleEntryDb] = {
-    val room = RoomDb("", "", 1)
-    val grp = GroupDb("", labwork, Set.empty)
+    val room            = RoomDb("", "", 1)
+    val grp             = GroupDb("", labwork, Set.empty)
     val scheduleEntries = (0 until n).map { _ =>
       ScheduleEntryDb(
         labwork,
@@ -266,8 +269,8 @@ final class ScheduleEntryDaoSpec
 
   private def fakeDate: Date = new Date(0)
 
-  override protected def dependencies: DBIOAction[Unit, NoStream, Write] =
+  protected override def dependencies: DBIOAction[Unit, NoStream, Write] =
     DBIO.seq()
 
-  override protected def bindings: Seq[GuiceableModule] = Seq.empty
+  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

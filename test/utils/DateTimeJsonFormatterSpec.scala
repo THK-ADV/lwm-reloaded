@@ -1,12 +1,18 @@
 package utils
 
-import base.{DateGenerator, TestBaseDefinition}
+import base.DateGenerator
+import base.TestBaseDefinition
 import org.scalatest.wordspec.AnyWordSpec
-import play.api.libs.json.{JsObject, JsString}
+import play.api.libs.json.JsObject
+import play.api.libs.json.JsString
 
 class DateTimeJsonFormatterSpec extends AnyWordSpec with TestBaseDefinition with DateGenerator {
 
-  import utils.date.DateTimeJsonFormatter.{readLocalDate, readLocalTime, writeLocalDate, writeLocalDateTime, writeLocalTime}
+  import utils.date.DateTimeJsonFormatter.readLocalDate
+  import utils.date.DateTimeJsonFormatter.readLocalTime
+  import utils.date.DateTimeJsonFormatter.writeLocalDate
+  import utils.date.DateTimeJsonFormatter.writeLocalDateTime
+  import utils.date.DateTimeJsonFormatter.writeLocalTime
 
   "A DateTimeJsonFormatterSpec" should {
 
@@ -21,7 +27,7 @@ class DateTimeJsonFormatterSpec extends AnyWordSpec with TestBaseDefinition with
     "write LocalDate, LocalTime and LocalDateTime to json" in {
       val date = localDate(1990, 2, 5)
       val time = localTime(15, 33, 10, 0)
-      val dt = dateTime(2018, 3, 16, 18, 33, 15, 0)
+      val dt   = dateTime(2018, 3, 16, 18, 33, 15, 0)
 
       writeLocalDate.writes(date) shouldEqual JsString("1990-02-05")
       writeLocalTime.writes(time) shouldEqual JsString("15:33:10")

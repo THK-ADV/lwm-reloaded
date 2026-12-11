@@ -1,11 +1,17 @@
 package service.actor
 
-import org.apache.pekko.actor.{Actor, ActorLogging, Props}
-import javax.inject.{Inject, Singleton}
-import service.SemesterService
+import javax.inject.Inject
+import javax.inject.Singleton
 
-import scala.concurrent.{ExecutionContextExecutor, Future}
-import scala.util.{Failure, Success}
+import scala.concurrent.ExecutionContextExecutor
+import scala.concurrent.Future
+import scala.util.Failure
+import scala.util.Success
+
+import org.apache.pekko.actor.Actor
+import org.apache.pekko.actor.ActorLogging
+import org.apache.pekko.actor.Props
+import service.SemesterService
 
 object SemesterCreationActor {
 
@@ -19,10 +25,11 @@ object SemesterCreationActor {
 }
 
 @Singleton
-final class SemesterCreationActor @Inject()(
-  private val semesterService: SemesterService,
-  private val year: Option[NaturalDescribableYear]
-) extends Actor with ActorLogging {
+final class SemesterCreationActor @Inject() (
+    private val semesterService: SemesterService,
+    private val year: Option[NaturalDescribableYear]
+) extends Actor
+    with ActorLogging {
 
   import service.actor.SemesterCreationActor._
 
@@ -32,7 +39,7 @@ final class SemesterCreationActor @Inject()(
     case CreationRequestAsync =>
       log.info("beginning creation request")
 
-      createSemester onComplete {
+      createSemester.onComplete {
         case Success(result) =>
           log.info(s"result of creation request is $result")
         case Failure(throwable) =>
@@ -44,14 +51,15 @@ final class SemesterCreationActor @Inject()(
 
       val requester = sender()
 
-      createSemester onComplete {
+      createSemester.onComplete {
         case Success(result) => requester ! result
-        case Failure(error) => requester ! error
+        case Failure(error)  => requester ! error
       }
   }
 
-  private def createSemester = year match {
-    case Some(y) => semesterService.createSemester(y)
-    case None => Future.failed(new Throwable("no year provided to create semester"))
-  }
+  private def createSemester =
+    year match {
+      case Some(y) => semesterService.createSemester(y)
+      case None    => Future.failed(new Throwable("no year provided to create semester"))
+    }
 }

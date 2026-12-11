@@ -2,31 +2,34 @@ package service
 
 import java.util.UUID
 
-import base.{AsyncSpec, TestBaseDefinition}
+import scala.concurrent.Future
+
+import base.AsyncSpec
+import base.TestBaseDefinition
 import dao.AssignmentEntryDao
-import models.{AssignmentEntry, AssignmentEntryProtocol, AssignmentEntryType}
+import models.AssignmentEntry
+import models.AssignmentEntryProtocol
+import models.AssignmentEntryType
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito._
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar
 
-import scala.concurrent.Future
-
 class AssignmentEntryServiceSpec extends AnyWordSpec with TestBaseDefinition with MockitoSugar with AsyncSpec {
-
-  import slick.jdbc.PostgresProfile.api._
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
-  val dao = mock[AssignmentEntryDao]
+  import slick.jdbc.PostgresProfile.api._
+
+  val dao     = mock[AssignmentEntryDao]
   val service = new AssignmentEntryServiceImpl(dao, global)
 
   "A AssignmentEntryServiceSpec" should {
 
     "create a fresh assignment entry" in {
       val id = UUID.randomUUID
-      val p = AssignmentEntryProtocol(UUID.randomUUID, "A", Set(AssignmentEntryType.Attendance), 1)
-      val i = 0
+      val p  = AssignmentEntryProtocol(UUID.randomUUID, "A", Set(AssignmentEntryType.Attendance), 1)
+      val i  = 0
 
       when(dao.count(any(), any(), any()))
         .thenReturn(Future.successful(i))
@@ -45,8 +48,8 @@ class AssignmentEntryServiceSpec extends AnyWordSpec with TestBaseDefinition wit
 
     "create yet another assignment entry" in {
       val id = UUID.randomUUID
-      val p = AssignmentEntryProtocol(UUID.randomUUID, "A", Set(AssignmentEntryType.Attendance), 1)
-      val i = 3
+      val p  = AssignmentEntryProtocol(UUID.randomUUID, "A", Set(AssignmentEntryType.Attendance), 1)
+      val i  = 3
 
       when(dao.count(any(), any(), any()))
         .thenReturn(Future.successful(i))
@@ -64,7 +67,7 @@ class AssignmentEntryServiceSpec extends AnyWordSpec with TestBaseDefinition wit
     }
 
     "reorder indices at the beginning" in {
-      val id = UUID.randomUUID
+      val id      = UUID.randomUUID
       val entries = List(
         service.dbModel(AssignmentEntryProtocol(id, "A", Set.empty, 1), 0, None),
         service.dbModel(AssignmentEntryProtocol(id, "B", Set.empty, 1), 1, None),
@@ -73,12 +76,12 @@ class AssignmentEntryServiceSpec extends AnyWordSpec with TestBaseDefinition wit
 
       val res = service.reorderIndices(entries, entries.head.id)
       res.size shouldBe 2
-      res(0) shouldBe(entries(1).id, 0)
-      res(1) shouldBe(entries(2).id, 1)
+      res(0) shouldBe (entries(1).id, 0)
+      res(1) shouldBe (entries(2).id, 1)
     }
 
     "reorder indices at the end" in {
-      val id = UUID.randomUUID
+      val id      = UUID.randomUUID
       val entries = List(
         service.dbModel(AssignmentEntryProtocol(id, "A", Set.empty, 1), 0, None),
         service.dbModel(AssignmentEntryProtocol(id, "B", Set.empty, 1), 1, None),
@@ -87,12 +90,12 @@ class AssignmentEntryServiceSpec extends AnyWordSpec with TestBaseDefinition wit
 
       val res = service.reorderIndices(entries, entries.last.id)
       res.size shouldBe 2
-      res(0) shouldBe(entries(0).id, 0)
-      res(1) shouldBe(entries(1).id, 1)
+      res(0) shouldBe (entries(0).id, 0)
+      res(1) shouldBe (entries(1).id, 1)
     }
 
     "reorder indices in the middle" in {
-      val id = UUID.randomUUID
+      val id      = UUID.randomUUID
       val entries = List(
         service.dbModel(AssignmentEntryProtocol(id, "A", Set.empty, 1), 0, None),
         service.dbModel(AssignmentEntryProtocol(id, "B", Set.empty, 1), 1, None),
@@ -101,20 +104,20 @@ class AssignmentEntryServiceSpec extends AnyWordSpec with TestBaseDefinition wit
 
       val res = service.reorderIndices(entries, entries(1).id)
       res.size shouldBe 2
-      res(0) shouldBe(entries(0).id, 0)
-      res(1) shouldBe(entries(2).id, 1)
+      res(0) shouldBe (entries(0).id, 0)
+      res(1) shouldBe (entries(2).id, 1)
     }
 
     "invalidate an assignment entry and adjust all indices afterwards" in {
       val labwork = UUID.randomUUID
-      val all = List(
+      val all     = List(
         AssignmentEntryProtocol(labwork, "A", Set(AssignmentEntryType.Attendance), 1),
         AssignmentEntryProtocol(labwork, "B", Set(AssignmentEntryType.Attendance), 1),
         AssignmentEntryProtocol(labwork, "C", Set(AssignmentEntryType.Attendance), 1),
         AssignmentEntryProtocol(labwork, "D", Set(AssignmentEntryType.Attendance), 1)
       ).zipWithIndex.map(t => service.dbModel(t._1, t._2, None))
       val toDelete = all(1)
-      val others = service.reorderIndices(all, toDelete.id)
+      val others   = service.reorderIndices(all, toDelete.id)
 
       when(dao.withSameLabworkAs(toDelete.id))
         .thenReturn(DBIO.successful(all))
@@ -132,8 +135,8 @@ class AssignmentEntryServiceSpec extends AnyWordSpec with TestBaseDefinition wit
     }
 
     "take over an existing assignment plan for a given labwork" in { // TODO test negative cases
-      val src = UUID.randomUUID
-      val dest = UUID.randomUUID
+      val src       = UUID.randomUUID
+      val dest      = UUID.randomUUID
       val templates = Seq(
         AssignmentEntry(src, 0, "", Set.empty, 1, UUID.randomUUID),
         AssignmentEntry(src, 1, "", Set.empty, 1, UUID.randomUUID),

@@ -1,32 +1,41 @@
 package auth
 
-import base.{AsyncSpec, TestBaseDefinition}
-import org.scalatest.wordspec.AnyWordSpec
-import pdi.jwt.{JwtAlgorithm, JwtClaim, JwtHeader, JwtJson}
-import play.api.inject.DefaultApplicationLifecycle
-import play.api.libs.json.{JsValue, Json}
-import play.api.test.FakeRequest
-import service.Webservice
-
 import java.security.interfaces.RSAPublicKey
-import java.security.{KeyPair, KeyPairGenerator}
+import java.security.KeyPair
+import java.security.KeyPairGenerator
 import java.time.Clock
 import java.util.Base64
-import scala.concurrent.{ExecutionContext, Future}
+
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
+
+import base.AsyncSpec
+import base.TestBaseDefinition
+import org.scalatest.wordspec.AnyWordSpec
+import pdi.jwt.JwtAlgorithm
+import pdi.jwt.JwtClaim
+import pdi.jwt.JwtHeader
+import pdi.jwt.JwtJson
+import play.api.inject.DefaultApplicationLifecycle
+import play.api.libs.json.JsValue
+import play.api.libs.json.Json
+import play.api.test.FakeRequest
+import service.Webservice
 
 final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinition with AsyncSpec {
 
   private implicit val clock: Clock = Clock.systemUTC()
 
-  private val realm = KeycloakRealm("https://auth.example.org/auth/", "LWM")
-  private val kid = "key-id"
+  private val realm   = KeycloakRealm("https://auth.example.org/auth/", "LWM")
+  private val kid     = "key-id"
   private val keyPair = generateKeyPair()
 
   private val jwks = {
-    val key = keyPair.getPublic.asInstanceOf[RSAPublicKey]
+    val key    = keyPair.getPublic.asInstanceOf[RSAPublicKey]
     val encode = (b: BigInt) => Base64.getUrlEncoder.withoutPadding.encodeToString(b.toByteArray.dropWhile(_ == 0))
     val encKey = Json.obj("kid" -> "enc-key", "kty" -> "RSA", "use" -> "enc")
-    val sigKey = Json.obj("kid" -> kid, "kty" -> "RSA", "n" -> encode(key.getModulus), "e" -> encode(key.getPublicExponent))
+    val sigKey =
+      Json.obj("kid" -> kid, "kty" -> "RSA", "n" -> encode(key.getModulus), "e" -> encode(key.getPublicExponent))
 
     Json.obj("keys" -> Json.arr(encKey, sigKey))
   }
@@ -40,16 +49,16 @@ final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinitio
   private val auth = new KeycloakAuthorization(realm, ws)
 
   private val claims = Json.obj(
-    "jti" -> "token-id",
-    "iss" -> realm.url,
-    "typ" -> "Bearer",
-    "firstName" -> "Max",
-    "lastName" -> "Mustermann",
-    "systemId" -> "MMUSTERM",
-    "campusId" -> "MMuster",
-    "email" -> "max@example.org",
-    "status" -> "student",
-    "degreeAbbrev" -> "AI",
+    "jti"            -> "token-id",
+    "iss"            -> realm.url,
+    "typ"            -> "Bearer",
+    "firstName"      -> "Max",
+    "lastName"       -> "Mustermann",
+    "systemId"       -> "MMUSTERM",
+    "campusId"       -> "MMuster",
+    "email"          -> "max@example.org",
+    "status"         -> "student",
+    "degreeAbbrev"   -> "AI",
     "registrationId" -> "11111111"
   )
 
@@ -73,7 +82,17 @@ final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinitio
 
     "verify a valid token and extract its user attributes" in {
       async(authorize(sign(claims))) {
-        _ shouldBe UserToken("token-id", "Max", "Mustermann", "mmusterm", "mmuster", "max@example.org", "student", Some("AI"), Some("11111111"))
+        _ shouldBe UserToken(
+          "token-id",
+          "Max",
+          "Mustermann",
+          "mmusterm",
+          "mmuster",
+          "max@example.org",
+          "student",
+          Some("AI"),
+          Some("11111111")
+        )
       }
     }
 

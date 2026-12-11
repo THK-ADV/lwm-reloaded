@@ -2,62 +2,86 @@ package service
 
 import java.io.File
 
-import base.{AsyncSpec, TestBaseDefinition}
+import scala.concurrent.Future
+import scala.util.Try
+
+import base.AsyncSpec
+import base.TestBaseDefinition
 import dao._
 import models.UniqueEntity
 import org.apache.commons.io.FileUtils
 import org.mockito.Mockito._
-import org.scalatestplus.mockito.MockitoSugar
-import org.scalatest.TryValues
 import org.scalatest.wordspec.AnyWordSpec
-import play.api.libs.json.{Json, Writes}
-import service.backup.{BackupItem, BackupService, PSQLBackupService}
+import org.scalatest.TryValues
+import org.scalatestplus.mockito.MockitoSugar
+import play.api.libs.json.Json
+import play.api.libs.json.Writes
+import service.backup.BackupItem
+import service.backup.BackupService
+import service.backup.PSQLBackupService
 
-import scala.concurrent.Future
-import scala.util.Try
-
-final class BackupServiceSpec extends AnyWordSpec with TestBaseDefinition with AsyncSpec with MockitoSugar with TryValues {
-
-  import dao.AbstractDaoSpec._
+final class BackupServiceSpec
+    extends AnyWordSpec
+    with TestBaseDefinition
+    with AsyncSpec
+    with MockitoSugar
+    with TryValues {
 
   import scala.concurrent.ExecutionContext.Implicits.global
+
+  import dao.AbstractDaoSpec._
 
   private implicit val encoding: String = BackupService.encoding
 
   private implicit def listWrites[W](implicit w: Writes[W]): Writes[List[W]] = Writes.list[W](using w)
 
-  val usr = (employees ++ students).map(_.toUniqueEntity)
-  val crs = courses.map(_.toUniqueEntity)
-  val deg = degrees.map(_.toUniqueEntity)
-  val lapps = labworkApplications.map(_.toUniqueEntity)
-  val labs = labworks.map(_.toUniqueEntity)
-  val rms = rooms.map(_.toUniqueEntity)
-  val sems = semesters.map(_.toUniqueEntity)
-  val cards = reportCardEntries.map(_.toUniqueEntity)
-  val auths = authorities.map(_.toUniqueEntity)
+  val usr       = (employees ++ students).map(_.toUniqueEntity)
+  val crs       = courses.map(_.toUniqueEntity)
+  val deg       = degrees.map(_.toUniqueEntity)
+  val lapps     = labworkApplications.map(_.toUniqueEntity)
+  val labs      = labworks.map(_.toUniqueEntity)
+  val rms       = rooms.map(_.toUniqueEntity)
+  val sems      = semesters.map(_.toUniqueEntity)
+  val cards     = reportCardEntries.map(_.toUniqueEntity)
+  val auths     = authorities.map(_.toUniqueEntity)
   val schedules = scheduleEntries.map(_.toUniqueEntity)
-  val grps = groups.map(_.toUniqueEntity)
+  val grps      = groups.map(_.toUniqueEntity)
 
-  private val userDao = mock[UserDao]
-  private val assignmentEntryDao = mock[AssignmentEntryDao]
-  private val courseDao = mock[CourseDao]
-  private val degreeDao = mock[DegreeDao]
-  private val labworkApplicationDao = mock[LabworkApplicationDao]
-  private val labworkDao = mock[LabworkDao]
-  private val roleDao = mock[RoleDao]
-  private val roomDao = mock[RoomDao]
-  private val semesterDao = mock[SemesterDao]
-  private val timetableDao = mock[TimetableDao]
-  private val blacklistDao = mock[BlacklistDao]
-  private val reportCardEntryDao = mock[ReportCardEntryDao]
-  private val authorityDao = mock[AuthorityDao]
-  private val scheduleEntryDao = mock[ScheduleEntryDao]
-  private val groupDao = mock[GroupDao]
+  private val userDao                 = mock[UserDao]
+  private val assignmentEntryDao      = mock[AssignmentEntryDao]
+  private val courseDao               = mock[CourseDao]
+  private val degreeDao               = mock[DegreeDao]
+  private val labworkApplicationDao   = mock[LabworkApplicationDao]
+  private val labworkDao              = mock[LabworkDao]
+  private val roleDao                 = mock[RoleDao]
+  private val roomDao                 = mock[RoomDao]
+  private val semesterDao             = mock[SemesterDao]
+  private val timetableDao            = mock[TimetableDao]
+  private val blacklistDao            = mock[BlacklistDao]
+  private val reportCardEntryDao      = mock[ReportCardEntryDao]
+  private val authorityDao            = mock[AuthorityDao]
+  private val scheduleEntryDao        = mock[ScheduleEntryDao]
+  private val groupDao                = mock[GroupDao]
   private val reportCardEvaluationDao = mock[ReportCardEvaluationDao]
 
-  private val backupService = new PSQLBackupService(userDao, assignmentEntryDao, courseDao, degreeDao, labworkApplicationDao,
-    labworkDao, roleDao, roomDao, semesterDao, timetableDao, blacklistDao, reportCardEntryDao,
-    authorityDao, scheduleEntryDao, groupDao, reportCardEvaluationDao)
+  private val backupService = new PSQLBackupService(
+    userDao,
+    assignmentEntryDao,
+    courseDao,
+    degreeDao,
+    labworkApplicationDao,
+    labworkDao,
+    roleDao,
+    roomDao,
+    semesterDao,
+    timetableDao,
+    blacklistDao,
+    reportCardEntryDao,
+    authorityDao,
+    scheduleEntryDao,
+    groupDao,
+    reportCardEvaluationDao
+  )
 
   lazy val jsonSeq = Seq(
     toJson(usr),
@@ -80,13 +104,13 @@ final class BackupServiceSpec extends AnyWordSpec with TestBaseDefinition with A
     Try(file).map(_.mkdirs).map(_ => file)
   }
 
-  override protected def beforeAll(): Unit = {
+  protected override def beforeAll(): Unit = {
     super.beforeAll()
 
     destFolder.isSuccess shouldBe true
   }
 
-  override protected def afterAll(): Unit = {
+  protected override def afterAll(): Unit = {
     super.afterAll()
 
     FileUtils.deleteDirectory(destFolder.get)

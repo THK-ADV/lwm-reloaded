@@ -1,5 +1,11 @@
 package dao.helper
 
+import java.sql.Timestamp
+import java.time.LocalDateTime
+import java.util.UUID
+
+import scala.concurrent.Future
+
 import database.UniqueTable
 import models.UniqueDbEntity
 import slick.dbio.Effect
@@ -7,16 +13,8 @@ import slick.jdbc.PostgresProfile.api._
 import slick.sql.FixedSqlAction
 import utils.date.DateTimeOps.LocalDateTimeConverter
 
-import java.sql.Timestamp
-import java.time.LocalDateTime
-import java.util.UUID
-import scala.concurrent.Future
-
 trait Invalidated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
-  self: Core
-    & Expandable[DbModel]
-    & Accessible[T, DbModel]
-    & Retrieved[T, DbModel, ?] =>
+  self: Core & Expandable[DbModel] & Accessible[T, DbModel] & Retrieved[T, DbModel, ?] =>
 
   final def invalidate(entity: DbModel): Future[DbModel] = invalidate(entity.id)
 

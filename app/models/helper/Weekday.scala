@@ -1,6 +1,7 @@
 package models.helper
 
-import java.time.{DayOfWeek, LocalDate}
+import java.time.DayOfWeek
+import java.time.LocalDate
 
 object Weekday {
 
@@ -8,26 +9,28 @@ object Weekday {
 
   def toDay(date: LocalDate): Weekday = toDay(date.getDayOfWeek.getValue)
 
-  def toDay(i: Int): Weekday = (i - 1) % 7 match {
-    case 0 => Monday
-    case 1 => Tuesday
-    case 2 => Wednesday
-    case 3 => Thursday
-    case 4 => Friday
-    case 5 => Saturday
-    case 6 => Sunday
-    case _ => NoDay
-  }
+  def toDay(i: Int): Weekday =
+    (i - 1) % 7 match {
+      case 0 => Monday
+      case 1 => Tuesday
+      case 2 => Wednesday
+      case 3 => Thursday
+      case 4 => Friday
+      case 5 => Saturday
+      case 6 => Sunday
+      case _ => NoDay
+    }
 }
 
 sealed abstract class Weekday(val index: Int) {
 
   import models.helper.Weekday._
 
-  override def equals(obj: scala.Any): Boolean = obj match {
-    case w: Weekday => index == w.index
-    case _ => false
-  }
+  override def equals(obj: scala.Any): Boolean =
+    obj match {
+      case w: Weekday => index == w.index
+      case _          => false
+    }
 
   def compareTo(day: Weekday): Int = index - day.index
 

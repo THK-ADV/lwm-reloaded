@@ -1,11 +1,13 @@
 package service.sheet
 
+import scala.util.Try
+
 import org.apache.commons.io.output.ByteArrayOutputStream
 import org.apache.poi.hssf.usermodel._
-import org.apache.poi.ss.usermodel.{BorderStyle, FillPatternType, IndexedColors}
-import org.apache.poi.ss.util.{CellRangeAddress, RegionUtil}
-
-import scala.util.Try
+import org.apache.poi.ss.usermodel.BorderStyle
+import org.apache.poi.ss.usermodel.FillPatternType
+import org.apache.poi.ss.usermodel.IndexedColors
+import org.apache.poi.ss.util.CellRangeAddress
 
 sealed trait Fraction
 
@@ -31,7 +33,13 @@ case class Signature(text: String)
 
 case class SheetFooter(left: String, showPageNumbers: Boolean)
 
-case class Sheet(name: String, header: SheetHeader, rowHeader: RowHeader, rowContent: List[List[Row]], footer: SheetFooter)
+case class Sheet(
+    name: String,
+    header: SheetHeader,
+    rowHeader: RowHeader,
+    rowContent: List[List[Row]],
+    footer: SheetFooter
+)
 
 object SheetService {
 
@@ -40,43 +48,45 @@ object SheetService {
 
     for {
       sheet <- Try(book.createSheet(name))
-      _ = f(sheet, book)
+      _      = f(sheet, book)
       stream = new ByteArrayOutputStream()
-      _ = book.write(stream)
-      _ = stream.close()
-      _ = book.close()
+      _      = book.write(stream)
+      _      = stream.close()
+      _      = book.close()
     } yield stream
   }
 
-  def createSheet(sheet: Sheet)(custom: (HSSFSheet) => Unit): Try[ByteArrayOutputStream] = withSheet(sheet.name) { (sheet0, book) =>
-    val headerStyle = book.createCellStyle()
-    val contentStyle = book.createCellStyle()
-    val font = book.createFont()
+  def createSheet(sheet: Sheet)(custom: (HSSFSheet) => Unit): Try[ByteArrayOutputStream] =
+    withSheet(sheet.name) { (sheet0, book) =>
+      val headerStyle  = book.createCellStyle()
+      val contentStyle = book.createCellStyle()
+      val font         = book.createFont()
 
-    createHeader(sheet0, sheet.header)
-    createFooter(sheet0, sheet.footer)
+      createHeader(sheet0, sheet.header)
+      createFooter(sheet0, sheet.footer)
 
-    val (headerCells, lastRow) = createRowHeader(sheet0, font, headerStyle, sheet.rowHeader)
-    applyBorders(headerStyle, headerCells)
+      val (headerCells, lastRow) = createRowHeader(sheet0, font, headerStyle, sheet.rowHeader)
+      applyBorders(headerStyle, headerCells)
 
-    val contentCells = createRows(sheet0, lastRow + 1, sheet.rowContent)
-    applyBorders(contentStyle, contentCells)
+      val contentCells = createRows(sheet0, lastRow + 1, sheet.rowContent)
+      applyBorders(contentStyle, contentCells)
 
-    custom(sheet0)
+      custom(sheet0)
 
-    applyWidth(sheet0, sheet)
-  }
-
-  private def applyWidth(sheet0: HSSFSheet, sheet: Sheet): Unit = {
-    def fractionValue(f: Fraction): Option[Double] = f match {
-      case Fraction.Low => Some(0.05)
-      case Fraction.Medium => Some(0.15)
-      case Fraction.Large => Some(0.25)
-      case Fraction.AutoFit => None
+      applyWidth(sheet0, sheet)
     }
 
-    val maxCols = sheet.rowHeader.cols.size
-    val colWidth = 16 // TODO this magic number was determined by trial and error
+  private def applyWidth(sheet0: HSSFSheet, sheet: Sheet): Unit = {
+    def fractionValue(f: Fraction): Option[Double] =
+      f match {
+        case Fraction.Low     => Some(0.05)
+        case Fraction.Medium  => Some(0.15)
+        case Fraction.Large   => Some(0.25)
+        case Fraction.AutoFit => None
+      }
+
+    val maxCols    = sheet.rowHeader.cols.size
+    val colWidth   = 16 // TODO this magic number was determined by trial and error
     val totalWidth = maxCols * colWidth
 
     val cells = sheet.rowHeader.cols.map(t => fractionValue(t._2)).zipWithIndex
@@ -113,14 +123,19 @@ object SheetService {
     cells.foreach(_.setCellStyle(style))
   }
 
-  private def createRowHeader(sheet: HSSFSheet, font: HSSFFont, style: HSSFCellStyle, header: RowHeader): (List[HSSFCell], Int) = {
+  private def createRowHeader(
+      sheet: HSSFSheet,
+      font: HSSFFont,
+      style: HSSFCellStyle,
+      header: RowHeader
+  ): (List[HSSFCell], Int) = {
     font.setBold(true)
     style.setFont(font)
 
     style.setFillForegroundColor(header.backgroundColor.index)
     style.setFillPattern(FillPatternType.SOLID_FOREGROUND)
 
-    val row = sheet.createRow(0)
+    val row   = sheet.createRow(0)
     val cells = header.cols.zipWithIndex.map {
       case (col, index) =>
         val cell = row.createCell(index)

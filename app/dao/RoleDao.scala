@@ -1,18 +1,21 @@
 package dao
 
+import java.util.UUID
+import javax.inject.Inject
+
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
+
 import dao.helper.TableFilter
 import database.helper.LdapUserStatus
 import database.helper.LdapUserStatus._
-import database.{RoleDb, RoleTable}
+import database.RoleDb
+import database.RoleTable
 import models._
 import security.LWMRole
 import security.LWMRole._
 import slick.dbio.Effect
 import slick.jdbc.PostgresProfile.api._
-
-import java.util.UUID
-import javax.inject.Inject
-import scala.concurrent.{ExecutionContext, Future}
 
 object RoleDao extends TableFilter[RoleTable] {
   def courseRelated: TableFilterPredicate = _.label.inSet(LWMRole.courseRelated.map(_.label))
@@ -24,15 +27,15 @@ trait RoleDao extends AbstractDao[RoleTable, RoleDb, Role] {
 
   override val tableQuery: TableQuery[RoleTable] = TableQuery[RoleTable]
 
-  override protected def shouldUpdate(existing: RoleDb, toUpdate: RoleDb): Boolean = false
+  protected override def shouldUpdate(existing: RoleDb, toUpdate: RoleDb): Boolean = false
 
-  override protected def existsQuery(entity: RoleDb): Query[RoleTable, RoleDb, Seq] = {
+  protected override def existsQuery(entity: RoleDb): Query[RoleTable, RoleDb, Seq] = {
     filterBy(List(labelFilterEquals(entity.label)))
   }
 
-  override protected def toAtomic(query: Query[RoleTable, RoleDb, Seq]): Future[Seq[Role]] = toUniqueEntity(query)
+  protected override def toAtomic(query: Query[RoleTable, RoleDb, Seq]): Future[Seq[Role]] = toUniqueEntity(query)
 
-  override protected def toUniqueEntity(query: Query[RoleTable, RoleDb, Seq]): Future[Seq[Role]] = {
+  protected override def toUniqueEntity(query: Query[RoleTable, RoleDb, Seq]): Future[Seq[Role]] = {
     db.run(query.result.map(_.map(_.toUniqueEntity)))
   }
 
@@ -44,28 +47,30 @@ trait RoleDao extends AbstractDao[RoleTable, RoleDb, Role] {
     filterValidOnly(_.label === label).take(1).result.headOption
   }
 
-  private def roleOf(status: LdapUserStatus): BasicRole = status match {
-    case EmployeeStatus | LecturerStatus => EmployeeRole
-    case StudentStatus => StudentRole
-  }
+  private def roleOf(status: LdapUserStatus): BasicRole =
+    status match {
+      case EmployeeStatus | LecturerStatus => EmployeeRole
+      case StudentStatus                   => StudentRole
+    }
 
-  def isAuthorized(restricted: Option[UUID], required: List[LWMRole])(authorities: Seq[Authority]): Future[Boolean] = (restricted, required) match {
-    case (_, roles) if roles contains God => Future.successful(false)
-    case (optCourse, requiredRoles) =>
-      val userRoles = authorities.map(_.role)
-      val restrictedUserRoles = authorities.filter(_.course == optCourse).map(_.role)
-      val requiredRoleLabels = requiredRoles.map(_.label)
+  def isAuthorized(restricted: Option[UUID], required: List[LWMRole])(authorities: Seq[Authority]): Future[Boolean] =
+    (restricted, required) match {
+      case (_, roles) if roles contains God => Future.successful(false)
+      case (optCourse, requiredRoles)       =>
+        val userRoles           = authorities.map(_.role)
+        val restrictedUserRoles = authorities.filter(_.course == optCourse).map(_.role)
+        val requiredRoleLabels  = requiredRoles.map(_.label)
 
-      val query = filterValidOnly { r =>
-        def isAdmin: Rep[Boolean] = r.label === Admin.label && r.id.inSet(userRoles)
+        val query = filterValidOnly { r =>
+          def isAdmin: Rep[Boolean] = r.label === Admin.label && r.id.inSet(userRoles)
 
-        def hasPermission: Rep[Boolean] = r.id.inSet(restrictedUserRoles) && r.label.inSet(requiredRoleLabels)
+          def hasPermission: Rep[Boolean] = r.id.inSet(restrictedUserRoles) && r.label.inSet(requiredRoleLabels)
 
-        isAdmin || hasPermission
-      }
+          isAdmin || hasPermission
+        }
 
-      db.run(query.exists.result)
-  }
+        db.run(query.exists.result)
+    }
 }
 
-final class RoleDaoImpl @Inject()(val db: Database, val executionContext: ExecutionContext) extends RoleDao
+final class RoleDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext) extends RoleDao

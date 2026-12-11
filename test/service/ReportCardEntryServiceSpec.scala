@@ -1,17 +1,16 @@
 package service
 
-import java.time.{LocalDate, LocalTime}
+import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
 
-import base.{DateGenerator, TestBaseDefinition}
-import models.genesis.ScheduleEntryGen
+import base.DateGenerator
+import base.TestBaseDefinition
 import models._
+import models.genesis.ScheduleEntryGen
 import org.scalatest.wordspec.AnyWordSpec
 
-final class ReportCardEntryServiceSpec
-    extends AnyWordSpec
-    with TestBaseDefinition
-    with DateGenerator {
+final class ReportCardEntryServiceSpec extends AnyWordSpec with TestBaseDefinition with DateGenerator {
 
   import service.ReportCardEntryService._
 
@@ -29,7 +28,7 @@ final class ReportCardEntryServiceSpec
         scheduleEntry(9, 10, 2019, 1, 1, Group("", UUID.randomUUID(), uuids(2)))
       )
       val assignments = assignmentEntries(3)
-      val entries = generateReportCardEntries(
+      val entries     = generateReportCardEntries(
         toAtom(scheduleEntries, UUID.randomUUID),
         assignments
       )
@@ -40,12 +39,12 @@ final class ReportCardEntryServiceSpec
 
     "generate report card entries using a schedule and assignment entries" in {
       val labwork = UUID.randomUUID
-      val grpA = Group("A", labwork, uuids(5))
-      val grpB = Group("B", labwork, uuids(5))
-      val grpC = Group("C", labwork, uuids(3))
-      val grpD = Group("D", labwork, uuids(3))
-      val grpE = Group("E", labwork, uuids(2))
-      val grpF = Group("F", labwork, uuids(4))
+      val grpA    = Group("A", labwork, uuids(5))
+      val grpB    = Group("B", labwork, uuids(5))
+      val grpC    = Group("C", labwork, uuids(3))
+      val grpD    = Group("D", labwork, uuids(3))
+      val grpE    = Group("E", labwork, uuids(2))
+      val grpF    = Group("F", labwork, uuids(4))
 
       val scheduleEntries = List(
         scheduleEntry(9, 10, 2019, 1, 1, grpA),
@@ -68,7 +67,7 @@ final class ReportCardEntryServiceSpec
         scheduleEntry(9, 11, 2019, 3, 3, grpF)
       )
 
-      val assignments = assignmentEntries(3)
+      val assignments       = assignmentEntries(3)
       val reportCardEntries = generateReportCardEntries(
         toAtom(scheduleEntries, labwork),
         assignments
@@ -155,14 +154,15 @@ final class ReportCardEntryServiceSpec
       month: Int,
       day: Int,
       grp: Group
-  ): ScheduleEntryGen = ScheduleEntryGen(
-    localTime(start),
-    localTime(end),
-    localDate(year, month, day),
-    UUID.randomUUID,
-    Set.empty,
-    grp
-  )
+  ): ScheduleEntryGen =
+    ScheduleEntryGen(
+      localTime(start),
+      localTime(end),
+      localDate(year, month, day),
+      UUID.randomUUID,
+      Set.empty,
+      grp
+    )
 
   private def toAtom(
       xs: List[ScheduleEntryGen],
@@ -176,10 +176,10 @@ final class ReportCardEntryServiceSpec
       LocalDate.now,
       UUID.randomUUID
     )
-    val user = Employee("", "", "", "", "", UUID.randomUUID)
+    val user   = Employee("", "", "", "", "", UUID.randomUUID)
     val course = CourseAtom("", "", "", user, 1, UUID.randomUUID)
     val degree = Degree("", "", UUID.randomUUID)
-    val atom = LabworkAtom(
+    val atom   = LabworkAtom(
       "",
       "",
       semester,

@@ -1,6 +1,8 @@
 package database.helper
 
-import scala.util.{Failure, Success, Try}
+import scala.util.Failure
+import scala.util.Success
+import scala.util.Try
 
 sealed trait LdapUserStatus {
   def label: String
@@ -8,12 +10,18 @@ sealed trait LdapUserStatus {
 
 object LdapUserStatus {
 
-  def apply(label: String): Try[LdapUserStatus] = label match {
-    case EmployeeStatus.label => Success(EmployeeStatus)
-    case LecturerStatus.label => Success(LecturerStatus)
-    case StudentStatus.label => Success(StudentStatus)
-    case _ => Failure(new Throwable(s"status must be either ${EmployeeStatus.label}, ${LecturerStatus.label} or ${StudentStatus.label}, but was $label"))
-  }
+  def apply(label: String): Try[LdapUserStatus] =
+    label match {
+      case EmployeeStatus.label => Success(EmployeeStatus)
+      case LecturerStatus.label => Success(LecturerStatus)
+      case StudentStatus.label  => Success(StudentStatus)
+      case _                    =>
+        Failure(
+          new Throwable(
+            s"status must be either ${EmployeeStatus.label}, ${LecturerStatus.label} or ${StudentStatus.label}, but was $label"
+          )
+        )
+    }
 
   case object EmployeeStatus extends LdapUserStatus {
     override val label = "employee"
@@ -27,4 +35,3 @@ object LdapUserStatus {
     override val label = "student"
   }
 }
-

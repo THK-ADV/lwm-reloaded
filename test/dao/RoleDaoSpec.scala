@@ -1,23 +1,24 @@
 package dao
 
 import java.util.UUID
+
+import scala.concurrent.Future
+
 import base.PostgresDbSpec
-import database.RoleDb
 import database.helper.LdapUserStatus._
-import models.{Authority, Role}
+import database.RoleDb
+import models.Authority
 import play.api.inject.guice.GuiceableModule
 import security.LWMRole
 import security.LWMRole._
 import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
 
-import scala.concurrent.Future
-
 class RoleDaoSpec extends PostgresDbSpec {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
-  val dao = app.injector.instanceOf(classOf[RoleDao])
+  val dao   = app.injector.instanceOf(classOf[RoleDao])
   val roles = LWMRole.all.map(r => RoleDb(r.label))
 
   def studentRole = roles.find(_.label == StudentRole.label).get
@@ -34,24 +35,24 @@ class RoleDaoSpec extends PostgresDbSpec {
 
     "return role which matches user status" in {
       runAsyncSequence(
-        dao.byUserStatusQuery(StudentStatus) map (_.value shouldBe studentRole),
-        dao.byUserStatusQuery(EmployeeStatus) map (_.value shouldBe employeeRole),
-        dao.byUserStatusQuery(LecturerStatus) map (_.value shouldBe employeeRole)
+        dao.byUserStatusQuery(StudentStatus).map(_.value shouldBe studentRole),
+        dao.byUserStatusQuery(EmployeeStatus).map(_.value shouldBe employeeRole),
+        dao.byUserStatusQuery(LecturerStatus).map(_.value shouldBe employeeRole)
       )
     }
 
     "return role which matches role label" in {
       runAsyncSequence(
-        dao.byRoleLabelQuery(StudentRole.label) map (_.value shouldBe studentRole),
-        dao.byRoleLabelQuery(EmployeeRole.label) map (_.value shouldBe employeeRole),
-        dao.byRoleLabelQuery(Admin.label) map (_.value shouldBe adminRole)
+        dao.byRoleLabelQuery(StudentRole.label).map(_.value shouldBe studentRole),
+        dao.byRoleLabelQuery(EmployeeRole.label).map(_.value shouldBe employeeRole),
+        dao.byRoleLabelQuery(Admin.label).map(_.value shouldBe adminRole)
       )
     }
 
     "not return role when not found" in {
       runAsyncSequence(
-        dao.byRoleLabelQuery(God.label) map (_ shouldBe None),
-        dao.byRoleLabelQuery("other") map (_ shouldBe None)
+        dao.byRoleLabelQuery(God.label).map(_ shouldBe None),
+        dao.byRoleLabelQuery("other").map(_ shouldBe None)
       )
     }
 
@@ -63,7 +64,7 @@ class RoleDaoSpec extends PostgresDbSpec {
     }
 
     "always deny authority validation if god is requested" in {
-      val user = UUID.randomUUID
+      val user  = UUID.randomUUID
       val auths = roles.map(r => Authority(user, r.id))
 
       async(dao.isAuthorized(None, List(God))(auths))(_ shouldBe false)
@@ -72,7 +73,7 @@ class RoleDaoSpec extends PostgresDbSpec {
     "check authority validation in different cases" in {
       val course1 = UUID.randomUUID
       val course2 = UUID.randomUUID
-      val auths = List(
+      val auths   = List(
         Authority(UUID.randomUUID, employeeRole.id),
         Authority(UUID.randomUUID, courseEmployeeRole.id, Some(course1)),
         Authority(UUID.randomUUID, courseStudentRole.id, Some(course2))
@@ -95,13 +96,13 @@ class RoleDaoSpec extends PostgresDbSpec {
     }
   }
 
-  override protected def beforeAll(): Unit = {
+  protected override def beforeAll(): Unit = {
     super.beforeAll()
 
     async(dao.createMany(roles))(_ => ())
   }
 
-  override protected def bindings: Seq[GuiceableModule] = Seq.empty
+  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
-  override protected val dependencies: DBIOAction[Unit, NoStream, Write] = DBIO.seq()
+  protected override val dependencies: DBIOAction[Unit, NoStream, Write] = DBIO.seq()
 }

@@ -72,4 +72,4 @@ final class ReportCardRescheduledDaoSpec extends AbstractDaoSpec[ReportCardResch
 
   override protected def bindings: Seq[GuiceableModule] = Seq.empty
 }
-*/
+ */

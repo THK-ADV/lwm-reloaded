@@ -1,30 +1,37 @@
 package dao
 
+import java.util.UUID
+import javax.inject.Inject
+
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
+
+import dao.helper.DBResult
+import dao.helper.TableFilter
+import dao.helper.TableFilter.abbreviationFilter
+import dao.helper.TableFilter.idFilter
 import dao.UserDao.systemIdFilter
-import dao.helper.TableFilter.{abbreviationFilter, idFilter}
-import dao.helper.{DBResult, TableFilter}
 import database.helper.LdapUserStatus
 import database.helper.LdapUserStatus._
-import database.{DegreeDb, LabworkApplicationTable, UserDb, UserTable}
+import database.DegreeDb
+import database.LabworkApplicationTable
+import database.UserDb
+import database.UserTable
 import models._
 import models.helper._
 import slick.dbio.Effect
 import slick.jdbc.PostgresProfile.api._
 import slick.sql.SqlAction
 
-import java.util.UUID
-import javax.inject.Inject
-import scala.concurrent.{ExecutionContext, Future}
-
 object UserDao extends TableFilter[UserTable] {
   def enrollmentFilter(enrollment: UUID): TableFilterPredicate =
     _.enrollment.map(_ === enrollment).getOrElse(false)
 
   def firstnameFilter(firstname: String): TableFilterPredicate =
-    _.firstname.toLowerCase like s"%${firstname.toLowerCase}%"
+    _.firstname.toLowerCase.like(s"%${firstname.toLowerCase}%")
 
   def lastnameFilter(lastname: String): TableFilterPredicate =
-    _.lastname.toLowerCase like s"%${lastname.toLowerCase}%"
+    _.lastname.toLowerCase.like(s"%${lastname.toLowerCase}%")
 
   def systemIdFilter(systemId: String): TableFilterPredicate =
     _.systemId.toLowerCase === systemId.toLowerCase
@@ -124,10 +131,9 @@ final class UserDaoImpl @Inject() (
       degreeDao.create(DegreeDb("", abbrev)).map(_.toUniqueEntity)
 
     for {
-      status <- Future.fromTry(LdapUserStatus(status))
+      status      <- Future.fromTry(LdapUserStatus(status))
       maybeDegree <- status match {
-        case StudentStatus
-            if enrollment.isDefined && registrationId.isDefined =>
+        case StudentStatus if enrollment.isDefined && registrationId.isDefined =>
           val degreeAbbrev = enrollment.get
           for {
             maybeDegree <- degreeDao.getSingleWhere(
@@ -163,7 +169,7 @@ final class UserDaoImpl @Inject() (
       user: UserDb
   ): Future[DBResult[UserDb]] = {
     val result = for {
-      existing <- userId(user.systemId)
+      existing        <- userId(user.systemId)
       createOrUpdated <- existing match {
         case Some(_) =>
           updateQuery(user).map(u => DBResult.Updated(u))
@@ -203,7 +209,7 @@ final class UserDaoImpl @Inject() (
   def createWithBasicAuthorityQuery(user: UserDb) = {
     (for {
       createdUser <- createQuery(user) // 1
-      baseAuth <- authorityDao.createBasicAuthorityFor(user)
+      baseAuth    <- authorityDao.createBasicAuthorityFor(user)
     } yield (createdUser, baseAuth)).transactionally
   }
 
@@ -213,7 +219,7 @@ final class UserDaoImpl @Inject() (
       labwork: UUID
   ): Future[BuddyResult] = {
     val requesteeSystemIdFilter = systemIdFilter(requesteeSystemId)
-    val requesterIdFilter = idFilter(requesterId)
+    val requesterIdFilter       = idFilter(requesterId)
 
     val buddy = for {
       requestee <- filterBy(List(requesteeSystemIdFilter))
@@ -222,7 +228,7 @@ final class UserDaoImpl @Inject() (
     } yield (requestee, sameDegree.getOrElse(false))
 
     val friends = for {
-      b <- buddy
+      b       <- buddy
       friends <- labworkApplicationDao.friendsOf(b._1.id, labwork)
     } yield friends
 
@@ -230,9 +236,9 @@ final class UserDaoImpl @Inject() (
       b <- buddy.result
       f <- friends.result
     } yield {
-      val optRequestee = b.headOption.map(_._1.toUniqueEntity)
+      val optRequestee  = b.headOption.map(_._1.toUniqueEntity)
       val optSameDegree = b.map(_._2).reduceOption(_ && _)
-      val friends = f.exists(_.id == requesterId)
+      val friends       = f.exists(_.id == requesterId)
 
       (optRequestee, optSameDegree) match {
         case (Some(requestee), Some(sameDegree)) =>
@@ -247,26 +253,26 @@ final class UserDaoImpl @Inject() (
     db.run(action)
   }
 
-  override protected def shouldUpdate(
+  protected override def shouldUpdate(
       existing: UserDb,
       toUpdate: UserDb
   ): Boolean = {
     existing.systemId == toUpdate.systemId
   }
 
-  override protected def existsQuery(
+  protected override def existsQuery(
       entity: UserDb
   ): Query[UserTable, UserDb, Seq] = {
     filterBy(List(systemIdFilter(entity.systemId)))
   }
 
-  override protected def toUniqueEntity(
+  protected override def toUniqueEntity(
       query: Query[UserTable, UserDb, Seq]
   ): Future[Seq[User]] = {
     db.run(query.result.map(_.map(_.toUniqueEntity)))
   }
 
-  override protected def toAtomic(
+  protected override def toAtomic(
       query: Query[UserTable, UserDb, Seq]
   ): Future[Seq[User]] = {
     db.run(

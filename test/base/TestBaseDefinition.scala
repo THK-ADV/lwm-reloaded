@@ -1,8 +1,8 @@
 package base
 
 import org.scalatest._
-import org.scalatest.matchers.should.Matchers
 import org.scalatest.concurrent.ScalaFutures
+import org.scalatest.matchers.should.Matchers
 
 trait TestBaseDefinition
     extends BeforeAndAfterAll

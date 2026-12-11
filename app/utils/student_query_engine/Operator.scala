@@ -8,11 +8,12 @@ object Operator {
 
   object Or extends Operator
 
-  def apply(string: String): Option[Operator] = string match {
-    case "and" => Some(And)
-    case "or" => Some(Or)
-    case _ => None
-  }
+  def apply(string: String): Option[Operator] =
+    string match {
+      case "and" => Some(And)
+      case "or"  => Some(Or)
+      case _     => None
+    }
 
   def values(): List[String] = List("and", "or")
 }

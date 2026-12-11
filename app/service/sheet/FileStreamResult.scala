@@ -1,10 +1,11 @@
 package service.sheet
 
+import scala.util.Try
+
 import controllers.helper.ResultOps
 import org.apache.commons.io.output.ByteArrayOutputStream
-import play.api.mvc.{BaseController, Result}
-
-import scala.util.Try
+import play.api.mvc.BaseController
+import play.api.mvc.Result
 
 trait FileStreamResult {
   self: BaseController & ResultOps =>

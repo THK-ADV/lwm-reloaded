@@ -1,51 +1,54 @@
 package dao
 
-import java.time.{LocalDate, LocalTime}
+import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
+
+import scala.concurrent.ExecutionContext
 
 import base.DateGenerator
 import dao.helper.ModelAlreadyExists
-import database.{BlacklistDb, BlacklistTable}
+import database.BlacklistDb
+import database.BlacklistTable
 import models.Blacklist
 import play.api.inject.guice.GuiceableModule
 import slick.jdbc.PostgresProfile.api._
-
-import scala.concurrent.ExecutionContext
 
 final class BlacklistDaoSpec extends AbstractDaoSpec[BlacklistTable, BlacklistDb, Blacklist] with DateGenerator {
 
   import AbstractDaoSpec._
   import utils.date.DateTimeOps._
 
-  val dao = app.injector.instanceOf(classOf[BlacklistDao])
+  val dao                            = app.injector.instanceOf(classOf[BlacklistDao])
   implicit val ctx: ExecutionContext = app.injector.instanceOf(classOf[ExecutionContext])
 
-  override protected def name: String = "blacklist"
+  protected override def name: String = "blacklist"
 
-  override protected val dbEntity: BlacklistDb =
+  protected override val dbEntity: BlacklistDb =
     BlacklistDb.entireDay("label", LocalDate.now.minusDays(1).sqlDate, global = true)
 
-  override protected val invalidDuplicateOfDbEntity: BlacklistDb =
+  protected override val invalidDuplicateOfDbEntity: BlacklistDb =
     dbEntity.copy(label = "new", id = UUID.randomUUID)
 
-  override protected val invalidUpdateOfDbEntity: BlacklistDb =
+  protected override val invalidUpdateOfDbEntity: BlacklistDb =
     dbEntity.copy("label 2", global = !dbEntity.global)
 
-  override protected val validUpdateOnDbEntity: BlacklistDb =
+  protected override val validUpdateOnDbEntity: BlacklistDb =
     dbEntity.copy("label 2", start = LocalTime.now.minusHours(1).sqlTime)
 
-  override protected val dbEntities: List[BlacklistDb] = blacklists
+  protected override val dbEntities: List[BlacklistDb] = blacklists
 
-  override protected val dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq()
+  protected override val dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq()
 
-  override protected val lwmAtom: Blacklist = dbEntity.toUniqueEntity
+  protected override val lwmAtom: Blacklist = dbEntity.toUniqueEntity
 
-  override protected def bindings: Seq[GuiceableModule] = Seq.empty
+  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
-  private def removeAll() = for {
-    all <- dao.get()
-    _ <- dao.invalidateMany(all.map(_.id).toList)
-  } yield ()
+  private def removeAll() =
+    for {
+      all <- dao.get()
+      _   <- dao.invalidateMany(all.map(_.id).toList)
+    } yield ()
 
   "A BlacklistDaoSpec also" should {
 

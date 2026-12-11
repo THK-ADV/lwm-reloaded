@@ -1,10 +1,13 @@
 package logger
 
-import controllers.helper.RequestOps
-import play.api.Logger
-import play.api.mvc.{AnyContent, Request, Result}
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
 
-import scala.concurrent.{ExecutionContext, Future}
+import controllers.helper.RequestOps
+import play.api.mvc.AnyContent
+import play.api.mvc.Request
+import play.api.mvc.Result
+import play.api.Logger
 
 object AccessLoggingAction extends RequestOps {
   lazy val logger = Logger("access")

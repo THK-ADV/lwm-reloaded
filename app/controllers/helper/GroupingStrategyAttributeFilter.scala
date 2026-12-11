@@ -1,15 +1,16 @@
 package controllers.helper
 
-import service.GroupingStrategy
+import scala.util.Failure
+import scala.util.Try
 
-import scala.util.{Failure, Try}
+import service.GroupingStrategy
 
 trait GroupingStrategyAttributeFilter {
   self: AttributeFilter =>
 
   protected lazy val countAttribute = "count"
-  protected lazy val minAttribute = "min"
-  protected lazy val maxAttribute = "max"
+  protected lazy val minAttribute   = "min"
+  protected lazy val maxAttribute   = "max"
 
   protected final def extractGroupingStrategy(queryString: Map[String, Seq[String]]): Try[GroupingStrategy] = {
     val v = valueOf(queryString)

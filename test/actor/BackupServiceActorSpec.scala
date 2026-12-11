@@ -2,8 +2,11 @@ package actor
 
 import java.io.File
 
+import scala.concurrent.Future
+
 import org.apache.pekko.actor.ActorSystem
-import org.apache.pekko.testkit.{ImplicitSender, TestKit}
+import org.apache.pekko.testkit.ImplicitSender
+import org.apache.pekko.testkit.TestKit
 import base.TestBaseDefinition
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.when
@@ -12,10 +15,8 @@ import org.scalatestplus.mockito.MockitoSugar.mock
 import service.actor.BackupServiceActor
 import service.backup.BackupService
 
-import scala.concurrent.Future
-
 class BackupServiceActorSpec
-  extends TestKit(ActorSystem("BackupServiceActorSpec"))
+    extends TestKit(ActorSystem("BackupServiceActorSpec"))
     with AnyWordSpecLike
     with TestBaseDefinition
     with ImplicitSender {

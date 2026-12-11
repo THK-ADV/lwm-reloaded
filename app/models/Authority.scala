@@ -9,7 +9,8 @@ sealed trait AuthorityLike extends UniqueEntity {
   def courseId: Option[UUID]
 }
 
-case class Authority(user: UUID, role: UUID, course: Option[UUID] = None, id: UUID = UUID.randomUUID) extends AuthorityLike {
+case class Authority(user: UUID, role: UUID, course: Option[UUID] = None, id: UUID = UUID.randomUUID)
+    extends AuthorityLike {
   override def courseId = course
 }
 
@@ -29,18 +30,18 @@ object AuthorityProtocol {
 
 object AuthorityAtom {
 
-  implicit val writes: Writes[AuthorityAtom] = (
-    (JsPath \ "user").write[User] and
-      (JsPath \ "role").write[Role](using Role.writes) and
-      (JsPath \ "course").writeNullable[CourseAtom](using CourseAtom.writes) and
-      (JsPath \ "id").write[UUID]
-    ) (Tuple.fromProductTyped[AuthorityAtom])
+  implicit val writes: Writes[AuthorityAtom] =
+    (JsPath \ "user")
+      .write[User]
+      .and((JsPath \ "role").write[Role](using Role.writes))
+      .and((JsPath \ "course").writeNullable[CourseAtom](using CourseAtom.writes))
+      .and((JsPath \ "id").write[UUID])(Tuple.fromProductTyped[AuthorityAtom])
 }
 
 object AuthorityLike {
 
   implicit val writes: Writes[AuthorityLike] = {
-    case normal: Authority => Json.toJson(normal)(using Authority.writes)
+    case normal: Authority   => Json.toJson(normal)(using Authority.writes)
     case atom: AuthorityAtom => Json.toJson(atom)(using AuthorityAtom.writes)
   }
 }

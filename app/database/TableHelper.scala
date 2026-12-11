@@ -1,11 +1,12 @@
 package database
 
-import java.sql.{Date, Time, Timestamp}
+import java.sql.Date
+import java.sql.Time
+import java.sql.Timestamp
 import java.util.UUID
 
 import slick.jdbc.PostgresProfile.api._
 import slick.lifted.Rep
-import utils.date.DateTimeOps._
 
 trait UniqueTable {
   self: Table[?] =>

@@ -1,14 +1,16 @@
 package dao
 
 import java.util.UUID
+import javax.inject.Inject
+
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
 
 import dao.helper.TableFilter
-import database.{LabworkDb, LabworkTable}
-import javax.inject.Inject
+import database.LabworkDb
+import database.LabworkTable
 import models._
 import slick.jdbc.PostgresProfile.api._
-
-import scala.concurrent.{ExecutionContext, Future}
 
 object LabworkDao extends TableFilter[LabworkTable] {
   def publishedFilter(published: Boolean): TableFilterPredicate = _.published === published
@@ -24,28 +26,32 @@ object LabworkDao extends TableFilter[LabworkTable] {
 
 trait LabworkDao extends AbstractDao[LabworkTable, LabworkDb, LabworkLike] {
 
-  import LabworkDao.{courseFilter, degreeFilter, semesterFilter}
+  import LabworkDao.courseFilter
+  import LabworkDao.degreeFilter
+  import LabworkDao.semesterFilter
   import TableFilter.labelFilterEquals
 
   override val tableQuery: TableQuery[LabworkTable] = TableQuery[LabworkTable]
 
-  override protected def shouldUpdate(existing: LabworkDb, toUpdate: LabworkDb): Boolean = {
+  protected override def shouldUpdate(existing: LabworkDb, toUpdate: LabworkDb): Boolean = {
     existing.semester == toUpdate.semester &&
-      existing.course == toUpdate.course &&
-      existing.degree == toUpdate.degree &&
-      existing.label == toUpdate.label
+    existing.course == toUpdate.course &&
+    existing.degree == toUpdate.degree &&
+    existing.label == toUpdate.label
   }
 
-  override protected def existsQuery(entity: LabworkDb): Query[LabworkTable, LabworkDb, Seq] = {
-    filterBy(List(
-      semesterFilter(entity.semester),
-      courseFilter(entity.course),
-      degreeFilter(entity.degree),
-      labelFilterEquals(entity.label)
-    ))
+  protected override def existsQuery(entity: LabworkDb): Query[LabworkTable, LabworkDb, Seq] = {
+    filterBy(
+      List(
+        semesterFilter(entity.semester),
+        courseFilter(entity.course),
+        degreeFilter(entity.degree),
+        labelFilterEquals(entity.label)
+      )
+    )
   }
 
-  override protected def toAtomic(query: Query[LabworkTable, LabworkDb, Seq]): Future[Seq[LabworkLike]] = {
+  protected override def toAtomic(query: Query[LabworkTable, LabworkDb, Seq]): Future[Seq[LabworkLike]] = {
     val joinedQuery = for {
       q <- query
       c <- q.courseFk
@@ -57,13 +63,22 @@ trait LabworkDao extends AbstractDao[LabworkTable, LabworkDb, LabworkLike] {
     db.run(joinedQuery.result.map(_.map {
       case (l, c, s, d, u) =>
         val courseAtom = CourseAtom(c.label, c.description, c.abbreviation, u.toUniqueEntity, c.semesterIndex, c.id)
-        LabworkAtom(l.label, l.description, s.toUniqueEntity, courseAtom, d.toUniqueEntity, l.subscribable, l.published, l.id)
+        LabworkAtom(
+          l.label,
+          l.description,
+          s.toUniqueEntity,
+          courseAtom,
+          d.toUniqueEntity,
+          l.subscribable,
+          l.published,
+          l.id
+        )
     }))
   }
 
-  override protected def toUniqueEntity(query: Query[LabworkTable, LabworkDb, Seq]): Future[Seq[LabworkLike]] = {
+  protected override def toUniqueEntity(query: Query[LabworkTable, LabworkDb, Seq]): Future[Seq[LabworkLike]] = {
     db.run(query.result.map(_.map(_.toUniqueEntity)))
   }
 }
 
-final class LabworkDaoImpl @Inject()(val db: Database, val executionContext: ExecutionContext) extends LabworkDao
+final class LabworkDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext) extends LabworkDao

@@ -3,21 +3,24 @@ package service
 import java.time.LocalDate
 import java.util.UUID
 
+import scala.concurrent.Future
+
 import base.TestBaseDefinition
-import dao.{BlacklistDao, TimetableDao}
-import database.{BlacklistDb, TimetableDb}
+import dao.BlacklistDao
+import dao.TimetableDao
+import database.BlacklistDb
+import database.TimetableDb
 import org.mockito.Mockito._
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar
 
-import scala.concurrent.Future
-
 class TimetableServiceSpec extends AnyWordSpec with TestBaseDefinition with MockitoSugar {
 
-  import TimetableService._
-  import utils.date.DateTimeOps.{LocalDateConverter, SqlDateConverter}
-
   import scala.concurrent.ExecutionContext.Implicits.global
+
+  import TimetableService._
+  import utils.date.DateTimeOps.LocalDateConverter
+  import utils.date.DateTimeOps.SqlDateConverter
 
   val blacklistDao = mock[BlacklistDao]
   val timetableDao = mock[TimetableDao]
@@ -38,9 +41,11 @@ class TimetableServiceSpec extends AnyWordSpec with TestBaseDefinition with Mock
 
       when(blacklistDao.getSingle(bl1.id)).thenReturn(Future.successful(Some(bl1.toUniqueEntity)))
       when(timetableDao.getSingle(tt1.id)).thenReturn(Future.successful(Some(tt1.toUniqueEntity)))
-      when(timetableDao.update(any())).thenReturn(Future.successful(tt1.copy(localBlacklist = tt1.localBlacklist - bl1.id)))
+      when(timetableDao.update(any()))
+        .thenReturn(Future.successful(tt1.copy(localBlacklist = tt1.localBlacklist - bl1.id)))
 
-      val (timetable, maybeBlacklist) = removeBlacklistFromTimetable(blacklistDao, timetableDao)(bl1.id, tt1.id).futureValue
+      val (timetable, maybeBlacklist) =
+        removeBlacklistFromTimetable(blacklistDao, timetableDao)(bl1.id, tt1.id).futureValue
       timetable.id shouldBe tt1.id
       timetable.labwork shouldBe tt1.labwork
       timetable.start shouldBe tt1.start.localDate
@@ -77,10 +82,12 @@ class TimetableServiceSpec extends AnyWordSpec with TestBaseDefinition with Mock
 
       when(blacklistDao.getSingle(bl5.id)).thenReturn(Future.successful(Some(bl5.toUniqueEntity)))
       when(timetableDao.getSingle(tt1.id)).thenReturn(Future.successful(Some(tt1.toUniqueEntity)))
-      when(timetableDao.update(any())).thenReturn(Future.successful(tt1.copy(localBlacklist = tt1.localBlacklist - bl5.id)))
+      when(timetableDao.update(any()))
+        .thenReturn(Future.successful(tt1.copy(localBlacklist = tt1.localBlacklist - bl5.id)))
       when(blacklistDao.invalidate(bl5.id)).thenReturn(Future.successful(bl5))
 
-      val (timetable, maybeBlacklist) = removeBlacklistFromTimetable(blacklistDao, timetableDao)(bl5.id, tt1.id).futureValue
+      val (timetable, maybeBlacklist) =
+        removeBlacklistFromTimetable(blacklistDao, timetableDao)(bl5.id, tt1.id).futureValue
       timetable.id shouldBe tt1.id
       timetable.labwork shouldBe tt1.labwork
       timetable.start shouldBe tt1.start.localDate

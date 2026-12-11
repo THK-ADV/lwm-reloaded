@@ -1,13 +1,18 @@
 package service.actor
 
 import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
 
-import org.apache.pekko.actor.{Actor, ActorLogging, Props}
-import javax.inject.{Inject, Singleton}
+import scala.concurrent.ExecutionContextExecutor
+import scala.concurrent.Future
+import scala.util.Failure
+import scala.util.Success
+
+import org.apache.pekko.actor.Actor
+import org.apache.pekko.actor.ActorLogging
+import org.apache.pekko.actor.Props
 import service.backup.BackupService
-
-import scala.concurrent.{ExecutionContextExecutor, Future}
-import scala.util.{Failure, Success}
 
 object BackupServiceActor {
 
@@ -21,10 +26,11 @@ object BackupServiceActor {
 }
 
 @Singleton
-final class BackupServiceActor @Inject()(
-  private val backupService: BackupService,
-  private val destFolder: Option[File]
-) extends Actor with ActorLogging {
+final class BackupServiceActor @Inject() (
+    private val backupService: BackupService,
+    private val destFolder: Option[File]
+) extends Actor
+    with ActorLogging {
 
   import BackupServiceActor._
 
@@ -36,14 +42,14 @@ final class BackupServiceActor @Inject()(
 
       val requester = sender()
 
-      backup() onComplete {
+      backup().onComplete {
         case Success(files) => requester ! files
         case Failure(error) => requester ! error
       }
     case BackupRequestAsync =>
       log.info("beginning backup request")
 
-      backup() onComplete {
+      backup().onComplete {
         case Success(files) =>
           log.info(s"successfully backup'ed ${files.size} files")
         case Failure(throwable) =>
@@ -51,8 +57,9 @@ final class BackupServiceActor @Inject()(
       }
   }
 
-  private def backup(): Future[Vector[File]] = destFolder match {
-    case Some(f) => backupService.backup(f, shouldOverride = false)
-    case None => Future.failed(new Throwable("no folder to back up"))
-  }
+  private def backup(): Future[Vector[File]] =
+    destFolder match {
+      case Some(f) => backupService.backup(f, shouldOverride = false)
+      case None    => Future.failed(new Throwable("no folder to back up"))
+    }
 }

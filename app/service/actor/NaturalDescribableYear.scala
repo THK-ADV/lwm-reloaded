@@ -1,7 +1,7 @@
 package service.actor
 
-import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.LocalDate
 
 import scala.util.Try
 
@@ -9,11 +9,12 @@ sealed trait NaturalDescribableYear {
 
   import NaturalDescribableYear._
 
-  def year: Int = this match {
-    case Current => currentYear
-    case Next => nextYear
-    case Year(y) => y
-  }
+  def year: Int =
+    this match {
+      case Current => currentYear
+      case Next    => nextYear
+      case Year(y) => y
+    }
 
   private def date: LocalDate = LocalDate.of(year, 1, 1)
 
@@ -25,16 +26,17 @@ sealed trait NaturalDescribableYear {
 object NaturalDescribableYear {
 
   /**
-    * Constructs [[NaturalDescribableYear]] out of `year` which can either be `current` or `next`.
-    *
-    * @param string which can be either `current` or `next`
-    * @return [[NaturalDescribableYear]] if successful. [[None]] if failed
-    */
-  def parse(string: String): Option[NaturalDescribableYear] = string match {
-    case "current" => Some(Current)
-    case "next" => Some(Next)
-    case _ => None
-  }
+   * Constructs [[NaturalDescribableYear]] out of `year` which can either be `current` or `next`.
+   *
+   * @param string which can be either `current` or `next`
+   * @return [[NaturalDescribableYear]] if successful. [[None]] if failed
+   */
+  def parse(string: String): Option[NaturalDescribableYear] =
+    string match {
+      case "current" => Some(Current)
+      case "next"    => Some(Next)
+      case _         => None
+    }
 
   def apply(value: Int): NaturalDescribableYear = Year(value)
 
@@ -51,4 +53,3 @@ object NaturalDescribableYear {
   case class Year(value: Int) extends NaturalDescribableYear
 
 }
-

@@ -1,11 +1,14 @@
 package utils
 
-import java.io.{ByteArrayInputStream, ByteArrayOutputStream}
-import java.util.zip.{GZIPInputStream, GZIPOutputStream}
-
-import play.api.libs.json.{JsValue, Json}
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 import scala.io.Codec
+
+import play.api.libs.json.JsValue
+import play.api.libs.json.Json
 
 sealed trait GZIP[I] {
   def compress(input: I): Array[Byte]
@@ -17,7 +20,7 @@ object StringBasedGZIP extends GZIP[String] {
   private val codec = Codec.UTF8
 
   def compress(string: String): Array[Byte] = {
-    val bos = new ByteArrayOutputStream(string.length)
+    val bos  = new ByteArrayOutputStream(string.length)
     val gzip = new GZIPOutputStream(bos)
     gzip.write(string.getBytes(codec.name))
     gzip.close()

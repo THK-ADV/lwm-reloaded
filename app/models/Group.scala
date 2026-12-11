@@ -17,7 +17,7 @@ case class GroupProtocol(label: String, labwork: UUID, members: Set[UUID])
 object GroupLike {
 
   implicit val writes: Writes[GroupLike] = {
-    case normal: Group => Json.toJson(normal)(using Group.writes)
+    case normal: Group   => Json.toJson(normal)(using Group.writes)
     case atom: GroupAtom => Json.toJson(atom)(using GroupAtom.writes)
   }
 }
@@ -34,10 +34,10 @@ object GroupProtocol {
 
 object GroupAtom {
 
-  implicit val writes: Writes[GroupAtom] = (
-    (JsPath \ "label").write[String] and
-      (JsPath \ "labwork").write[Labwork](using Labwork.writes) and
-      (JsPath \ "members").writeSet[User](using User.writes) and
-      (JsPath \ "id").write[UUID]
-    ) (Tuple.fromProductTyped[GroupAtom])
+  implicit val writes: Writes[GroupAtom] =
+    (JsPath \ "label")
+      .write[String]
+      .and((JsPath \ "labwork").write[Labwork](using Labwork.writes))
+      .and((JsPath \ "members").writeSet[User](using User.writes))
+      .and((JsPath \ "id").write[UUID])(Tuple.fromProductTyped[GroupAtom])
 }

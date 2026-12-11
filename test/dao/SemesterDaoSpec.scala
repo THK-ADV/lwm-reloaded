@@ -2,8 +2,12 @@ package dao
 
 import java.time.LocalDate
 
-import base.{DatabaseSpec, DateGenerator}
-import dao.SemesterDao.{endFilter, sinceFilter, startFilter, untilFilter}
+import base.DatabaseSpec
+import base.DateGenerator
+import dao.SemesterDao.endFilter
+import dao.SemesterDao.sinceFilter
+import dao.SemesterDao.startFilter
+import dao.SemesterDao.untilFilter
 import database.SemesterDb
 import play.api.inject.guice.GuiceableModule
 import slick.jdbc.JdbcProfile
@@ -12,31 +16,44 @@ import utils.date.DateTimeOps._
 
 class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
 
-  override implicit val profile: JdbcProfile = _root_.slick.jdbc.PostgresProfile
+  implicit override val profile: JdbcProfile = _root_.slick.jdbc.PostgresProfile
 
   val dao = app.injector.instanceOf(classOf[SemesterDao])
 
-  override protected def beforeAll(): Unit = {
+  protected override def beforeAll(): Unit = {
     super.beforeAll()
     runAsync(dao.tableQuery.schema.create)(_ => ())
   }
 
-  override protected def afterAll(): Unit = {
+  protected override def afterAll(): Unit = {
     super.afterAll()
     runAsync(dao.tableQuery.schema.drop)(_ => ())
   }
 
-  override protected def beforeEach(): Unit = {
+  protected override def beforeEach(): Unit = {
     super.beforeEach()
     runAsync(dao.tableQuery.delete)(_ => ())
   }
 
-  private def createSemester(i: String, sy: Int, sm: Int, sd: Int, ey: Int, em: Int, ed: Int, exy: Int, exm: Int, exd: Int) = SemesterDb(
-    i, i,
-    localDate(sy, sm, sd).sqlDate,
-    localDate(ey, em, ed).sqlDate,
-    localDate(exy, exm, exd).sqlDate
-  )
+  private def createSemester(
+      i: String,
+      sy: Int,
+      sm: Int,
+      sd: Int,
+      ey: Int,
+      em: Int,
+      ed: Int,
+      exy: Int,
+      exm: Int,
+      exd: Int
+  ) =
+    SemesterDb(
+      i,
+      i,
+      localDate(sy, sm, sd).sqlDate,
+      localDate(ey, em, ed).sqlDate,
+      localDate(exy, exm, exd).sqlDate
+    )
 
   "A SemesterDaoSpec" should {
     "return current semester" in {
@@ -47,7 +64,9 @@ class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
       }.toList
 
       async(dao.createMany(semesters))(_.size shouldEqual semesters.size)
-      async(dao.current)(_.value shouldEqual semesters.find(_.start.localDate.getYear == now.getYear).get.toUniqueEntity)
+      async(dao.current)(
+        _.value shouldEqual semesters.find(_.start.localDate.getYear == now.getYear).get.toUniqueEntity
+      )
     }
 
     "not return current semester if there is none" in {
@@ -69,7 +88,7 @@ class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
       )
 
       val start = localDate(2019, 3, 3)
-      val end = localDate(2020, 5, 3)
+      val end   = localDate(2020, 5, 3)
 
       async(dao.createMany(semesters))(_ => ())
 
@@ -98,7 +117,9 @@ class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
 
       val since1 = now.minusYears(3)
       async(dao.get(List(sinceFilter(since1)))) { semestersSince =>
-        semestersSince should contain theSameElementsAs semesters.filter(s => s.start.localDate == since1 || s.start.localDate.isAfter(since1)).map(_.toUniqueEntity)
+        semestersSince should contain theSameElementsAs semesters
+          .filter(s => s.start.localDate == since1 || s.start.localDate.isAfter(since1))
+          .map(_.toUniqueEntity)
       }
 
       val since2 = now.minusYears(11)
@@ -113,7 +134,9 @@ class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
 
       val until1 = now.minusYears(3)
       async(dao.get(List(untilFilter(until1)))) { semesterUntil =>
-        semesterUntil should contain theSameElementsAs semesters.filter(s => s.end.localDate == since1 || s.end.localDate.isBefore(until1)).map(_.toUniqueEntity)
+        semesterUntil should contain theSameElementsAs semesters
+          .filter(s => s.end.localDate == since1 || s.end.localDate.isBefore(until1))
+          .map(_.toUniqueEntity)
       }
 
       val until2 = now.plusYears(11)
@@ -128,5 +151,5 @@ class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
     }
   }
 
-  override protected def bindings: Seq[GuiceableModule] = Seq.empty
+  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

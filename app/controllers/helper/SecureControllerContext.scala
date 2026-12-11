@@ -1,16 +1,19 @@
 package controllers.helper
 
-import play.api.mvc._
-import security.LWMRole.{BasicRole, CourseRelatedRole}
-import security.{LWMRole, SecurityActionChain}
-
 import java.util.UUID
+
 import scala.concurrent.Future
+
+import play.api.mvc._
+import security.LWMRole
+import security.LWMRole.BasicRole
+import security.LWMRole.CourseRelatedRole
+import security.SecurityActionChain
 
 trait SecureControllerContext {
   self: BaseController =>
 
-  final protected def forbiddenAction(): PartialFunction[Rule, SecureContext] = {
+  protected final def forbiddenAction(): PartialFunction[Rule, SecureContext] = {
     case _ => PartialSecureBlock(List(LWMRole.God))
   }
 
@@ -22,21 +25,24 @@ trait SecureControllerContext {
 
   sealed trait SecureContext {
 
-    def action(block: Request[AnyContent] => Result): Action[AnyContent] = apply[AnyContent](
-      restricted = (id, roles) => securedAction.secured(id, roles)(block),
-      simple = Action(block)
-    )
+    def action(block: Request[AnyContent] => Result): Action[AnyContent] =
+      apply[AnyContent](
+        restricted = (id, roles) => securedAction.secured(id, roles)(block),
+        simple = Action(block)
+      )
 
-    infix def asyncAction(block: Request[AnyContent] => Future[Result]): Action[AnyContent] = apply[AnyContent](
-      restricted = (id, roles) => securedAction.securedAsync(id, roles)(block),
-      simple = Action.async(block)
-    )
+    infix def asyncAction(block: Request[AnyContent] => Future[Result]): Action[AnyContent] =
+      apply[AnyContent](
+        restricted = (id, roles) => securedAction.securedAsync(id, roles)(block),
+        simple = Action.async(block)
+      )
 
-    def apply[A](restricted: (Option[UUID], List[LWMRole]) => Action[A], simple: => Action[A]) = this match {
-      case SecureBlock(id, roles) => restricted(Some(UUID.fromString(id)), roles)
-      case PartialSecureBlock(roles) => restricted(None, roles)
-      case NonSecureBlock => simple()
-    }
+    def apply[A](restricted: (Option[UUID], List[LWMRole]) => Action[A], simple: => Action[A]) =
+      this match {
+        case SecureBlock(id, roles)    => restricted(Some(UUID.fromString(id)), roles)
+        case PartialSecureBlock(roles) => restricted(None, roles)
+        case NonSecureBlock            => simple()
+      }
   }
 
   case class SecureBlock(restrictionRef: String, roles: List[CourseRelatedRole]) extends SecureContext

@@ -2,18 +2,15 @@ package dao.helper
 
 import java.time.LocalDateTime
 
+import scala.concurrent.Future
+
 import database.UniqueTable
 import models.UniqueDbEntity
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps.LocalDateTimeConverter
 
-import scala.concurrent.Future
-
 trait Updated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
-  self: Core
-    & Expandable[DbModel]
-    & Accessible[T, DbModel]
-    & Retrieved[T, DbModel, ?] =>
+  self: Core & Expandable[DbModel] & Accessible[T, DbModel] & Retrieved[T, DbModel, ?] =>
 
   protected def shouldUpdate(existing: DbModel, toUpdate: DbModel): Boolean
 

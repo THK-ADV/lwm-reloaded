@@ -9,21 +9,21 @@ import utils.date.DateTimeOps.LocalDateTimeConverter
 final class AttributeFilterSpec extends AnyWordSpec with TestBaseDefinition with AttributeFilter {
 
   private val attributes = Map(
-    "firstAttribute" -> Seq("firstValue"),
+    "firstAttribute"  -> Seq("firstValue"),
     "secondAttribute" -> Seq("secondValue"),
-    "thirdAttribute" -> Seq("thirdValue")
+    "thirdAttribute"  -> Seq("thirdValue")
   )
 
   "A AttributeFilterSpec " should {
 
     "extract default attributes when each is given" in {
       val queryString = Map(
-        atomicAttribute -> Seq(false.toString),
-        validAttribute -> Seq(true.toString),
+        atomicAttribute       -> Seq(false.toString),
+        validAttribute        -> Seq(true.toString),
         lastModifiedAttribute -> Seq(LocalDateTime.now.timestamp.getTime.toString)
       )
 
-      val (attr, defaults) = extractAttributes(queryString ++ attributes)
+      val (attr, defaults)  = extractAttributes(queryString ++ attributes)
       val defaultAttributes = DefaultAttributes(
         queryString(atomicAttribute).head.toBoolean,
         queryString(validAttribute).head.toBoolean,
@@ -38,7 +38,7 @@ final class AttributeFilterSpec extends AnyWordSpec with TestBaseDefinition with
       val qs1 = Map(atomicAttribute -> Seq(false.toString))
       val qs2 = Map(validAttribute -> Seq(false.toString))
       val qs3 = Map(
-        atomicAttribute -> Seq(false.toString),
+        atomicAttribute       -> Seq(false.toString),
         lastModifiedAttribute -> Seq(LocalDateTime.now.timestamp.getTime.toString)
       )
 
@@ -62,7 +62,7 @@ final class AttributeFilterSpec extends AnyWordSpec with TestBaseDefinition with
     }
 
     "extract default attributes by default" in {
-      val (attr, defaults) = extractAttributes(attributes)
+      val (attr, defaults)  = extractAttributes(attributes)
       val defaultAttributes = DefaultAttributes()
 
       defaults shouldBe defaultAttributes

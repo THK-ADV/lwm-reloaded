@@ -1,22 +1,22 @@
 package dao.helper
 
+import scala.concurrent.Future
+import scala.util.Try
+
 import database.UniqueTable
 import models.UniqueDbEntity
 import slick.dbio.Effect
 import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
 
-import scala.concurrent.Future
-import scala.util.Try
-
 trait Added[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
   self: Core & Expandable[DbModel] & Accessible[T, DbModel] =>
 
   protected def existsQuery(entity: DbModel): Query[T, DbModel, Seq]
 
-  final def create(entity: DbModel): Future[DbModel] = db run createQuery(entity)
+  final def create(entity: DbModel): Future[DbModel] = db.run(createQuery(entity))
 
-  final def createMany(entities: List[DbModel]): Future[Seq[DbModel]] = db run createManyQuery(entities)
+  final def createMany(entities: List[DbModel]): Future[Seq[DbModel]] = db.run(createManyQuery(entities))
 
   final def createManyPartial(entities: List[DbModel]): Future[List[Try[DbModel]]] = {
     import utils.Ops.FutureOps
@@ -24,7 +24,7 @@ trait Added[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
   }
 
   final def createOrUpdateMany(entities: Seq[DbModel]): Future[Seq[DbModel]] = {
-    val query = entities.map(e => (tableQuery returning tableQuery).insertOrUpdate(e))
+    val query  = entities.map(e => tableQuery.returning(tableQuery).insertOrUpdate(e))
     val action = DBIO.sequence(query)
 
     db.run(action.transactionally).map(_ => entities)
@@ -33,10 +33,11 @@ trait Added[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
   def createQuery(entity: DbModel): DBIOAction[DbModel, NoStream, Effect.Read & Write & Effect.Transactional] = {
     val singleQuery = for {
       existing <- existsQuery(entity).result
-      created <- if (existing.nonEmpty)
-        DBIO.failed(ModelAlreadyExists(entity, existing))
-      else
-        (tableQuery returning tableQuery) += entity
+      created  <-
+        if (existing.nonEmpty)
+          DBIO.failed(ModelAlreadyExists(entity, existing))
+        else
+          (tableQuery.returning(tableQuery)) += entity
     } yield created
 
     val expandedQuery = databaseExpander.fold {
@@ -51,7 +52,9 @@ trait Added[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
     expandedQuery.transactionally
   }
 
-  final def createManyQuery(entities: Seq[DbModel]): DBIOAction[Seq[DbModel], NoStream, Effect.Read & Write & Effect.Transactional] = {
-    DBIO.sequence(entities map createQuery)
+  final def createManyQuery(
+      entities: Seq[DbModel]
+  ): DBIOAction[Seq[DbModel], NoStream, Effect.Read & Write & Effect.Transactional] = {
+    DBIO.sequence(entities.map(createQuery))
   }
 }

@@ -1,8 +1,13 @@
 package base
 
-import java.time.{Instant, LocalDate, LocalDateTime, LocalTime, ZoneId}
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 
-import org.scalacheck.{Arbitrary, Gen}
+import org.scalacheck.Arbitrary
+import org.scalacheck.Gen
 import org.scalatest.Suite
 
 trait DateGenerator {
@@ -13,11 +18,21 @@ trait DateGenerator {
   protected def localTime(hour: Int, minute: Int = 0, second: Int = 0, milliSeconds: Int = 0): LocalTime =
     LocalTime.of(hour, minute, second, milliSeconds * 1000000)
 
-  protected def dateTime(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int, milliSeconds: Int): LocalDateTime =
+  protected def dateTime(
+      year: Int,
+      month: Int,
+      day: Int,
+      hour: Int,
+      minute: Int,
+      second: Int,
+      milliSeconds: Int
+  ): LocalDateTime =
     LocalDateTime.of(year, month, day, hour, minute, second, milliSeconds * 1000000)
 
   def dates: Gen[LocalDateTime] =
-    Gen.choose(0L, System.currentTimeMillis).map(millis => LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault))
+    Gen
+      .choose(0L, System.currentTimeMillis)
+      .map(millis => LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault))
 
   def randomLocalDate = dates.sample.get.toLocalDate
 

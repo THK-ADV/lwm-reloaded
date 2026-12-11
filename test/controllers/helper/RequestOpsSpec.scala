@@ -13,7 +13,7 @@ class RequestOpsSpec extends AnyWordSpec with TestBaseDefinition with RequestOps
 
       fake.queryString shouldBe Map(
         "existing" -> Seq("yeah"),
-        "more" -> Seq("yes")
+        "more"     -> Seq("yes")
       )
     }
 
@@ -23,8 +23,8 @@ class RequestOpsSpec extends AnyWordSpec with TestBaseDefinition with RequestOps
         .appending("yet_another" -> Seq("value2"))
 
       fake.queryString shouldBe Map(
-        "key" -> Seq("value"),
-        "second" -> Seq("second_value"),
+        "key"         -> Seq("value"),
+        "second"      -> Seq("second_value"),
         "yet_another" -> Seq("value2")
       )
     }
@@ -35,22 +35,22 @@ class RequestOpsSpec extends AnyWordSpec with TestBaseDefinition with RequestOps
         .appending("yet_another" -> Seq("value2"))
 
       fake.queryString shouldBe Map(
-        "existing" -> Seq("yeah"),
-        "key" -> Seq("value"),
-        "second" -> Seq("second_value"),
+        "existing"    -> Seq("yeah"),
+        "key"         -> Seq("value"),
+        "second"      -> Seq("second_value"),
         "yet_another" -> Seq("value2")
       )
     }
 
     "override query strings" in {
-      val fake = FakeRequest("GET", "/fake?existing=yeah&more=yes")
+      val fake       = FakeRequest("GET", "/fake?existing=yeah&more=yes")
       val overridden = fake.overrideQueryString(Map("override" -> Seq("value")))
 
       overridden.queryString shouldBe Map("override" -> Seq("value"))
     }
 
     "extract user token if present" in {
-      val fake = FakeRequest("GET", "/")
+      val fake  = FakeRequest("GET", "/")
       val token = UserToken(
         "id",
         "first",

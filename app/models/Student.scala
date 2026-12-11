@@ -1,10 +1,12 @@
 package models
 
+import java.util.UUID
+
 import database.helper.LdapUserStatus
 import play.api.libs.functional.syntax._
-import play.api.libs.json.{JsPath, Json, Writes}
-
-import java.util.UUID
+import play.api.libs.json.JsPath
+import play.api.libs.json.Json
+import play.api.libs.json.Writes
 
 trait StudentLike extends User {
   def registrationId: String
@@ -48,14 +50,14 @@ object Student {
 
 object StudentAtom {
 
-  implicit val writes: Writes[StudentAtom] = (
-    (JsPath \ "systemId").write[String] and
-      (JsPath \ "campusId").write[String] and
-      (JsPath \ "lastname").write[String] and
-      (JsPath \ "firstname").write[String] and
-      (JsPath \ "email").write[String] and
-      (JsPath \ "registrationId").write[String] and
-      (JsPath \ "enrollment").write[Degree](using Degree.writes) and
-      (JsPath \ "id").write[UUID]
-  )(Tuple.fromProductTyped[StudentAtom])
+  implicit val writes: Writes[StudentAtom] =
+    (JsPath \ "systemId")
+      .write[String]
+      .and((JsPath \ "campusId").write[String])
+      .and((JsPath \ "lastname").write[String])
+      .and((JsPath \ "firstname").write[String])
+      .and((JsPath \ "email").write[String])
+      .and((JsPath \ "registrationId").write[String])
+      .and((JsPath \ "enrollment").write[Degree](using Degree.writes))
+      .and((JsPath \ "id").write[UUID])(Tuple.fromProductTyped[StudentAtom])
 }

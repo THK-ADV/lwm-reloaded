@@ -1,11 +1,14 @@
 package di
 
-import auth.KeycloakRealm
-import play.api.Environment
-import play.api.libs.json.Json
+import javax.inject.Inject
+import javax.inject.Provider
+import javax.inject.Singleton
 
-import javax.inject.{Inject, Provider, Singleton}
 import scala.util.Using
+
+import auth.KeycloakRealm
+import play.api.libs.json.Json
+import play.api.Environment
 
 @Singleton
 class KeycloakRealmProvider @Inject() (environment: Environment) extends Provider[KeycloakRealm] {

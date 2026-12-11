@@ -4,8 +4,9 @@ import java.time.LocalDateTime
 
 import base.TestBaseDefinition
 import models.Blacklist
+import org.scalatest.time.Seconds
+import org.scalatest.time.Span
 import org.scalatest.wordspec.AnyWordSpec
-import org.scalatest.time.{Seconds, Span}
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 
 final class BlacklistApiServiceSpec extends AnyWordSpec with TestBaseDefinition with GuiceOneAppPerSuite {
@@ -17,7 +18,7 @@ final class BlacklistApiServiceSpec extends AnyWordSpec with TestBaseDefinition 
   "A BlacklistApiServiceSpec" should {
 
     "fetch blacklists from an external api" in {
-      import utils.date.DateTimeOps.{SqlDateConverter, SqlTimeConverter}
+      import utils.date.DateTimeOps.{ SqlDateConverter, SqlTimeConverter }
       val year = LocalDateTime.now.getYear
 
       val future = blacklistService.fetchLegalHolidays(year)

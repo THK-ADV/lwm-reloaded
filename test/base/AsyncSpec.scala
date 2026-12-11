@@ -1,8 +1,9 @@
 package base
 
-import org.scalatest.time.{Seconds, Span}
-
 import scala.concurrent.Future
+
+import org.scalatest.time.Seconds
+import org.scalatest.time.Span
 
 trait AsyncSpec {
   self: TestBaseDefinition =>

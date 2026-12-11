@@ -1,16 +1,19 @@
 package base
 
-import org.mockito.ArgumentMatchers.{any, anyString}
+import scala.concurrent.Future
+
+import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.when
 import org.scalatestplus.mockito.MockitoSugar
-import play.api.libs.ws.{WSClient, WSRequest, WSResponse}
-
-import scala.concurrent.Future
+import play.api.libs.ws.WSClient
+import play.api.libs.ws.WSRequest
+import play.api.libs.ws.WSResponse
 
 trait WSClientMock extends MockitoSugar {
 
-  val wsClient = mock[WSClient]
-  val wsRequest = mock[WSRequest]
+  val wsClient   = mock[WSClient]
+  val wsRequest  = mock[WSRequest]
   val wSResponse = mock[WSResponse]
 
   when(wsClient.url(anyString())).thenReturn(wsRequest)

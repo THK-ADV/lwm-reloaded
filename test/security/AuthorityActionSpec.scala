@@ -2,28 +2,30 @@ package security
 
 import java.util.UUID
 
-import auth.UserToken
+import scala.concurrent.Future
+
 import base.LwmFakeApplication
 import controllers.helper.RequestOps
-import dao.helper.DBResult.Created
-import dao.{AuthorityDao, UserDao}
-import database.UserDb
+import dao.AuthorityDao
+import dao.UserDao
 import models.Authority
 import org.mockito.Mockito._
 import org.scalatestplus.mockito.MockitoSugar
-import org.scalatestplus.play.PlaySpec
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
+import org.scalatestplus.play.PlaySpec
 import play.api.inject.bind
 import play.api.inject.guice.GuiceableModule
 import play.api.libs.json.Json
 import play.api.mvc._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
-import database.helper.LdapUserStatus._
 
-import scala.concurrent.Future
-
-class AuthorityActionSpec extends PlaySpec with GuiceOneAppPerSuite with LwmFakeApplication with MockitoSugar with RequestOps {
+class AuthorityActionSpec
+    extends PlaySpec
+    with GuiceOneAppPerSuite
+    with LwmFakeApplication
+    with MockitoSugar
+    with RequestOps {
 
   import Authority.writes
 
@@ -38,7 +40,10 @@ class AuthorityActionSpec extends PlaySpec with GuiceOneAppPerSuite with LwmFake
       val auth = Authority(UUID.randomUUID, UUID.randomUUID, Some(UUID.randomUUID), UUID.randomUUID)
       when(authDaoMock.authoritiesFor(anyString)).thenReturn(Future.successful(Seq(auth)))
 
-      val result = authAction.invokeBlock(IdRequest(FakeRequest(), "systemId value"), (r: AuthRequest[?]) => Future.successful(Results.Ok(Json.toJson(r.authorities))))
+      val result = authAction.invokeBlock(
+        IdRequest(FakeRequest(), "systemId value"),
+        (r: AuthRequest[?]) => Future.successful(Results.Ok(Json.toJson(r.authorities)))
+      )
 
       status(result) mustBe OK
       contentAsJson(result) mustBe Json.toJson(Seq(auth))
@@ -48,7 +53,10 @@ class AuthorityActionSpec extends PlaySpec with GuiceOneAppPerSuite with LwmFake
       val systemId = "inf123"
       when(authDaoMock.authoritiesFor(systemId)).thenReturn(Future.successful(Seq.empty))
 
-      val result = authAction.invokeBlock(IdRequest(FakeRequest(), systemId), (r: AuthRequest[?]) => Future.successful(Results.Conflict))
+      val result = authAction.invokeBlock(
+        IdRequest(FakeRequest(), systemId),
+        (r: AuthRequest[?]) => Future.successful(Results.Conflict)
+      )
 
       status(result) mustBe CONFLICT
       contentAsJson(result) mustBe Json.obj("status" -> "KO", "message" -> s"no user found with systemId $systemId")
@@ -57,15 +65,19 @@ class AuthorityActionSpec extends PlaySpec with GuiceOneAppPerSuite with LwmFake
     "fail when an exception is thrown" in {
       when(authDaoMock.authoritiesFor(anyString)).thenReturn(Future.failed(new Throwable("some message")))
 
-      val result = authAction.invokeBlock(IdRequest(FakeRequest(), "systemId value"), (r: AuthRequest[?]) => Future.successful(Results.Ok(Json.toJson(r.authorities))))
+      val result = authAction.invokeBlock(
+        IdRequest(FakeRequest(), "systemId value"),
+        (r: AuthRequest[?]) => Future.successful(Results.Ok(Json.toJson(r.authorities)))
+      )
 
       status(result) mustBe INTERNAL_SERVER_ERROR
       contentAsString(result).contains("some message") mustBe true
     }
   }
 
-  override protected def bindings: Seq[GuiceableModule] = Seq(
-    bind(classOf[AuthorityDao]).toInstance(authDaoMock),
-    bind(classOf[UserDao]).toInstance(userDaoMock)
-  )
+  protected override def bindings: Seq[GuiceableModule] =
+    Seq(
+      bind(classOf[AuthorityDao]).toInstance(authDaoMock),
+      bind(classOf[UserDao]).toInstance(userDaoMock)
+    )
 }

@@ -1,14 +1,15 @@
 package dao
 
-import dao.helper._
-import database.UniqueTable
-import models.{UniqueDbEntity, UniqueEntity}
-import slick.jdbc.PostgresProfile.api._
-
 import scala.concurrent.Future
 
+import dao.helper._
+import database.UniqueTable
+import models.UniqueDbEntity
+import models.UniqueEntity
+import slick.jdbc.PostgresProfile.api._
+
 trait AbstractDao[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity]
-  extends Core
+    extends Core
     with Accessible[T, DbModel]
     with Expandable[DbModel]
     with Added[T, DbModel]

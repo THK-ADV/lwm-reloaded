@@ -1,5 +1,7 @@
-import models.{AnnotationLike, ReportCardEntryLike}
-import play.api.libs.json.{Json, Writes}
+import models.AnnotationLike
+import models.ReportCardEntryLike
+import play.api.libs.json.Json
+import play.api.libs.json.Writes
 
 package object controllers {
   implicit def reportCardsWithAnnotationWrites: Writes[(ReportCardEntryLike, Set[AnnotationLike])] = {
@@ -8,7 +10,7 @@ package object controllers {
     (o: (ReportCardEntryLike, Set[AnnotationLike])) =>
       Json.obj(
         "reportCardEntry" -> o._1,
-        "annotations" -> o._2
+        "annotations"     -> o._2
       )
   }
 }

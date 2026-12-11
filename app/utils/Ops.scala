@@ -1,9 +1,14 @@
 package utils
 
-import play.api.libs.json.{JsPath, OWrites, Writes}
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
+import scala.util.Failure
+import scala.util.Success
+import scala.util.Try
 
-import scala.concurrent.{ExecutionContext, Future}
-import scala.util.{Failure, Success, Try}
+import play.api.libs.json.JsPath
+import play.api.libs.json.OWrites
+import play.api.libs.json.Writes
 
 object Ops {
 
@@ -15,19 +20,18 @@ object Ops {
       Writes.at[Seq[A]](p)(using Writes.seq(using w))
   }
 
-  implicit class FutureOps[T](val futures: List[Future[T]])(implicit
-      executionContext: ExecutionContext
-  ) {
+  implicit class FutureOps[T](val futures: List[Future[T]])(implicit executionContext: ExecutionContext) {
 
     def asTrys: Future[List[Try[T]]] =
       Future.sequence(futures.map(_.transform(Success(_))))
   }
 
   implicit class OptionOps[A](val option: Option[A]) {
-    def toTry(message: String): Try[A] = option match {
-      case Some(a) => Success(a)
-      case None    => Failure(new Throwable(message))
-    }
+    def toTry(message: String): Try[A] =
+      option match {
+        case Some(a) => Success(a)
+        case None    => Failure(new Throwable(message))
+      }
 
     def toFuture: Future[A] = Future.fromTry(option.toTry("option was empty"))
   }
@@ -36,29 +40,21 @@ object Ops {
       partialCreated: List[Try[T]]
   ): (List[T], List[Throwable]) = {
     val succeeded = partialCreated.collect { case Success(s) => s }
-    val failed = partialCreated.collect { case Failure(e) => e }
+    val failed    = partialCreated.collect { case Failure(e) => e }
 
     (succeeded, failed)
   }
 
   // This is a copy of scalas withFilter function, where you can provide a custom message for the failure case
-  def when[A](f: Future[A])(p: A => Boolean)(elseMsg: () => String)(implicit
-      ctx: ExecutionContext
-  ): Future[A] =
+  def when[A](f: Future[A])(p: A => Boolean)(elseMsg: () => String)(implicit ctx: ExecutionContext): Future[A] =
     f.map(r => if (p(r)) r else throw new Throwable(elseMsg()))
 
-  def whenNonEmpty[A](f: Future[Seq[A]])(elseMsg: () => String)(implicit
-      ctx: ExecutionContext
-  ): Future[Seq[A]] =
+  def whenNonEmpty[A](f: Future[Seq[A]])(elseMsg: () => String)(implicit ctx: ExecutionContext): Future[Seq[A]] =
     when(f)(_.nonEmpty)(elseMsg)
 
-  def whenDefined[A](f: Future[Option[A]], elseMsg: () => String)(implicit
-      ctx: ExecutionContext
-  ): Future[Option[A]] =
+  def whenDefined[A](f: Future[Option[A]], elseMsg: () => String)(implicit ctx: ExecutionContext): Future[Option[A]] =
     when(f)(_.isDefined)(elseMsg)
 
-  def unwrap[A](f: Future[Option[A]], elseMsg: () => String)(implicit
-      ctx: ExecutionContext
-  ): Future[A] =
+  def unwrap[A](f: Future[Option[A]], elseMsg: () => String)(implicit ctx: ExecutionContext): Future[A] =
     whenDefined(f, elseMsg).map(_.get)
 }

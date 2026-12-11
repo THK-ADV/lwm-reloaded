@@ -1,10 +1,14 @@
 package utils.date
 
-import java.time.{LocalDate, LocalDateTime, LocalTime}
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+import scala.util.Failure
+import scala.util.Success
+import scala.util.Try
 
 import play.api.libs.json._
-
-import scala.util.{Failure, Success, Try}
 
 object DateTimeJsonFormatter extends DateTimeFormatterPattern {
 
@@ -24,16 +28,16 @@ object DateTimeJsonFormatter extends DateTimeFormatterPattern {
     jsResult(triedDate)
   }
 
-
   implicit val readLocalDateTime: Reads[LocalDateTime] = Reads { js =>
     val triedDate = jsStringValue(js).flatMap(s => Try(LocalDateTime.parse(s, dateTimeFormatter)))
     jsResult(triedDate)
   }
 
-  protected final def jsResult[A](a: Try[A]): JsResult[A] = a match {
-    case Success(s) => JsSuccess(s)
-    case Failure(e) => JsError(e.getLocalizedMessage)
-  }
+  protected final def jsResult[A](a: Try[A]): JsResult[A] =
+    a match {
+      case Success(s) => JsSuccess(s)
+      case Failure(e) => JsError(e.getLocalizedMessage)
+    }
 
   protected final def jsStringValue(js: JsValue): Try[String] = Try(js.as[JsString].value)
 }

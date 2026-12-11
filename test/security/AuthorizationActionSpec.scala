@@ -1,23 +1,20 @@
 package security
 
-import auth.{OAuthAuthorization, UserToken}
+import scala.concurrent.Future
+
+import auth.OAuthAuthorization
+import auth.UserToken
 import base.LwmFakeApplication
 import org.mockito.Mockito._
 import org.scalatestplus.mockito.MockitoSugar
-import org.scalatestplus.play.PlaySpec
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
+import org.scalatestplus.play.PlaySpec
 import play.api.inject.bind
 import play.api.mvc._
-import play.api.test.Helpers._
 import play.api.test._
+import play.api.test.Helpers._
 
-import scala.concurrent.Future
-
-class AuthorizationActionSpec
-    extends PlaySpec
-    with GuiceOneAppPerSuite
-    with LwmFakeApplication
-    with MockitoSugar {
+class AuthorizationActionSpec extends PlaySpec with GuiceOneAppPerSuite with LwmFakeApplication with MockitoSugar {
 
   val authMock = mock[OAuthAuthorization]
 
@@ -61,7 +58,8 @@ class AuthorizationActionSpec
     }
   }
 
-  override def bindings = Seq(
-    bind(classOf[OAuthAuthorization]).toInstance(authMock)
-  )
+  override def bindings =
+    Seq(
+      bind(classOf[OAuthAuthorization]).toInstance(authMock)
+    )
 }

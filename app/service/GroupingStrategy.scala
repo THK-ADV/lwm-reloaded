@@ -19,7 +19,7 @@ sealed trait GroupingStrategy {
         } else {
           g.take(g.size - 1).zipAll(g.last.map(Option.apply), Vector.empty, None).map {
             case (list, Some(toAdd)) => list.+:(toAdd)
-            case (list, None) => list
+            case (list, None)        => list
           }
         }
       case (m, d) if m > d =>
@@ -29,17 +29,18 @@ sealed trait GroupingStrategy {
     }
   }
 
-  def group(people: Vector[UUID]): List[Vector[UUID]] = this match {
-    case Count(value) =>
-      val count = value
-      val min = people.size / count
-      val max = min + 1
+  def group(people: Vector[UUID]): List[Vector[UUID]] =
+    this match {
+      case Count(value) =>
+        val count = value
+        val min   = people.size / count
+        val max   = min + 1
 
-      go(min, max, Some(count), people)
+        go(min, max, Some(count), people)
 
-    case Range(min, max) =>
-      go(min, max, None, people)
-  }
+      case Range(min, max) =>
+        go(min, max, None, people)
+    }
 }
 
 object GroupingStrategy {
@@ -49,4 +50,3 @@ object GroupingStrategy {
   case class Range(min: Int, max: Int) extends GroupingStrategy
 
 }
-

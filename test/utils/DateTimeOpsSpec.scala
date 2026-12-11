@@ -1,30 +1,44 @@
 package utils
 
-import java.sql.{Date, Time, Timestamp}
-import java.time.format.{DateTimeFormatter, DateTimeParseException}
-import java.time.{LocalDate, LocalDateTime, LocalTime}
+import java.sql.Date
+import java.sql.Time
+import java.sql.Timestamp
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 
-import base.{DateGenerator, TestBaseDefinition}
+import base.DateGenerator
+import base.TestBaseDefinition
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
 
-final class DateTimeOpsSpec extends AnyWordSpec with TestBaseDefinition with DateGenerator with ScalaCheckPropertyChecks {
+final class DateTimeOpsSpec
+    extends AnyWordSpec
+    with TestBaseDefinition
+    with DateGenerator
+    with ScalaCheckPropertyChecks {
 
   "A DateTimeOpsSpec" should {
 
     "test LocalDate to sql.Date conversion" in {
-      import utils.date.DateTimeOps.{LocalDateConverter, SqlDateConverter}
+      import utils.date.DateTimeOps.{ LocalDateConverter, SqlDateConverter }
 
       forAll { (localDate: LocalDate) =>
         val sqlDate = localDate.sqlDate
 
         sqlDate shouldEqual Date.valueOf(s"${localDate.getYear}-${localDate.getMonthValue}-${localDate.getDayOfMonth}")
-        sqlDate.localDate shouldEqual this.localDate(localDate.getYear, localDate.getMonthValue, localDate.getDayOfMonth)
+        sqlDate.localDate shouldEqual this.localDate(
+          localDate.getYear,
+          localDate.getMonthValue,
+          localDate.getDayOfMonth
+        )
       }
     }
 
     "test LocalTime to sql.Time conversions" in {
-      import utils.date.DateTimeOps.{LocalTimeConverter, SqlTimeConverter}
+      import utils.date.DateTimeOps.{ LocalTimeConverter, SqlTimeConverter }
 
       forAll { (localTime: LocalTime) =>
         val sqlTime = localTime.sqlTime
@@ -35,7 +49,7 @@ final class DateTimeOpsSpec extends AnyWordSpec with TestBaseDefinition with Dat
     }
 
     "test LocalDateTime to sql.Timestamp conversions" in {
-      import utils.date.DateTimeOps.{LocalDateTimeConverter, SqlTimestampConverter}
+      import utils.date.DateTimeOps.{ LocalDateTimeConverter, SqlTimestampConverter }
 
       forAll { (dateTime: LocalDateTime) =>
         val timestamp = dateTime.timestamp
@@ -104,7 +118,7 @@ final class DateTimeOpsSpec extends AnyWordSpec with TestBaseDefinition with Dat
     }
 
     "fail creating a range if start is after end" in {
-      import utils.date.DateTimeOps.{mapTo, mapUntil}
+      import utils.date.DateTimeOps.{ mapTo, mapUntil }
 
       val until = mapUntil(
         localDate(2019, 1, 5),

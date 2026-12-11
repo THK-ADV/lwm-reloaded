@@ -2,6 +2,7 @@ package dao
 
 import java.time.LocalDateTime
 import java.util.UUID
+
 import dao.helper.TableFilter
 import database._
 import database.helper.LdapUserStatus._
@@ -10,14 +11,13 @@ import play.api.inject.guice.GuiceableModule
 import security.LWMRole._
 import slick.dbio.Effect.Write
 
-class AuthorityDaoSpec
-    extends AbstractDaoSpec[AuthorityTable, AuthorityDb, AuthorityLike] {
+class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, AuthorityLike] {
+
+  import scala.concurrent.ExecutionContext.Implicits.global
 
   import AbstractDaoSpec._
   import slick.jdbc.PostgresProfile.api._
   import utils.date.DateTimeOps.LocalDateTimeConverter
-
-  import scala.concurrent.ExecutionContext.Implicits.global
 
   private def courseManager: RoleDb =
     roles.find(_.label == CourseManager.label).get
@@ -41,17 +41,17 @@ class AuthorityDaoSpec
 
       runAsyncSequence(
         TableQuery[UserTable].forceInsertAll(List(employee, lecturer, student)),
-        dao.createBasicAuthorityFor(employee) map { auth =>
+        dao.createBasicAuthorityFor(employee).map { auth =>
           auth.user shouldBe employee.id
           auth.role shouldBe roles.find(_.label == employeeRole.label).get.id
           auth.course shouldBe None
         },
-        dao.createBasicAuthorityFor(lecturer) map { auth =>
+        dao.createBasicAuthorityFor(lecturer).map { auth =>
           auth.user shouldBe lecturer.id
           auth.role shouldBe roles.find(_.label == employeeRole.label).get.id
           auth.course shouldBe None
         },
-        dao.createBasicAuthorityFor(student) map { auth =>
+        dao.createBasicAuthorityFor(student).map { auth =>
           auth.user shouldBe student.id
           auth.role shouldBe roles.find(_.label == studentRole.label).get.id
           auth.course shouldBe None
@@ -101,10 +101,8 @@ class AuthorityDaoSpec
         None,
         None
       )
-      val nonBasicRoles = roles.filter(r =>
-        r.label == CourseAssistant.label || r.label == CourseEmployee.label
-      )
-      val auths = courses.take(2).zip(nonBasicRoles).map {
+      val nonBasicRoles = roles.filter(r => r.label == CourseAssistant.label || r.label == CourseEmployee.label)
+      val auths         = courses.take(2).zip(nonBasicRoles).map {
         case (course, role) => AuthorityDb(student.id, role.id, Some(course.id))
       }
 
@@ -114,19 +112,14 @@ class AuthorityDaoSpec
         dao.tableQuery.forceInsertAll(auths)
       )
 
-      async(dao.deleteAuthorityIfNotBasic(auths.head.id))(a =>
-        nonBasicRoles.map(_.id).contains(a.role) shouldBe true
-      )
-      async(dao.deleteAuthorityIfNotBasic(auths.last.id))(a =>
-        nonBasicRoles.map(_.id).contains(a.role) shouldBe true
-      )
+      async(dao.deleteAuthorityIfNotBasic(auths.head.id))(a => nonBasicRoles.map(_.id).contains(a.role) shouldBe true)
+      async(dao.deleteAuthorityIfNotBasic(auths.last.id))(a => nonBasicRoles.map(_.id).contains(a.role) shouldBe true)
 
-      async(dao.get(List(TableFilter.userFilter(student.id)), atomic = false)) {
-        as =>
-          as.map(_.asInstanceOf[Authority]).forall { a =>
-            !auths.map(_.id).contains(a.id) &&
-            a.role == roles.find(_.label == studentRole.label).get.id
-          } shouldBe true
+      async(dao.get(List(TableFilter.userFilter(student.id)), atomic = false)) { as =>
+        as.map(_.asInstanceOf[Authority]).forall { a =>
+          !auths.map(_.id).contains(a.id) &&
+          a.role == roles.find(_.label == studentRole.label).get.id
+        } shouldBe true
       }
     }
 
@@ -191,11 +184,11 @@ class AuthorityDaoSpec
       runAsyncSequence(
         TableQuery[UserTable].forceInsert(lecturer),
         TableQuery[CourseTable].forceInsertAll(List(course1, course2)),
-        dao.createAssociatedAuthorities(course1) map { auth =>
+        dao.createAssociatedAuthorities(course1).map { auth =>
           auth.role shouldBe courseManager.id
           auth.course shouldBe Some(course1.id)
         },
-        dao.createAssociatedAuthorities(course2) map { auth =>
+        dao.createAssociatedAuthorities(course2).map { auth =>
           auth.role shouldBe courseManager.id
           auth.course shouldBe Some(course2.id)
         }
@@ -215,7 +208,7 @@ class AuthorityDaoSpec
       )
       val course1 = CourseDb("course1", "course1", "course1", lecturer.id, 1)
       val course2 = CourseDb("course2", "course2", "course2", lecturer.id, 3)
-      val auths = List(
+      val auths   = List(
         AuthorityDb(lecturer.id, employeeRole.id),
         AuthorityDb(lecturer.id, courseManager.id, Some(course1.id)),
         AuthorityDb(lecturer.id, courseManager.id, Some(course2.id)),
@@ -226,11 +219,11 @@ class AuthorityDaoSpec
         TableQuery[UserTable].forceInsert(lecturer),
         TableQuery[CourseTable].forceInsertAll(List(course1, course2)),
         dao.createManyQuery(auths),
-        dao.isCourseManager(lecturer.id) map (_ shouldBe true),
+        dao.isCourseManager(lecturer.id).map(_ shouldBe true),
         dao.invalidateSingle(auths(1).id),
-        dao.isCourseManager(lecturer.id) map (_ shouldBe true),
+        dao.isCourseManager(lecturer.id).map(_ shouldBe true),
         dao.invalidateSingle(auths(2).id),
-        dao.isCourseManager(lecturer.id) map (_ shouldBe false)
+        dao.isCourseManager(lecturer.id).map(_ shouldBe false)
       )
     }
 
@@ -253,7 +246,7 @@ class AuthorityDaoSpec
       runAsyncSequence(
         TableQuery[UserTable].forceInsert(lecturer),
         dao.createManyQuery(auths),
-        dao.isCourseManager(lecturer.id) map (_ shouldBe false)
+        dao.isCourseManager(lecturer.id).map(_ shouldBe false)
       )
     }
 
@@ -270,7 +263,7 @@ class AuthorityDaoSpec
       )
       val course1 = CourseDb("course1", "course1", "course1", lecturer.id, 1)
       val course2 = CourseDb("course2", "course2", "course2", lecturer.id, 3)
-      val auths = List(
+      val auths   = List(
         AuthorityDb(lecturer.id, employeeRole.id),
         AuthorityDb(lecturer.id, courseManager.id, Some(course1.id)),
         AuthorityDb(lecturer.id, courseManager.id, Some(course2.id))
@@ -280,9 +273,9 @@ class AuthorityDaoSpec
         TableQuery[UserTable].forceInsert(lecturer),
         TableQuery[CourseTable].forceInsertAll(List(course1, course2)),
         dao.createManyQuery(auths),
-        dao.deleteCourseManagerQuery(course1) map (_ shouldBe 1),
-        dao.deleteCourseManagerQuery(course2) map (_ shouldBe 1),
-        dao.deleteCourseManagerQuery(course1) map (_ shouldBe 0)
+        dao.deleteCourseManagerQuery(course1).map(_ shouldBe 1),
+        dao.deleteCourseManagerQuery(course2).map(_ shouldBe 1),
+        dao.deleteCourseManagerQuery(course1).map(_ shouldBe 0)
       )
     }
 
@@ -299,7 +292,7 @@ class AuthorityDaoSpec
       )
       val course1 = CourseDb("course1", "course1", "course1", lecturer.id, 1)
       val course2 = CourseDb("course2", "course2", "course2", lecturer.id, 3)
-      val auths = List(
+      val auths   = List(
         AuthorityDb(lecturer.id, employeeRole.id),
         AuthorityDb(lecturer.id, courseManager.id, Some(course1.id)),
         AuthorityDb(lecturer.id, courseManager.id, Some(course2.id))
@@ -309,11 +302,12 @@ class AuthorityDaoSpec
         TableQuery[UserTable].forceInsert(lecturer),
         TableQuery[CourseTable].forceInsertAll(List(course1, course2)),
         dao.createManyQuery(auths),
-        dao.deleteAssociatedAuthorities(course1) map (_ shouldBe 1),
-        dao.deleteAssociatedAuthorities(course2) map (_ shouldBe 1),
+        dao.deleteAssociatedAuthorities(course1).map(_ shouldBe 1),
+        dao.deleteAssociatedAuthorities(course2).map(_ shouldBe 1),
         dao
           .filterBy(List(TableFilter.userFilter(lecturer.id)))
-          .result map (_ shouldBe auths.take(1))
+          .result
+          .map(_ shouldBe auths.take(1))
       )
     }
 
@@ -357,7 +351,7 @@ class AuthorityDaoSpec
         TableQuery[UserTable].forceInsertAll(List(oldLecturer, newLecturer)),
         TableQuery[CourseTable].forceInsertAll(List(oldCourse1, oldCourse2)),
         dao.createManyQuery(oldLecturerAuths ++ newLecturerAuths),
-        dao.updateAssociatedAuthorities(oldCourse1, newCourse) map {
+        dao.updateAssociatedAuthorities(oldCourse1, newCourse).map {
           case (deletedRows, auth) =>
             deletedRows shouldBe 1
 
@@ -424,27 +418,27 @@ class AuthorityDaoSpec
     }
   }
 
-  override protected val dbEntity: AuthorityDb = authorities.head
+  protected override val dbEntity: AuthorityDb = authorities.head
 
-  override protected val invalidDuplicateOfDbEntity: AuthorityDb =
+  protected override val invalidDuplicateOfDbEntity: AuthorityDb =
     dbEntity.copy(id = UUID.randomUUID)
 
-  override protected val invalidUpdateOfDbEntity: AuthorityDb =
+  protected override val invalidUpdateOfDbEntity: AuthorityDb =
     dbEntity.copy(role = UUID.randomUUID)
 
-  override protected val validUpdateOnDbEntity: AuthorityDb =
+  protected override val validUpdateOnDbEntity: AuthorityDb =
     dbEntity.copy(lastModified = LocalDateTime.now.plusDays(1).timestamp)
 
-  override protected val dbEntities: List[AuthorityDb] = authorities.tail
+  protected override val dbEntities: List[AuthorityDb] = authorities.tail
 
-  override protected val dependencies: DBIOAction[Unit, NoStream, Write] =
+  protected override val dependencies: DBIOAction[Unit, NoStream, Write] =
     DBIO.seq(
       TableQuery[UserTable].forceInsertAll(employees),
       TableQuery[RoleTable].forceInsertAll(roles),
       TableQuery[CourseTable].forceInsertAll(courses)
     )
 
-  override protected val lwmAtom: AuthorityAtom = {
+  protected override val lwmAtom: AuthorityAtom = {
     val course = for {
       courseId <- dbEntity.course
       courseDb <- courses.find(_.id == courseId)
@@ -466,10 +460,10 @@ class AuthorityDaoSpec
     )
   }
 
-  override protected def name: String = "authority"
+  protected override def name: String = "authority"
 
-  override protected val dao: AuthorityDao =
+  protected override val dao: AuthorityDao =
     app.injector.instanceOf(classOf[AuthorityDao])
 
-  override protected def bindings: Seq[GuiceableModule] = Seq.empty
+  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

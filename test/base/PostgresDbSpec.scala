@@ -4,20 +4,19 @@ import database.helper.DatabaseTables
 import slick.jdbc.JdbcProfile
 
 abstract class PostgresDbSpec extends DatabaseSpec with DatabaseTables {
-  override implicit val profile: JdbcProfile = _root_.slick.jdbc.PostgresProfile
+  implicit override val profile: JdbcProfile = _root_.slick.jdbc.PostgresProfile
 
   import profile.api._
 
   protected def dependencies: DBIOAction[Unit, NoStream, Effect.Write]
 
-  override protected def beforeAll(): Unit = {
+  protected override def beforeAll(): Unit = {
     super.beforeAll()
 
     createSchemas()
   }
 
-
-  override protected def afterAll(): Unit = {
+  protected override def afterAll(): Unit = {
     super.afterAll()
 
     dropSchemas()
