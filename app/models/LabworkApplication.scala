@@ -1,19 +1,19 @@
 package models
 
+import java.time.LocalDateTime
 import java.util.UUID
 
-import org.joda.time.DateTime
 import play.api.libs.functional.syntax._
 import play.api.libs.json._
 import utils.date.DateTimeJsonFormatter._
 import utils.Ops.JsPathX
 
 sealed trait LabworkApplicationLike extends UniqueEntity {
-  def lastModified: DateTime
+  def lastModified: LocalDateTime
   def labworkId: UUID
 }
 
-case class LabworkApplication(labwork: UUID, applicant: UUID, friends: Set[UUID], lastModified: DateTime, id: UUID = UUID.randomUUID) extends LabworkApplicationLike {
+case class LabworkApplication(labwork: UUID, applicant: UUID, friends: Set[UUID], lastModified: LocalDateTime, id: UUID = UUID.randomUUID) extends LabworkApplicationLike {
 
   override def labworkId: UUID = labwork
 
@@ -27,7 +27,7 @@ case class LabworkApplication(labwork: UUID, applicant: UUID, friends: Set[UUID]
   }
 }
 
-case class LabworkApplicationAtom(labwork: LabworkAtom, applicant: User, friends: Set[User], lastModified: DateTime, id: UUID) extends LabworkApplicationLike {
+case class LabworkApplicationAtom(labwork: LabworkAtom, applicant: User, friends: Set[User], lastModified: LocalDateTime, id: UUID) extends LabworkApplicationLike {
 
   override def labworkId: UUID = labwork.id
 
@@ -66,7 +66,7 @@ object LabworkApplicationAtom {
     (JsPath \ "labwork").write[LabworkAtom](using LabworkAtom.writes) and
       (JsPath \ "applicant").write[User] and
       (JsPath \ "friends").writeSet[User] and
-      (JsPath \ "lastModified").write[DateTime] and
+      (JsPath \ "lastModified").write[LocalDateTime] and
       (JsPath \ "id").write[UUID]
     ) (Tuple.fromProductTyped[LabworkApplicationAtom])
 }

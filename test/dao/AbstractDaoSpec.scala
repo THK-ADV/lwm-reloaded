@@ -1,13 +1,13 @@
 package dao
 
 import java.sql.Timestamp
+import java.time.{DayOfWeek, LocalDate, LocalTime}
 import java.util.UUID
 import base.PostgresDbSpec
 import dao.helper.ModelAlreadyExists
 import database._
 import database.helper.LdapUserStatus._
 import models._
-import org.joda.time.{LocalDate, LocalTime}
 import security.LWMRole
 import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
@@ -81,7 +81,7 @@ object AbstractDaoSpec {
       if (global) {
         (date, Blacklist.startOfDay, Blacklist.endOfDay)
       } else {
-        val start = LocalTime.now.withHourOfDay(nextInt(23))
+        val start = LocalTime.now.withHour(nextInt(23))
         val end = start.plusHours(1)
         (date, start, end)
       }
@@ -141,8 +141,8 @@ object AbstractDaoSpec {
         takeSomeOf(users).map(_.id).toSet,
         randomRoom.id,
         nextInt(5),
-        LocalTime.now.plusHours(j).withMillisOfSecond(0),
-        LocalTime.now.plusHours(j + 1).withMillisOfSecond(0)
+        LocalTime.now.plusHours(j).withNano(0),
+        LocalTime.now.plusHours(j + 1).withNano(0)
       )
     }
 
@@ -182,8 +182,8 @@ object AbstractDaoSpec {
 
   final def populateSemester(amount: Int) = {
     val template = LocalDate.now
-      .withDayOfWeek(1)
-      .withMonthOfYear(9)
+      .`with`(DayOfWeek.MONDAY)
+      .withMonth(9)
       .minusYears(5)
       .plusMonths(6)
 
@@ -364,10 +364,10 @@ abstract class AbstractDaoSpec[T <: Table[
   import scala.concurrent.ExecutionContext.Implicits.global
 
   protected val lastModified: Timestamp = {
-    import org.joda.time.DateTime
-    import utils.date.DateTimeOps.DateTimeConverter
+    import java.time.LocalDateTime
+    import utils.date.DateTimeOps.LocalDateTimeConverter
 
-    DateTime.now.timestamp
+    LocalDateTime.now.timestamp
   }
 
   protected def dao: AbstractDao[T, DbModel, LwmModel]

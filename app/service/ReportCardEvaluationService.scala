@@ -2,8 +2,8 @@ package service
 
 import models._
 import models.helper.EvaluationProperty
-import org.joda.time.DateTime
 
+import java.time.LocalDateTime
 import java.util.UUID
 
 object ReportCardEvaluationService {
@@ -13,7 +13,7 @@ object ReportCardEvaluationService {
   lazy val FireValue: Int = 3207 // this value indicates a negative evaluation witch was granted explicitly
 
   private def freshEval(student: UUID, labwork: UUID)(entryType: String, boolean: Boolean, int: Int): ReportCardEvaluation =
-    ReportCardEvaluation(student, labwork, entryType, boolean, int, DateTime.now)
+    ReportCardEvaluation(student, labwork, entryType, boolean, int, LocalDateTime.now)
 
   private def evaluate(student: UUID, cards: List[ReportCardEntry], patterns: List[ReportCardEvaluationPattern], labwork: UUID): List[ReportCardEvaluation] = {
     val eval = freshEval(student, labwork)

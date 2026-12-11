@@ -1,9 +1,10 @@
 package controllers.helper
 
+import java.time.LocalDateTime
+
 import base.TestBaseDefinition
-import org.joda.time.DateTime
 import org.scalatest.wordspec.AnyWordSpec
-import utils.date.DateTimeOps.DateTimeConverter
+import utils.date.DateTimeOps.LocalDateTimeConverter
 
 final class AttributeFilterSpec extends AnyWordSpec with TestBaseDefinition with AttributeFilter {
 
@@ -19,7 +20,7 @@ final class AttributeFilterSpec extends AnyWordSpec with TestBaseDefinition with
       val queryString = Map(
         atomicAttribute -> Seq(false.toString),
         validAttribute -> Seq(true.toString),
-        lastModifiedAttribute -> Seq(DateTime.now.timestamp.getTime.toString)
+        lastModifiedAttribute -> Seq(LocalDateTime.now.timestamp.getTime.toString)
       )
 
       val (attr, defaults) = extractAttributes(queryString ++ attributes)
@@ -38,7 +39,7 @@ final class AttributeFilterSpec extends AnyWordSpec with TestBaseDefinition with
       val qs2 = Map(validAttribute -> Seq(false.toString))
       val qs3 = Map(
         atomicAttribute -> Seq(false.toString),
-        lastModifiedAttribute -> Seq(DateTime.now.timestamp.getTime.toString)
+        lastModifiedAttribute -> Seq(LocalDateTime.now.timestamp.getTime.toString)
       )
 
       val (attr1, defaults1) = extractAttributes(qs1 ++ attributes)

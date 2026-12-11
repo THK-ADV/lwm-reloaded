@@ -1,10 +1,10 @@
 package database
 
 import java.sql.{Date, Time, Timestamp}
+import java.time.LocalDateTime
 import java.util.UUID
 
 import models.{Timetable, TimetableEntry, UniqueDbEntity, UniqueEntity}
-import org.joda.time.DateTime
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 
@@ -56,7 +56,7 @@ class TimetableEntrySupervisorTable(tag: Tag) extends Table[TimetableEntrySuperv
   override def * = (timetableEntry, user, id).mapTo[TimetableEntrySupervisor]
 }
 
-case class TimetableDb(labwork: UUID, entries: Set[TimetableEntry], start: Date, localBlacklist: Set[UUID], lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
+case class TimetableDb(labwork: UUID, entries: Set[TimetableEntry], start: Date, localBlacklist: Set[UUID], lastModified: Timestamp = LocalDateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
   override def toUniqueEntity: Timetable = Timetable(labwork, entries, start.localDate, localBlacklist, id)
 }
 

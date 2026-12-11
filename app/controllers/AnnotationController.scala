@@ -4,13 +4,13 @@ import dao.{AnnotationDao, AuthorityDao}
 import database.{AnnotationDb, AnnotationTable}
 import models.AnnotationLike.{Annotation, AnnotationAtom}
 import models.{AnnotationLike, AnnotationProtocol, User}
-import org.joda.time.DateTime
 import play.api.libs.functional.syntax._
 import play.api.libs.json.{Json, Reads, Writes, _}
 import play.api.mvc.ControllerComponents
 import security.LWMRole.{CourseAssistant, CourseEmployee, CourseManager, StudentRole}
 import security.SecurityActionChain
 
+import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
@@ -28,7 +28,7 @@ object AnnotationController {
     (JsPath \ "reportCardEntry").write[UUID] and
       (JsPath \ "author").write[UUID] and
       (JsPath \ "message").write[String] and
-      (JsPath \ "lastModified").write[DateTime](using utils.date.DateTimeJsonFormatter.writeDateTime) and
+      (JsPath \ "lastModified").write[LocalDateTime](using utils.date.DateTimeJsonFormatter.writeLocalDateTime) and
       (JsPath \ "id").write[UUID]
     ) (Tuple.fromProductTyped[Annotation])
 
@@ -36,7 +36,7 @@ object AnnotationController {
     (JsPath \ "reportCardEntry").write[UUID] and
       (JsPath \ "author").write[User](using User.writes) and
       (JsPath \ "message").write[String] and
-      (JsPath \ "lastModified").write[DateTime](using utils.date.DateTimeJsonFormatter.writeDateTime) and
+      (JsPath \ "lastModified").write[LocalDateTime](using utils.date.DateTimeJsonFormatter.writeLocalDateTime) and
       (JsPath \ "id").write[UUID]
     ) (Tuple.fromProductTyped[AnnotationAtom])
 

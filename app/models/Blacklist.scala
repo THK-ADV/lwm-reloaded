@@ -1,8 +1,8 @@
 package models
 
+import java.time.{LocalDate, LocalDateTime, LocalTime}
 import java.util.UUID
 
-import org.joda.time.{LocalDate, LocalDateTime, LocalTime}
 import play.api.libs.json._
 import utils.date.DateTimeJsonFormatter._
 

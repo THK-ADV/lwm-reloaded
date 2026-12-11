@@ -1,5 +1,6 @@
 package controllers
 
+import java.time.LocalDateTime
 import java.util.UUID
 
 import dao._
@@ -7,7 +8,6 @@ import database.{DegreeDb, DegreeTable}
 import javax.inject.{Inject, Singleton}
 import security.LWMRole.{Admin, EmployeeRole, God, StudentRole}
 import models.{Degree, DegreeProtocol}
-import org.joda.time.DateTime
 import play.api.libs.json.{Reads, Writes}
 import play.api.mvc.ControllerComponents
 import security.SecurityActionChain
@@ -23,7 +23,7 @@ object DegreeController {
 final class DegreeController @Inject()(cc: ControllerComponents, val authorityDao: AuthorityDao, val abstractDao: DegreeDao, val securedAction: SecurityActionChain)
   extends AbstractCRUDController[DegreeProtocol, DegreeTable, DegreeDb, Degree](cc) {
 
-  import utils.date.DateTimeOps.DateTimeConverter
+  import utils.date.DateTimeOps.LocalDateTimeConverter
   import DegreeController._
 
   override protected implicit val writes: Writes[Degree] = Degree.writes
@@ -38,7 +38,7 @@ final class DegreeController @Inject()(cc: ControllerComponents, val authorityDa
     }
 
   override protected def toDbModel(protocol: DegreeProtocol, existingId: Option[UUID]): DegreeDb =
-    DegreeDb(protocol.label, protocol.abbreviation, DateTime.now.timestamp, None, existingId.getOrElse(UUID.randomUUID))
+    DegreeDb(protocol.label, protocol.abbreviation, LocalDateTime.now.timestamp, None, existingId.getOrElse(UUID.randomUUID))
 
   override protected def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = forbiddenAction()
 

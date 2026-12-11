@@ -2,13 +2,13 @@ package dao.helper
 
 import database.UniqueTable
 import models.UniqueDbEntity
-import org.joda.time.DateTime
 import slick.dbio.Effect
 import slick.jdbc.PostgresProfile.api._
 import slick.sql.FixedSqlAction
-import utils.date.DateTimeOps.DateTimeConverter
+import utils.date.DateTimeOps.LocalDateTimeConverter
 
 import java.sql.Timestamp
+import java.time.LocalDateTime
 import java.util.UUID
 import scala.concurrent.Future
 
@@ -28,15 +28,15 @@ trait Invalidated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] 
 
   final def invalidateManyQuery(ids: List[UUID]) = DBIO.sequence(ids.map(invalidateSingle(_)))
 
-  final def invalidateSingle(id: UUID, now: Timestamp = DateTime.now.timestamp) = {
+  final def invalidateSingle(id: UUID, now: Timestamp = LocalDateTime.now.timestamp) = {
     invalidateSingle0(filterValidOnly(_.id === id), now)
   }
 
-  final def invalidateSingleWhere(where: T => Rep[Boolean], now: Timestamp = DateTime.now.timestamp) = {
+  final def invalidateSingleWhere(where: T => Rep[Boolean], now: Timestamp = LocalDateTime.now.timestamp) = {
     invalidateSingle0(filterValidOnly(where), now)
   }
 
-  final def invalidateSingleQuery(query: Query[T, DbModel, Seq], now: Timestamp = DateTime.now.timestamp) = {
+  final def invalidateSingleQuery(query: Query[T, DbModel, Seq], now: Timestamp = LocalDateTime.now.timestamp) = {
     invalidateSingle0(query, now)
   }
 

@@ -1,6 +1,7 @@
 package service.actor
 
-import org.joda.time.LocalDate
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 import scala.util.Try
 
@@ -14,11 +15,11 @@ sealed trait NaturalDescribableYear {
     case Year(y) => y
   }
 
-  private def date: LocalDate = new LocalDate(year, 1, 1)
+  private def date: LocalDate = LocalDate.of(year, 1, 1)
 
-  def short = date.toString("yy")
+  def short = date.format(DateTimeFormatter.ofPattern("yy"))
 
-  def long = date.toString("yyyy")
+  def long = date.format(DateTimeFormatter.ofPattern("yyyy"))
 }
 
 object NaturalDescribableYear {

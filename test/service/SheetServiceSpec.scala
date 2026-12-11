@@ -1,11 +1,12 @@
 package service
 
 import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 import base.TestBaseDefinition
 import org.apache.commons.io.FileUtils
 import org.apache.poi.ss.usermodel.IndexedColors
-import org.joda.time.LocalDate
 import org.scalatest.wordspec.AnyWordSpec
 import service.sheet._
 
@@ -15,7 +16,7 @@ class SheetServiceSpec extends AnyWordSpec with TestBaseDefinition {
 
     "create rows" in {
       import Fraction._
-      val now = LocalDate.now.toString("dd.MM.yy")
+      val now = LocalDate.now.format(DateTimeFormatter.ofPattern("dd.MM.yy"))
       val sheetHeader = SheetHeader("AP2\nKohls", "Medieninformatik", now)
 
       def col(i: Int) = List(

@@ -1,10 +1,10 @@
 package database
 
 import java.sql.{Date, Time, Timestamp}
+import java.time.LocalDateTime
 import java.util.UUID
 
 import models.{ScheduleEntry, UniqueDbEntity, UniqueEntity}
-import org.joda.time.DateTime
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 
@@ -35,14 +35,14 @@ class ScheduleEntrySupervisorTable(tag: Tag) extends Table[ScheduleEntrySupervis
   override def * = (scheduleEntry, user, id).mapTo[ScheduleEntrySupervisor]
 }
 
-case class ScheduleEntryDb(labwork: UUID, start: Time, end: Time, date: Date, room: UUID, supervisor: Set[UUID], group: UUID, lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
+case class ScheduleEntryDb(labwork: UUID, start: Time, end: Time, date: Date, room: UUID, supervisor: Set[UUID], group: UUID, lastModified: Timestamp = LocalDateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
   override def toUniqueEntity: ScheduleEntry = ScheduleEntry(labwork, start.localTime, end.localTime, date.localDate, room, supervisor, group, id)
 
   override def equals(that: scala.Any) = that match {
     case ScheduleEntryDb(l, s, e, d, r, sup, g, _, _, i) =>
       l == labwork &&
-        s.localTime.isEqual(start.localTime) &&
-        e.localTime.isEqual(end.localTime) &&
+        s.localTime == start.localTime &&
+        e.localTime == end.localTime &&
         d.localDate.isEqual(date.localDate) &&
         r == room &&
         sup == supervisor &&

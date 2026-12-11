@@ -1,8 +1,8 @@
 package models
 
+import java.time.{LocalDate, LocalTime}
 import java.util.UUID
 
-import org.joda.time.{LocalDate, LocalTime}
 import play.api.libs.functional.syntax._
 import play.api.libs.json._
 import utils.Ops.JsPathX

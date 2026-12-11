@@ -1,8 +1,8 @@
 package models
 
+import java.time.LocalDate
 import java.util.UUID
 
-import org.joda.time.{Interval, LocalDate}
 import play.api.libs.json.{Json, Reads, Writes}
 import utils.date.DateTimeJsonFormatter._
 
@@ -15,7 +15,9 @@ object Semester {
   implicit val writes: Writes[Semester] = Json.writes[Semester]
 
   def isCurrent(semester: Semester): Boolean = {
-    new Interval(semester.start.toDateTimeAtCurrentTime, semester.end.toDateTimeAtCurrentTime).containsNow
+    require(!semester.end.isBefore(semester.start))
+    val today = LocalDate.now
+    !today.isBefore(semester.start) && today.isBefore(semester.end)
   }
 }
 

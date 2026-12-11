@@ -1,5 +1,6 @@
 package service.sheet
 
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 import models.{LabworkAtom, ReportCardEvaluationAtom, Student}
@@ -53,7 +54,6 @@ object ExaminationOfficeExport extends DefaultExportTemplate {
     evals.groupBy(_.student.id).filter(_._2.forall(_.bool))
 
   private def merge(evals: Map[UUID, Seq[ReportCardEvaluationAtom]]): List[ReportCardEvaluationAtom] = {
-    import utils.date.DateTimeOps.dateTimeOrd
     evals.map(t => t._2.maxBy(_.lastModified)).toList
   }
 
@@ -66,7 +66,7 @@ object ExaminationOfficeExport extends DefaultExportTemplate {
         Row(eval.student.lastname),
         Row(eval.student.firstname),
         Row(eval.student.asInstanceOf[Student].registrationId.dropRight(2)),
-        Row(eval.lastModified.toString("dd.MM.yy")),
+        Row(eval.lastModified.format(DateTimeFormatter.ofPattern("dd.MM.yy"))),
       )
     }
 

@@ -10,11 +10,7 @@ import database.helper.LdapUserStatus.StudentStatus
 import play.api.inject.guice.GuiceableModule
 import slick.dbio.{DBIOAction, Effect, NoStream}
 import slick.jdbc.PostgresProfile.api._
-import utils.date.DateTimeOps.{
-  LocalDateConverter,
-  LocalTimeConverter,
-  localDateOrd
-}
+import utils.date.DateTimeOps.{LocalDateConverter, LocalTimeConverter}
 
 class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
   import scala.concurrent.ExecutionContext.Implicits.global

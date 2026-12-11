@@ -1,12 +1,12 @@
 package dao
 
+import java.time.{LocalDate, LocalTime}
 import java.util.UUID
 
 import base.DateGenerator
 import dao.helper.ModelAlreadyExists
 import database.{BlacklistDb, BlacklistTable}
 import models.Blacklist
-import org.joda.time.{LocalDate, LocalTime}
 import play.api.inject.guice.GuiceableModule
 import slick.jdbc.PostgresProfile.api._
 

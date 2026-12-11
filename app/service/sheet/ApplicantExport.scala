@@ -1,5 +1,7 @@
 package service.sheet
 
+import java.time.format.DateTimeFormatter
+
 import models.{LabworkApplicationAtom, LabworkAtom}
 import org.apache.commons.io.output.ByteArrayOutputStream
 import org.apache.poi.ss.usermodel.IndexedColors
@@ -37,7 +39,7 @@ object ApplicantExport extends DefaultExportTemplate {
         Row(app.applicant.systemId),
         Row(app.applicant.lastname),
         Row(app.applicant.firstname),
-        Row(app.lastModified.toString("dd.MM.yy")),
+        Row(app.lastModified.format(DateTimeFormatter.ofPattern("dd.MM.yy"))),
       )
     }
 }

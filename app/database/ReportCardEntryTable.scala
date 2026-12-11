@@ -1,11 +1,11 @@
 package database
 
 import models._
-import org.joda.time.DateTime
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 
 import java.sql.{Date, Time, Timestamp}
+import java.time.LocalDateTime
 import java.util.UUID
 
 class ReportCardEntryTable(tag: Tag) extends Table[ReportCardEntryDb](tag, "REPORT_CARD_ENTRY") with UniqueTable with LabworkIdTable with LabelTable with DateStartEndTable with RoomIdTable with UserIdTable {
@@ -38,7 +38,7 @@ case class ReportCardEntryDb(
   room: UUID,
   entryTypes: Set[ReportCardEntryTypeDb],
   assignmentIndex: Int = -1,
-  lastModified: Timestamp = DateTime.now.timestamp,
+  lastModified: Timestamp = LocalDateTime.now.timestamp,
   invalidated: Option[Timestamp] = None,
   id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {

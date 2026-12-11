@@ -1,11 +1,11 @@
 /*
 package dao
 
+import java.time.{LocalDate, LocalTime}
 import java.util.UUID
 
 import database._
 import models.{ReportCardRescheduledAtom, ReportCardRescheduledLike}
-import org.joda.time.{LocalDate, LocalTime}
 import play.api.inject.guice.GuiceableModule
 import slick.dbio.DBIO
 import slick.jdbc.PostgresProfile.api._

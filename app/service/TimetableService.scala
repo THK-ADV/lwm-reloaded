@@ -1,12 +1,12 @@
 package service
 
+import java.time.LocalDate
 import java.util.UUID
 
 import dao.{BlacklistDao, TimetableDao}
 import database.{BlacklistDb, TimetableDb}
 import models.helper.{TimetableDateEntry, Weekday}
 import models.{helper, _}
-import org.joda.time.{Interval, LocalDate, Weeks}
 import utils.date.DateTimeOps._
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -15,10 +15,10 @@ object TimetableService { // TODO DI
 
   def withoutBlacklists(entries: Vector[TimetableDateEntry], blacklists: Vector[Blacklist]): Vector[TimetableDateEntry] = {
     entries.filterNot { e =>
-      val entry = new Interval(e.date.toDateTime(e.start), e.date.toDateTime(e.end))
+      val entry = Interval(e.date, e.start, e.end)
 
       blacklists.exists { b =>
-        val blacklist = new Interval(b.date.toDateTime(b.start), b.date.toDateTime(b.end))
+        val blacklist = Interval(b.date, b.start, b.end)
 
         entry.overlaps(blacklist)
       }
@@ -29,7 +29,7 @@ object TimetableService { // TODO DI
   def extrapolateTimetableByWeeks(
     entries: Vector[TimetableEntry],
     start: LocalDate,
-    weeks: Weeks,
+    weeks: Long,
     blacklists: Vector[Blacklist],
     assignments: Vector[AssignmentEntry],
     groupSize: Int): Vector[TimetableDateEntry] = {
@@ -39,7 +39,7 @@ object TimetableService { // TODO DI
       helper.TimetableDateEntry(weekday, weekday.sync(start), entry.start, entry.end, entry.room, entry.supervisor)
     }
 
-    val extrapolated = (0 until weeks.getWeeks).foldLeft(Vector.empty[TimetableDateEntry]) {
+    val extrapolated = (0L until weeks).foldLeft(Vector.empty[TimetableDateEntry]) {
       case (vec, week) =>
         val nextWeek = schemaWeek.map(e => TimetableDateEntry(e.weekday, e.date.plusWeeks(week), e.start, e.end, e.room, e.supervisor))
         vec ++ nextWeek
@@ -49,7 +49,7 @@ object TimetableService { // TODO DI
 
     takeAppointments(filtered, assignments, groupSize) match {
       case enough if enough.size >= appointments => enough
-      case _ => extrapolateTimetableByWeeks(entries, start, weeks.plus(Weeks.ONE), blacklists, assignments, groupSize)
+      case _ => extrapolateTimetableByWeeks(entries, start, weeks + 1, blacklists, assignments, groupSize)
     }
   }
 

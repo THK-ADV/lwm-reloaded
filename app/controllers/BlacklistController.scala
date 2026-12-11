@@ -5,13 +5,13 @@ import controllers.helper.TimeRangeTableFilter
 import dao._
 import database.{BlacklistDb, BlacklistTable}
 import models.{Blacklist, BlacklistProtocol}
-import org.joda.time.LocalDate
 import play.api.libs.json.{Json, Reads, Writes}
 import play.api.mvc.ControllerComponents
 import security.LWMRole.{Admin, EmployeeRole}
 import security.SecurityActionChain
 import service.BlacklistApiService
 
+import java.time.LocalDate
 import java.util.UUID
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.Future

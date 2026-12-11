@@ -4,9 +4,9 @@ import dao.helper.TableFilter
 import dao.{AnnotationDao, ReportCardEntryDao, ScheduleEntryDao}
 import database._
 import models._
-import org.joda.time.{LocalDate, LocalTime}
 import slick.jdbc.JdbcProfile
 
+import java.time.{LocalDate, LocalTime}
 import java.util.UUID
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}

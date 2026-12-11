@@ -1,11 +1,11 @@
 package dao
 
+import java.time.{LocalDate, LocalTime}
 import java.util.UUID
 
 import dao.AbstractDaoSpec._
 import database._
 import models._
-import org.joda.time.{LocalDate, LocalTime}
 import play.api.inject.guice.GuiceableModule
 
 final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, TimetableDb, TimetableLike] {
@@ -78,8 +78,8 @@ final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, T
       takeSomeOf(privateEmployees).map(_.id).toSet,
       randomRoom.id,
       10,
-      LocalTime.now.plusHours(10).withMillisOfSecond(0),
-      LocalTime.now.plusHours(11).withMillisOfSecond(0)
+      LocalTime.now.plusHours(10).withNano(0),
+      LocalTime.now.plusHours(11).withNano(0)
     )
 
     List(

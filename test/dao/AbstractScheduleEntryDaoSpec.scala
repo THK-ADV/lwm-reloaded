@@ -1,10 +1,10 @@
 package dao
 
+import java.time.{LocalDate, LocalTime}
 import java.util.UUID
 
 import database._
 import models._
-import org.joda.time.{LocalDate, LocalTime}
 import play.api.inject.guice.GuiceableModule
 import slick.jdbc.PostgresProfile.api._
 import slick.lifted.TableQuery
@@ -45,7 +45,7 @@ final class AbstractScheduleEntryDaoSpec extends AbstractExpandableDaoSpec[Sched
       import scala.util.Random.nextInt
 
       val date = LocalDate.now.plusDays(nextInt(3))
-      val start = LocalTime.now.withHourOfDay(nextInt(20))
+      val start = LocalTime.now.withHour(nextInt(20))
       val end = start.plusHours(1)
 
       ScheduleEntryDb(labwork.id, start.sqlTime, end.plusHours(1).sqlTime, date.sqlDate, randomRoom.id, Set.empty, group.id)
@@ -73,7 +73,7 @@ final class AbstractScheduleEntryDaoSpec extends AbstractExpandableDaoSpec[Sched
       import scala.util.Random.nextInt
 
       val date = LocalDate.now.plusDays(nextInt(3))
-      val start = LocalTime.now.withHourOfDay(nextInt(20))
+      val start = LocalTime.now.withHour(nextInt(20))
       val end = start.plusHours(1)
       val supervisors = takeSomeOf(employees).map(_.id).toSet
 

@@ -1,12 +1,12 @@
 package models.helper
 
-import org.joda.time.{DateTimeConstants, LocalDate}
+import java.time.{DayOfWeek, LocalDate}
 
 object Weekday {
 
   implicit val ordering: Ordering[Weekday] = (x: Weekday, y: Weekday) => x.compareTo(y)
 
-  def toDay(date: LocalDate): Weekday = toDay(date.getDayOfWeek)
+  def toDay(date: LocalDate): Weekday = toDay(date.getDayOfWeek.getValue)
 
   def toDay(i: Int): Weekday = (i - 1) % 7 match {
     case 0 => Monday
@@ -31,12 +31,7 @@ sealed abstract class Weekday(val index: Int) {
 
   def compareTo(day: Weekday): Int = index - day.index
 
-  def sync(date: LocalDate): LocalDate = {
-    if (index < date.getDayOfWeek)
-      date.minusDays(date.getDayOfWeek - index)
-    else
-      date.plusDays(index - date.getDayOfWeek)
-  }
+  def sync(date: LocalDate): LocalDate = date.plusDays(index - date.getDayOfWeek.getValue)
 
   def minusDays(n: Int) = toDay(index - n)
 
@@ -45,16 +40,16 @@ sealed abstract class Weekday(val index: Int) {
 
 case object NoDay extends Weekday(0)
 
-case object Monday extends Weekday(DateTimeConstants.MONDAY)
+case object Monday extends Weekday(DayOfWeek.MONDAY.getValue)
 
-case object Tuesday extends Weekday(DateTimeConstants.TUESDAY)
+case object Tuesday extends Weekday(DayOfWeek.TUESDAY.getValue)
 
-case object Wednesday extends Weekday(DateTimeConstants.WEDNESDAY)
+case object Wednesday extends Weekday(DayOfWeek.WEDNESDAY.getValue)
 
-case object Thursday extends Weekday(DateTimeConstants.THURSDAY)
+case object Thursday extends Weekday(DayOfWeek.THURSDAY.getValue)
 
-case object Friday extends Weekday(DateTimeConstants.FRIDAY)
+case object Friday extends Weekday(DayOfWeek.FRIDAY.getValue)
 
-case object Saturday extends Weekday(DateTimeConstants.SATURDAY)
+case object Saturday extends Weekday(DayOfWeek.SATURDAY.getValue)
 
-case object Sunday extends Weekday(DateTimeConstants.SUNDAY)
+case object Sunday extends Weekday(DayOfWeek.SUNDAY.getValue)

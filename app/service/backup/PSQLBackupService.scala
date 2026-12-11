@@ -1,13 +1,14 @@
 package service.backup
 
 import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 import dao._
 import javax.inject.Inject
 import models._
 import org.apache.commons.io.FileUtils
-import org.joda.time.LocalDateTime
 import play.api.libs.json.{JsValue, Json, Writes}
 
 import scala.concurrent.Future
@@ -82,7 +83,7 @@ final class PSQLBackupService @Inject()(
   def toJson(seq: Seq[UniqueEntity]): JsValue = Json.toJson(seq)
 
   override def persist(items: Vector[BackupItem], rootFolder: File, shouldOverride: Boolean)(implicit encoding: String): Try[Vector[File]] = {
-    val backupFile = new File(rootFolder, s"Backup_${LocalDateTime.now.toString("yyyy-MM-dd-HH:mm:ss")}")
+    val backupFile = new File(rootFolder, s"Backup_${LocalDateTime.now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HH:mm:ss"))}")
 
     Try(items.map { item =>
       val file = if (shouldOverride)

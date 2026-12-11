@@ -1,9 +1,10 @@
 package utils
 
-import java.sql.{Date, Time}
+import java.sql.{Date, Time, Timestamp}
+import java.time.format.{DateTimeFormatter, DateTimeParseException}
+import java.time.{LocalDate, LocalDateTime, LocalTime}
 
 import base.{DateGenerator, TestBaseDefinition}
-import org.joda.time.{DateTime, LocalDate, LocalTime}
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
 
@@ -17,8 +18,8 @@ final class DateTimeOpsSpec extends AnyWordSpec with TestBaseDefinition with Dat
       forAll { (localDate: LocalDate) =>
         val sqlDate = localDate.sqlDate
 
-        sqlDate shouldEqual Date.valueOf(s"${localDate.getYear}-${localDate.getMonthOfYear}-${localDate.getDayOfMonth}")
-        sqlDate.localDate shouldEqual this.localDate(localDate.getYear, localDate.getMonthOfYear, localDate.getDayOfMonth)
+        sqlDate shouldEqual Date.valueOf(s"${localDate.getYear}-${localDate.getMonthValue}-${localDate.getDayOfMonth}")
+        sqlDate.localDate shouldEqual this.localDate(localDate.getYear, localDate.getMonthValue, localDate.getDayOfMonth)
       }
     }
 
@@ -28,19 +29,19 @@ final class DateTimeOpsSpec extends AnyWordSpec with TestBaseDefinition with Dat
       forAll { (localTime: LocalTime) =>
         val sqlTime = localTime.sqlTime
 
-        sqlTime shouldEqual Time.valueOf(s"${localTime.getHourOfDay}:${localTime.getMinuteOfHour}:${localTime.getSecondOfMinute}")
-        sqlTime.localTime shouldEqual this.localTime(localTime.getHourOfDay, localTime.getMinuteOfHour, localTime.getSecondOfMinute, localTime.getMillisOfSecond).withMillisOfSecond(0)
+        sqlTime shouldEqual Time.valueOf(s"${localTime.getHour}:${localTime.getMinute}:${localTime.getSecond}")
+        sqlTime.localTime shouldEqual this.localTime(localTime.getHour, localTime.getMinute, localTime.getSecond)
       }
     }
 
-    "test DateTime to sql.Timestamp conversions" in {
-      import utils.date.DateTimeOps.{DateTimeConverter, SqlTimestampConverter}
+    "test LocalDateTime to sql.Timestamp conversions" in {
+      import utils.date.DateTimeOps.{LocalDateTimeConverter, SqlTimestampConverter}
 
-      forAll { (dateTime: DateTime) =>
+      forAll { (dateTime: LocalDateTime) =>
         val timestamp = dateTime.timestamp
 
-        timestamp.getTime shouldEqual dateTime.getMillis
-        timestamp.dateTime shouldEqual this.dateTime(dateTime.getYear, dateTime.getMonthOfYear, dateTime.getDayOfMonth, dateTime.getHourOfDay, dateTime.getMinuteOfHour, dateTime.getSecondOfMinute, dateTime.getMillisOfSecond)
+        timestamp shouldEqual Timestamp.valueOf(dateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")))
+        timestamp.dateTime shouldEqual dateTime
       }
     }
 
@@ -50,7 +51,7 @@ final class DateTimeOpsSpec extends AnyWordSpec with TestBaseDefinition with Dat
       "1990-02-05".localDate.success.value shouldEqual localDate(1990, 2, 5)
       "2008-12-31".localDate.success.value shouldEqual localDate(2008, 12, 31)
       "2010-10-17".localDate.success.value shouldEqual localDate(2010, 10, 17)
-      "2010:10-17".localDate.failure.exception shouldBe a[IllegalArgumentException]
+      "2010:10-17".localDate.failure.exception shouldBe a[DateTimeParseException]
     }
 
     "test String to LocalTime conversions" in {
@@ -59,7 +60,7 @@ final class DateTimeOpsSpec extends AnyWordSpec with TestBaseDefinition with Dat
       "13:37:00".localTime.success.value shouldEqual localTime(13, 37, 0, 0)
       "18:15:38".localTime.success.value shouldEqual localTime(18, 15, 38, 0)
       "17:01:08".localTime.success.value shouldEqual localTime(17, 1, 8, 0)
-      "14:05".localTime.failure.exception shouldBe a[IllegalArgumentException]
+      "14:05".localTime.failure.exception shouldBe a[DateTimeParseException]
     }
 
     "create a range from start until end" in {

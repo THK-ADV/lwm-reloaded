@@ -6,7 +6,7 @@ import play.api.libs.json.{JsObject, JsString}
 
 class DateTimeJsonFormatterSpec extends AnyWordSpec with TestBaseDefinition with DateGenerator {
 
-  import utils.date.DateTimeJsonFormatter.{readLocalDate, readLocalTime, writeDateTime, writeLocalDate, writeLocalTime}
+  import utils.date.DateTimeJsonFormatter.{readLocalDate, readLocalTime, writeLocalDate, writeLocalDateTime, writeLocalTime}
 
   "A DateTimeJsonFormatterSpec" should {
 
@@ -25,7 +25,7 @@ class DateTimeJsonFormatterSpec extends AnyWordSpec with TestBaseDefinition with
 
       writeLocalDate.writes(date) shouldEqual JsString("1990-02-05")
       writeLocalTime.writes(time) shouldEqual JsString("15:33:10")
-      writeDateTime.writes(dt) shouldEqual JsString("2018-03-16T18:33")
+      writeLocalDateTime.writes(dt) shouldEqual JsString("2018-03-16T18:33")
     }
 
     "fail parsing LocalDate and LocalTime" in {

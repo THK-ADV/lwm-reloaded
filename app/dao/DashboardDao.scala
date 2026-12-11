@@ -5,11 +5,11 @@ import dao.helper.TableFilter.{sinceFilter, userFilter}
 import database.DateStartEndTable
 import database.helper.LdapUserStatus.{EmployeeStatus, StudentStatus}
 import models._
-import org.joda.time.LocalDate
 import service.dashboard.{DashboardEvaluationResult, DashboardGroupLabel}
 import slick.jdbc.JdbcProfile
 import slick.jdbc.PostgresProfile.api._
 
+import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}

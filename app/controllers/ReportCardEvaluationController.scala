@@ -17,7 +17,7 @@ import scala.concurrent.{ExecutionContext, Future}
 import scala.util.{Failure, Try}
 
 object ReportCardEvaluationController {
-  import utils.date.DateTimeOps.DateTimeConverter
+  import utils.date.DateTimeOps.LocalDateTimeConverter
 
   lazy val courseAttribute = "course"
   lazy val labworkAttribute = "labwork"

@@ -1,12 +1,12 @@
 package database
 
 import java.sql.Timestamp
+import java.time.LocalDateTime
 import java.util.UUID
 
 import models.{LabworkApplication, LabworkApplicationProtocol, UniqueDbEntity}
-import org.joda.time.DateTime
 import slick.jdbc.PostgresProfile.api._
-import utils.date.DateTimeOps.{DateTimeConverter, SqlTimestampConverter}
+import utils.date.DateTimeOps.{LocalDateTimeConverter, SqlTimestampConverter}
 
 class LabworkApplicationTable(tag: Tag) extends Table[LabworkApplicationDb](tag, "LABWORKAPPLICATIONS") with UniqueTable with LabworkIdTable with UserIdTable {
 
@@ -36,11 +36,11 @@ class LabworkApplicationFriendTable(tag: Tag) extends Table[LabworkApplicationFr
   override protected def userColumnName: String = "FRIEND"
 }
 
-case class LabworkApplicationDb(labwork: UUID, applicant: UUID, friends: Set[UUID], lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
+case class LabworkApplicationDb(labwork: UUID, applicant: UUID, friends: Set[UUID], lastModified: Timestamp = LocalDateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
   override def toUniqueEntity: LabworkApplication = LabworkApplication(labwork, applicant, friends, lastModified.dateTime, id)
 }
 
-case class LabworkApplicationFriend(labworkApplication: UUID, friend: UUID, lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
+case class LabworkApplicationFriend(labworkApplication: UUID, friend: UUID, lastModified: Timestamp = LocalDateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
   override def toUniqueEntity = this
 }
 

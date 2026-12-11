@@ -1,33 +1,32 @@
 package utils.date
 
-import org.joda.time.{DateTime, LocalDate, LocalDateTime, LocalTime}
+import java.time.{LocalDate, LocalDateTime, LocalTime}
+
 import play.api.libs.json._
 
 import scala.util.{Failure, Success, Try}
 
 object DateTimeJsonFormatter extends DateTimeFormatterPattern {
 
-  implicit val writeDateTime: Writes[DateTime] = Writes(a => JsString(a.toString(dateTimeFormatter)))
+  implicit val writeLocalDateTime: Writes[LocalDateTime] = Writes(a => JsString(a.format(dateTimeFormatter)))
 
-  implicit val writeLocalDateTime: Writes[LocalDateTime] = Writes(a => JsString(a.toString(dateTimeFormatter)))
+  implicit val writeLocalDate: Writes[LocalDate] = Writes(a => JsString(a.format(dateFormatter)))
 
-  implicit val writeLocalDate: Writes[LocalDate] = Writes(a => JsString(a.toString(dateFormatter)))
-
-  implicit val writeLocalTime: Writes[LocalTime] = Writes(a => JsString(a.toString(timeFormatter)))
+  implicit val writeLocalTime: Writes[LocalTime] = Writes(a => JsString(a.format(timeFormatter)))
 
   implicit val readLocalDate: Reads[LocalDate] = Reads { js =>
-    val triedDate = jsStringValue(js).flatMap(s => Try(dateFormatter.parseLocalDate(s)))
+    val triedDate = jsStringValue(js).flatMap(s => Try(LocalDate.parse(s, dateFormatter)))
     jsResult(triedDate)
   }
 
   implicit val readLocalTime: Reads[LocalTime] = Reads { js =>
-    val triedDate = jsStringValue(js).flatMap(s => Try(timeFormatter.parseLocalTime(s)))
+    val triedDate = jsStringValue(js).flatMap(s => Try(LocalTime.parse(s, timeFormatter)))
     jsResult(triedDate)
   }
 
 
-  implicit val readLocalDateTime: Reads[DateTime] = Reads { js =>
-    val triedDate = jsStringValue(js).flatMap(s => Try(dateTimeFormatter.parseDateTime(s)))
+  implicit val readLocalDateTime: Reads[LocalDateTime] = Reads { js =>
+    val triedDate = jsStringValue(js).flatMap(s => Try(LocalDateTime.parse(s, dateTimeFormatter)))
     jsResult(triedDate)
   }
 

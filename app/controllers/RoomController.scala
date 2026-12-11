@@ -3,12 +3,12 @@ package controllers
 import dao.{AuthorityDao, RoomDao}
 import database.{RoomDb, RoomTable}
 import models.{Room, RoomProtocol}
-import org.joda.time.DateTime
 import play.api.libs.json.{Reads, Writes}
 import play.api.mvc.ControllerComponents
 import security.LWMRole.{Admin, EmployeeRole, StudentRole}
 import security.SecurityActionChain
 
+import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.{Inject, Singleton}
 import scala.util.{Failure, Try}
@@ -38,8 +38,8 @@ final class RoomController @Inject()(
     }
 
   override protected def toDbModel(protocol: RoomProtocol, existingId: Option[UUID]): RoomDb = {
-    import utils.date.DateTimeOps.DateTimeConverter
-    RoomDb(protocol.label, protocol.description, protocol.capacity, DateTime.now.timestamp, None, existingId getOrElse UUID.randomUUID)
+    import utils.date.DateTimeOps.LocalDateTimeConverter
+    RoomDb(protocol.label, protocol.description, protocol.capacity, LocalDateTime.now.timestamp, None, existingId getOrElse UUID.randomUUID)
   }
 
   override protected def contextFrom: PartialFunction[Rule, SecureContext] = {

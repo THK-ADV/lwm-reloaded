@@ -1,10 +1,10 @@
 package database
 
 import java.sql.{Date, Time, Timestamp}
+import java.time.{LocalDate, LocalDateTime}
 import java.util.UUID
 
 import models.{Blacklist, UniqueDbEntity}
-import org.joda.time.{DateTime, LocalDate}
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 
@@ -14,15 +14,15 @@ class BlacklistTable(tag: Tag) extends Table[BlacklistDb](tag, "BLACKLIST") with
   override def * = (label, date, start, end, global, lastModified, invalidated, id).mapTo[BlacklistDb]
 }
 
-case class BlacklistDb(label: String, date: Date, start: Time, end: Time, global: Boolean, lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
+case class BlacklistDb(label: String, date: Date, start: Time, end: Time, global: Boolean, lastModified: Timestamp = LocalDateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
   override def toUniqueEntity: Blacklist = Blacklist(label, date.localDate, start.localTime, end.localTime, global, id)
 
   override def equals(that: scala.Any) = that match {
     case BlacklistDb(l, d, s, e, g, _, _, i) =>
       l == label &&
-        d.localDate.isEqual(date.localDate) && s
-        .localTime.isEqual(start.localTime) &&
-        e.localTime.isEqual(end.localTime) &&
+        d.localDate.isEqual(date.localDate) &&
+        s.localTime == start.localTime &&
+        e.localTime == end.localTime &&
         g == global &&
         i == id
     case _ => false

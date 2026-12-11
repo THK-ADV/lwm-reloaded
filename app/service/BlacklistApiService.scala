@@ -1,8 +1,9 @@
 package service
 
+import java.time.LocalDate
+
 import database.BlacklistDb
 import javax.inject.Inject
-import org.joda.time.LocalDate
 import play.api.libs.json.{JsObject, JsValue}
 import utils.date.DateTimeFormatterPattern
 

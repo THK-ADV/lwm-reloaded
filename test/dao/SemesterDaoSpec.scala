@@ -1,9 +1,10 @@
 package dao
 
+import java.time.LocalDate
+
 import base.{DatabaseSpec, DateGenerator}
 import dao.SemesterDao.{endFilter, sinceFilter, startFilter, untilFilter}
 import database.SemesterDb
-import org.joda.time.LocalDate
 import play.api.inject.guice.GuiceableModule
 import slick.jdbc.JdbcProfile
 import slick.jdbc.PostgresProfile.api._

@@ -1,10 +1,11 @@
 package dao
 
+import java.time.LocalDate
+
 import dao.helper.TableFilter
 import database.{SemesterDb, SemesterTable}
 import javax.inject.Inject
 import models.Semester
-import org.joda.time.LocalDate
 import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
 

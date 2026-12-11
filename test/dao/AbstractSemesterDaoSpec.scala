@@ -1,10 +1,10 @@
 package dao
 
+import java.time.LocalDate
 import java.util.UUID
 
 import database.{SemesterDb, SemesterTable}
 import models.Semester
-import org.joda.time.LocalDate
 import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._

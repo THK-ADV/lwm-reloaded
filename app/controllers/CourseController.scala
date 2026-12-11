@@ -3,12 +3,12 @@ package controllers
 import dao._
 import database.{CourseDb, CourseTable}
 import models.{Course, CourseLike, CourseProtocol}
-import org.joda.time.DateTime
 import play.api.libs.json.{Reads, Writes}
 import play.api.mvc.ControllerComponents
 import security.LWMRole._
 import security.SecurityActionChain
 
+import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.{Inject, Singleton}
 import scala.util.{Failure, Try}
@@ -26,7 +26,7 @@ final class CourseController @Inject()(cc: ControllerComponents, val abstractDao
 
   import CourseController._
   import dao.CourseDao._
-  import utils.date.DateTimeOps.DateTimeConverter
+  import utils.date.DateTimeOps.LocalDateTimeConverter
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
@@ -55,7 +55,7 @@ final class CourseController @Inject()(cc: ControllerComponents, val abstractDao
       protocol.abbreviation,
       protocol.lecturer,
       protocol.semesterIndex,
-      DateTime.now.timestamp,
+      LocalDateTime.now.timestamp,
       None,
       existingId.getOrElse(UUID.randomUUID)
     )

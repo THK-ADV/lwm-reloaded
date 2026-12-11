@@ -1,9 +1,9 @@
 package models.genesis
 
+import java.time.{LocalDate, LocalTime}
 import java.util.UUID
 
 import models.Group
-import org.joda.time.{LocalDate, LocalTime}
 import play.api.libs.functional.syntax._
 import play.api.libs.json.{JsPath, Json, Reads, Writes}
 import utils.Ops.JsPathX

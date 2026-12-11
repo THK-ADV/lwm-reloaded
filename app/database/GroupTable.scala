@@ -1,12 +1,12 @@
 package database
 
 import java.sql.Timestamp
+import java.time.LocalDateTime
 import java.util.UUID
 
 import models.{Group, UniqueDbEntity, UniqueEntity}
-import org.joda.time.DateTime
 import slick.jdbc.PostgresProfile.api._
-import utils.date.DateTimeOps.DateTimeConverter
+import utils.date.DateTimeOps.LocalDateTimeConverter
 
 class GroupTable(tag: Tag) extends Table[GroupDb](tag, "GROUP") with UniqueTable with LabworkIdTable with LabelTable {
 
@@ -34,7 +34,7 @@ class GroupMembershipTable(tag: Tag) extends Table[GroupMembership](tag, "GROUP_
   override def * = (group, user, id).mapTo[GroupMembership]
 }
 
-case class GroupDb(label: String, labwork: UUID, members: Set[UUID], lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
+case class GroupDb(label: String, labwork: UUID, members: Set[UUID], lastModified: Timestamp = LocalDateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
   override def toUniqueEntity: Group = Group(label, labwork, members, id)
 }
 

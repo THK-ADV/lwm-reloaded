@@ -3,12 +3,12 @@ package controllers
 import dao._
 import database.{LabworkDb, LabworkTable}
 import models._
-import org.joda.time.DateTime
 import play.api.libs.json.{Reads, Writes}
 import play.api.mvc.{Action, AnyContent, ControllerComponents}
 import security.LWMRole._
 import security.SecurityActionChain
 
+import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.{Inject, Singleton}
 import scala.util.{Failure, Try}
@@ -72,8 +72,8 @@ final class LabworkController @Inject()(cc: ControllerComponents, val authorityD
   }
 
   override protected def toDbModel(protocol: LabworkProtocol, existingId: Option[UUID]): LabworkDb = {
-    import utils.date.DateTimeOps.DateTimeConverter
-    LabworkDb(protocol.label, protocol.description, protocol.semester, protocol.course, protocol.degree, protocol.subscribable, protocol.published, DateTime.now.timestamp, None, existingId getOrElse UUID.randomUUID)
+    import utils.date.DateTimeOps.LocalDateTimeConverter
+    LabworkDb(protocol.label, protocol.description, protocol.semester, protocol.course, protocol.degree, protocol.subscribable, protocol.published, LocalDateTime.now.timestamp, None, existingId getOrElse UUID.randomUUID)
   }
 
   override protected def contextFrom: PartialFunction[Rule, SecureContext] = {

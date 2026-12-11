@@ -3,11 +3,11 @@ package database
 import database.helper.LdapUserStatus
 import database.helper.LdapUserStatus._
 import models._
-import org.joda.time.DateTime
 import slick.jdbc.PostgresProfile.api._
-import utils.date.DateTimeOps.DateTimeConverter
+import utils.date.DateTimeOps.LocalDateTimeConverter
 
 import java.sql.Timestamp
+import java.time.LocalDateTime
 import java.util.UUID
 
 class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
@@ -129,7 +129,7 @@ case class UserDb(
     status: LdapUserStatus,
     registrationId: Option[String],
     enrollment: Option[UUID],
-    lastModified: Timestamp = DateTime.now.timestamp,
+    lastModified: Timestamp = LocalDateTime.now.timestamp,
     invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {

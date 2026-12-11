@@ -1,10 +1,10 @@
 package database
 
 import java.sql.{Date, Time, Timestamp}
+import java.time.LocalDateTime
 import java.util.UUID
 
 import models.{ReportCardRescheduled, UniqueDbEntity}
-import org.joda.time.DateTime
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 
@@ -21,7 +21,7 @@ case class ReportCardRescheduledDb(
   end: Time,
   room: UUID,
   reason: Option[String] = None,
-  lastModified: Timestamp = DateTime.now.timestamp,
+  lastModified: Timestamp = LocalDateTime.now.timestamp,
   invalidated: Option[Timestamp] = None,
   id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {

@@ -1,8 +1,8 @@
 package models
 
+import java.time.{LocalDate, LocalTime}
 import java.util.UUID
 
-import org.joda.time.{LocalDate, LocalTime}
 import play.api.libs.functional.syntax._
 import play.api.libs.json._
 import utils.Ops.JsPathX
@@ -32,8 +32,8 @@ case class TimetableEntry(supervisor: Set[UUID], room: UUID, dayIndex: Int, star
       s == supervisor &&
         r == room &&
         d == dayIndex &&
-        st.isEqual(start) &&
-        et.isEqual(end)
+        st == start &&
+        et == end
     case _ => false
   }
 }

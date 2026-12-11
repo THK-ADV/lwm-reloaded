@@ -1,9 +1,11 @@
 package service.sheet
 
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
 import models.{GroupAtom, Labwork}
 import org.apache.commons.io.output.ByteArrayOutputStream
 import org.apache.poi.ss.usermodel.IndexedColors
-import org.joda.time.LocalDate
 
 import scala.util.Try
 
@@ -17,7 +19,7 @@ object GroupMemberExport extends DefaultExportTemplate {
   private def header(): SheetHeader = SheetHeader(
     "",
     "",
-    LocalDate.now.toString("dd.MM.yy")
+    LocalDate.now.format(DateTimeFormatter.ofPattern("dd.MM.yy"))
   )
 
   private def rowHeader(): RowHeader = {

@@ -28,7 +28,6 @@ lazy val lwmDependencies = Seq(
   "org.playframework" %% "play-json" % "3.0.6",
   "commons-io" % "commons-io" % "2.22.0",
   "org.apache.poi" % "poi" % "6.0.0",
-  "joda-time" % "joda-time" % "2.15.1",
   "com.github.jwt-scala" %% "jwt-play-json" % "12.0.0"
 )
 

@@ -4,9 +4,9 @@ import base.TestBaseDefinition
 import models.ReportCardEntryType._
 import models.helper.EvaluationProperty._
 import models.{ReportCardEntry, ReportCardEntryType, ReportCardEvaluation, ReportCardEvaluationPattern}
-import org.joda.time.{DateTime, LocalDate, LocalTime}
 import org.scalatest.wordspec.AnyWordSpec
 
+import java.time.{LocalDate, LocalDateTime, LocalTime}
 import java.util.UUID
 
 class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinition {
@@ -28,8 +28,10 @@ class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinitio
   def bonus(int: Int): ReportCardEntryType =
     Bonus.copy(int = int)
 
+  private val now = LocalDateTime.now
+
   def eval(student: UUID, labwork: UUID)(label: String, bool: Boolean, int: Int) =
-    ReportCardEvaluation(student, labwork, label, bool, int, DateTime.now)
+    ReportCardEvaluation(student, labwork, label, bool, int, now)
 
   "A ReportCardEvaluationServiceSpec" should {
     "fast forward an evaluation by setting all bools to true" in {
@@ -289,10 +291,10 @@ class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinitio
     val freshEval = eval(student, labwork)
 
     val existingEvals = List(
-      ReportCardEvaluation(student, labwork, Attendance.entryType, bool = true, FastForwardValue, DateTime.now),
-      ReportCardEvaluation(student, labwork, Certificate.entryType, bool = true, FastForwardValue, DateTime.now),
-      ReportCardEvaluation(student, labwork, Bonus.entryType, bool = true, FastForwardValue, DateTime.now),
-      ReportCardEvaluation(student, labwork, Supplement.entryType, bool = true, FastForwardValue, DateTime.now),
+      ReportCardEvaluation(student, labwork, Attendance.entryType, bool = true, FastForwardValue, LocalDateTime.now),
+      ReportCardEvaluation(student, labwork, Certificate.entryType, bool = true, FastForwardValue, LocalDateTime.now),
+      ReportCardEvaluation(student, labwork, Bonus.entryType, bool = true, FastForwardValue, LocalDateTime.now),
+      ReportCardEvaluation(student, labwork, Supplement.entryType, bool = true, FastForwardValue, LocalDateTime.now),
     )
 
     val newEvals = List(
@@ -310,10 +312,10 @@ class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinitio
     val freshEval = eval(student, labwork)
 
     val existingEvals = List(
-      ReportCardEvaluation(student, labwork, Attendance.entryType, bool = false, FireValue, DateTime.now),
-      ReportCardEvaluation(student, labwork, Certificate.entryType, bool = false, FireValue, DateTime.now),
-      ReportCardEvaluation(student, labwork, Bonus.entryType, bool = false, FireValue, DateTime.now),
-      ReportCardEvaluation(student, labwork, Supplement.entryType, bool = false, FireValue, DateTime.now),
+      ReportCardEvaluation(student, labwork, Attendance.entryType, bool = false, FireValue, LocalDateTime.now),
+      ReportCardEvaluation(student, labwork, Certificate.entryType, bool = false, FireValue, LocalDateTime.now),
+      ReportCardEvaluation(student, labwork, Bonus.entryType, bool = false, FireValue, LocalDateTime.now),
+      ReportCardEvaluation(student, labwork, Supplement.entryType, bool = false, FireValue, LocalDateTime.now),
     )
 
     val newEvals = List(

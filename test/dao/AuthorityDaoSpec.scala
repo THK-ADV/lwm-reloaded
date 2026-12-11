@@ -1,11 +1,11 @@
 package dao
 
+import java.time.LocalDateTime
 import java.util.UUID
 import dao.helper.TableFilter
 import database._
 import database.helper.LdapUserStatus._
 import models._
-import org.joda.time.DateTime
 import play.api.inject.guice.GuiceableModule
 import security.LWMRole._
 import slick.dbio.Effect.Write
@@ -15,7 +15,7 @@ class AuthorityDaoSpec
 
   import AbstractDaoSpec._
   import slick.jdbc.PostgresProfile.api._
-  import utils.date.DateTimeOps.DateTimeConverter
+  import utils.date.DateTimeOps.LocalDateTimeConverter
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
@@ -433,7 +433,7 @@ class AuthorityDaoSpec
     dbEntity.copy(role = UUID.randomUUID)
 
   override protected val validUpdateOnDbEntity: AuthorityDb =
-    dbEntity.copy(lastModified = DateTime.now.plusDays(1).timestamp)
+    dbEntity.copy(lastModified = LocalDateTime.now.plusDays(1).timestamp)
 
   override protected val dbEntities: List[AuthorityDb] = authorities.tail
 

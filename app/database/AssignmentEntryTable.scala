@@ -1,12 +1,12 @@
 package database
 
 import java.sql.Timestamp
+import java.time.LocalDateTime
 import java.util.UUID
 
 import models.{AssignmentEntry, AssignmentEntryType, UniqueDbEntity, UniqueEntity}
-import org.joda.time.DateTime
 import slick.jdbc.PostgresProfile.api._
-import utils.date.DateTimeOps.DateTimeConverter
+import utils.date.DateTimeOps.LocalDateTimeConverter
 
 class AssignmentEntryTable(tag: Tag) extends Table[AssignmentEntryDb](tag, "ASSIGNMENT_ENTRY") with UniqueTable with LabelTable with LabworkIdTable {
 
@@ -33,7 +33,7 @@ class AssignmentEntryTypeTable(tag: Tag) extends Table[AssignmentEntryTypeDb](ta
   override def * = (assignmentEntry, entryType, id).mapTo[AssignmentEntryTypeDb]
 }
 
-case class AssignmentEntryDb(labwork: UUID, index: Int, label: String, types: Set[AssignmentEntryTypeDb], duration: Int, lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
+case class AssignmentEntryDb(labwork: UUID, index: Int, label: String, types: Set[AssignmentEntryTypeDb], duration: Int, lastModified: Timestamp = LocalDateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
   override def toUniqueEntity: AssignmentEntry = AssignmentEntry(labwork, index, label, types.map(t => AssignmentEntryType(t.entryType)), duration, id)
 }
 

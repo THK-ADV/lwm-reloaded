@@ -1,19 +1,19 @@
 package controllers
 
 import java.sql.Timestamp
+import java.time.LocalDateTime
 import java.util.UUID
 
 import dao.{AbstractDao, AuthorityDao}
 import database.UniqueTable
 import javax.inject.Inject
 import models.{UniqueDbEntity, UniqueEntity}
-import org.joda.time.DateTime
 import play.api.libs.json.{Json, Reads, Writes}
 import play.api.mvc.ControllerComponents
 import security.SecurityActionChain
 import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
-import utils.date.DateTimeOps.DateTimeConverter
+import utils.date.DateTimeOps.LocalDateTimeConverter
 
 import scala.concurrent.ExecutionContext
 
@@ -29,7 +29,7 @@ class FakeTable(tag: Tag) extends Table[FakeDb](tag, "FAKE") with UniqueTable {
   override def * = (string, int, lastModified, invalidated, id).mapTo[FakeDb]
 }
 
-case class FakeDb(string: String, int: Int, lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
+case class FakeDb(string: String, int: Int, lastModified: Timestamp = LocalDateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
   override def toUniqueEntity: FakeModel = FakeModel(string, int, id)
 }
 

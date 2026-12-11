@@ -1,8 +1,9 @@
 package service
 
+import java.time.LocalDate
+
 import base.{DateGenerator, TestBaseDefinition}
 import database.BlacklistDb
-import org.joda.time.LocalDate
 import org.scalatest.wordspec.AnyWordSpec
 
 final class BlacklistServiceSpec extends AnyWordSpec with TestBaseDefinition with DateGenerator {

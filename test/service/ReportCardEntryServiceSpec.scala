@@ -1,11 +1,11 @@
 package service
 
+import java.time.{LocalDate, LocalTime}
 import java.util.UUID
 
 import base.{DateGenerator, TestBaseDefinition}
 import models.genesis.ScheduleEntryGen
 import models._
-import org.joda.time.{LocalDate, LocalTime}
 import org.scalatest.wordspec.AnyWordSpec
 
 final class ReportCardEntryServiceSpec

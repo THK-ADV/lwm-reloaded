@@ -1,40 +1,29 @@
 package base
 
-import org.joda.time.{DateTime, DateTimeZone, LocalDate, LocalTime}
+import java.time.{Instant, LocalDate, LocalDateTime, LocalTime, ZoneId}
+
 import org.scalacheck.{Arbitrary, Gen}
 import org.scalatest.Suite
 
 trait DateGenerator {
   self: Suite =>
 
-  protected def localDate(year: Int, month: Int, day: Int): LocalDate = LocalDate.now
-    .withYear(year)
-    .withMonthOfYear(month)
-    .withDayOfMonth(day)
+  protected def localDate(year: Int, month: Int, day: Int): LocalDate = LocalDate.of(year, month, day)
 
-  protected def localTime(hour: Int, minute: Int = 0, second: Int = 0, milliSeconds: Int = 0): LocalTime = LocalTime.now
-    .withHourOfDay(hour)
-    .withMinuteOfHour(minute)
-    .withSecondOfMinute(second)
-    .withMillisOfSecond(milliSeconds)
+  protected def localTime(hour: Int, minute: Int = 0, second: Int = 0, milliSeconds: Int = 0): LocalTime =
+    LocalTime.of(hour, minute, second, milliSeconds * 1000000)
 
-  protected def dateTime(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int, milliSeconds: Int): DateTime = DateTime.now
-    .withYear(year)
-    .withMonthOfYear(month)
-    .withDayOfMonth(day)
-    .withHourOfDay(hour)
-    .withMinuteOfHour(minute)
-    .withSecondOfMinute(second)
-    .withMillisOfSecond(milliSeconds)
+  protected def dateTime(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int, milliSeconds: Int): LocalDateTime =
+    LocalDateTime.of(year, month, day, hour, minute, second, milliSeconds * 1000000)
 
-  def dates: Gen[DateTime] =
-    Gen.choose(0L, DateTime.now.toInstant.getMillis).map(DateTime.now().withMillis(_))
+  def dates: Gen[LocalDateTime] =
+    Gen.choose(0L, System.currentTimeMillis).map(millis => LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault))
 
   def randomLocalDate = dates.sample.get.toLocalDate
 
   def randomLocalTime = dates.sample.get.toLocalTime
 
-  implicit val arbitraryDateTime: Arbitrary[DateTime] = Arbitrary(dates)
+  implicit val arbitraryDateTime: Arbitrary[LocalDateTime] = Arbitrary(dates)
 
   implicit val arbitraryLocalTime: Arbitrary[LocalTime] = Arbitrary(dates.map(_.toLocalTime))
 

@@ -1,8 +1,8 @@
 package controllers.helper
 
+import java.time.{LocalDate, LocalDateTime, LocalTime}
 import java.util.UUID
 
-import org.joda.time.{DateTime, LocalDate, LocalTime}
 import play.api.libs.json._
 import play.api.mvc.{AnyContent, Request}
 
@@ -40,7 +40,7 @@ trait JsonParser {
 
   protected def uuid[A <: JsReadable](r: A): JsResult[UUID] = string(r).map(UUID.fromString)
 
-  protected def dateTime[A <: JsReadable](r: A)(implicit reads: Reads[DateTime]): JsResult[DateTime] = r.validate[DateTime]
+  protected def dateTime[A <: JsReadable](r: A)(implicit reads: Reads[LocalDateTime]): JsResult[LocalDateTime] = r.validate[LocalDateTime]
 
   protected def localTime[A <: JsReadable](r: A)(implicit reads: Reads[LocalTime]): JsResult[LocalTime] = r.validate[LocalTime]
 

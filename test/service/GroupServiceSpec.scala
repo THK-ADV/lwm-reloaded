@@ -1,10 +1,10 @@
 package service
 
+import java.time.LocalDateTime
 import java.util.UUID
 
 import base.TestBaseDefinition
 import models.LabworkApplication
-import org.joda.time.DateTime
 import org.scalatest.wordspec.AnyWordSpec
 
 import scala.util.Random
@@ -64,13 +64,13 @@ class GroupServiceSpec extends AnyWordSpec with TestBaseDefinition {
       )
 
       val applications = Vector(
-        LabworkApplication(labwork, users(0), Set(users(1)), DateTime.now),
-        LabworkApplication(labwork, users(1), Set(users(0), users(3)), DateTime.now),
-        LabworkApplication(labwork, users(2), Set(users(3)), DateTime.now),
-        LabworkApplication(labwork, users(3), Set(users(2), users(1)), DateTime.now),
-        LabworkApplication(labwork, users(4), Set(users(5)), DateTime.now),
-        LabworkApplication(labwork, users(5), Set(users(4)), DateTime.now),
-        LabworkApplication(labwork, users(6), Set.empty, DateTime.now)
+        LabworkApplication(labwork, users(0), Set(users(1)), LocalDateTime.now),
+        LabworkApplication(labwork, users(1), Set(users(0), users(3)), LocalDateTime.now),
+        LabworkApplication(labwork, users(2), Set(users(3)), LocalDateTime.now),
+        LabworkApplication(labwork, users(3), Set(users(2), users(1)), LocalDateTime.now),
+        LabworkApplication(labwork, users(4), Set(users(5)), LocalDateTime.now),
+        LabworkApplication(labwork, users(5), Set(users(4)), LocalDateTime.now),
+        LabworkApplication(labwork, users(6), Set.empty, LocalDateTime.now)
       )
 
       val sorted = GroupService.sort(applications)
@@ -84,7 +84,7 @@ class GroupServiceSpec extends AnyWordSpec with TestBaseDefinition {
 
       val labwork = UUID.randomUUID
       val users = ((0 until 100) map (_ => UUID.randomUUID)).toVector
-      val apps = users.map(id => LabworkApplication(labwork, id, Set.empty, DateTime.now))
+      val apps = users.map(id => LabworkApplication(labwork, id, Set.empty, LocalDateTime.now))
 
       def testCount(value: Int): Unit = {
         val count = Count(value)

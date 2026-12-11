@@ -1,11 +1,11 @@
 package dao
 
 import java.sql.{Date, Time}
+import java.time.LocalDate
 import java.util.UUID
 
 import database._
 import models._
-import org.joda.time.LocalDate
 import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 

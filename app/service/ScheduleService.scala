@@ -1,12 +1,13 @@
 package service
 
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 import javax.inject.Inject
 import models.{genesis, _}
 import models.genesis.{Conflict, ScheduleEntryGen, ScheduleGen}
 import models.helper.TimetableDateEntry
-import org.joda.time._
 import service.ScheduleService.{Crossover, Evaluator, Mutator}
 import utils.Evaluation._
 import utils.date.DateTimeOps._
@@ -97,8 +98,8 @@ object ScheduleService {
   )
 
   def collide(left: ScheduleEntryGen, right: ScheduleEntryGen): Boolean = {
-    val leftSlot = new Interval(left.date.toDateTime(left.start), left.date.toDateTime(left.end))
-    val rightSlot = new Interval(right.date.toDateTime(right.start), right.date.toDateTime(right.end))
+    val leftSlot = Interval(left.date, left.start, left.end)
+    val rightSlot = Interval(right.date, right.start, right.end)
 
     leftSlot.overlaps(rightSlot)
   }
@@ -123,7 +124,7 @@ final class ScheduleServiceImpl @Inject()(val pops: Int, val gens: Int, val elit
     g: Option[Int],
     e: Option[Int]
   ) = {
-    val entries = TimetableService.extrapolateTimetableByWeeks(ts, start, Weeks.weeksBetween(s.start, s.examStart), bs, aps, gs.size)
+    val entries = TimetableService.extrapolateTimetableByWeeks(ts, start, ChronoUnit.WEEKS.between(s.start, s.examStart), bs, aps, gs.size)
     val pop = population(p getOrElse pops, labwork, entries, gs)
 
     implicit val evalF: Evaluator = evaluation(cs, aps.size)

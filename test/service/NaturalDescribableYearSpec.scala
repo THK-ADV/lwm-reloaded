@@ -1,7 +1,9 @@
 package service
 
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
 import base.TestBaseDefinition
-import org.joda.time.LocalDate
 import org.scalatest.OptionValues
 import org.scalatest.wordspec.AnyWordSpec
 import service.actor.NaturalDescribableYear
@@ -37,9 +39,9 @@ class NaturalDescribableYearSpec extends AnyWordSpec with TestBaseDefinition wit
       year.long shouldBe "2018"
 
       val next = NaturalDescribableYear.parse("next")
-      val jodaNext = LocalDate.now.plusYears(1)
-      next.value.short shouldBe jodaNext.toString("yy")
-      next.value.long shouldBe jodaNext.toString("yyyy")
+      val nextYear = LocalDate.now.plusYears(1)
+      next.value.short shouldBe nextYear.format(DateTimeFormatter.ofPattern("yy"))
+      next.value.long shouldBe nextYear.format(DateTimeFormatter.ofPattern("yyyy"))
     }
   }
 }

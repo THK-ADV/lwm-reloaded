@@ -1,10 +1,11 @@
 package dao.helper
 
+import java.time.LocalDateTime
+
 import database.UniqueTable
 import models.UniqueDbEntity
-import org.joda.time.DateTime
 import slick.jdbc.PostgresProfile.api._
-import utils.date.DateTimeOps.DateTimeConverter
+import utils.date.DateTimeOps.LocalDateTimeConverter
 
 import scala.concurrent.Future
 
@@ -30,7 +31,7 @@ trait Updated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
       if (existing.id == entity.id && shouldUpdate(existing, entity))
         (for {
           u1 <- query.update(entity)
-          u2 <- query.map(_.lastModified).update(DateTime.now.timestamp)
+          u2 <- query.map(_.lastModified).update(LocalDateTime.now.timestamp)
         } yield u1 + u2).transactionally.map(_ => entity)
       else
         DBIO.failed(ModelAlreadyExists(entity, existing))

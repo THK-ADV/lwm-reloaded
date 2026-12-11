@@ -1,10 +1,12 @@
 package service.sheet
 
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
 import models.helper.EvaluationProperty
 import models.{Labwork, ReportCardEntryAtom, ReportCardEntryType, Student}
 import org.apache.commons.io.output.ByteArrayOutputStream
 import org.apache.poi.ss.usermodel.IndexedColors
-import org.joda.time.LocalDate
 
 import scala.util.Try
 
@@ -16,7 +18,7 @@ object ReportCardEntryExport extends DefaultExportTemplate {
   }
 
   private def today(): String =
-    LocalDate.now.toString("dd.MM.yy")
+    LocalDate.now.format(DateTimeFormatter.ofPattern("dd.MM.yy"))
 
   private def header(labwork: Labwork): SheetHeader =
     SheetHeader(labwork.label, "", today())

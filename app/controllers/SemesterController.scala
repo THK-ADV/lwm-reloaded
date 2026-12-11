@@ -3,12 +3,12 @@ package controllers
 import dao._
 import database.{SemesterDb, SemesterTable}
 import models.{Semester, SemesterProtocol}
-import org.joda.time.DateTime
 import play.api.libs.json.{Reads, Writes}
 import play.api.mvc.ControllerComponents
 import security.LWMRole.{Admin, EmployeeRole, StudentRole}
 import security.SecurityActionChain
 
+import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.{Inject, Singleton}
 import scala.util.{Failure, Success, Try}
@@ -34,7 +34,7 @@ final class SemesterController @Inject()(
 
   import SemesterController._
   import dao.SemesterDao._
-  import utils.date.DateTimeOps.{DateTimeConverter, LocalDateConverter, StringConverter}
+  import utils.date.DateTimeOps.{LocalDateTimeConverter, LocalDateConverter, StringConverter}
 
   override protected implicit val writes: Writes[Semester] = Semester.writes
 
@@ -60,7 +60,7 @@ final class SemesterController @Inject()(
       protocol.start.sqlDate,
       protocol.end.sqlDate,
       protocol.examStart.sqlDate,
-      DateTime.now.timestamp,
+      LocalDateTime.now.timestamp,
       None,
       existingId getOrElse UUID.randomUUID
     )

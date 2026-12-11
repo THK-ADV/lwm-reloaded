@@ -1,12 +1,12 @@
 package database
 
 import java.sql.Timestamp
+import java.time.LocalDateTime
 import java.util.UUID
 
 import models.{ReportCardEntryType, UniqueDbEntity}
-import org.joda.time.DateTime
 import slick.jdbc.PostgresProfile.api._
-import utils.date.DateTimeOps.DateTimeConverter
+import utils.date.DateTimeOps.LocalDateTimeConverter
 
 class ReportCardEntryTypeTable(tag: Tag) extends Table[ReportCardEntryTypeDb](tag, "REPORT_CARD_ENTRY_TYPE") with UniqueTable with EntryTypeTable {
   def bool = column[Option[Boolean]]("BOOL")
@@ -27,7 +27,7 @@ case class ReportCardEntryTypeDb(
   entryType: String,
   bool: Option[Boolean] = None,
   int: Int = 0,
-  lastModified: Timestamp = DateTime.now.timestamp,
+  lastModified: Timestamp = LocalDateTime.now.timestamp,
   invalidated: Option[Timestamp] = None,
   id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {

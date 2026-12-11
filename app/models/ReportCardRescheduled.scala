@@ -1,7 +1,7 @@
 package models
 
+import java.time.{LocalDate, LocalDateTime, LocalTime}
 import java.util.UUID
-import org.joda.time.{DateTime, LocalDate, LocalTime}
 import play.api.libs.functional.syntax._
 import play.api.libs.json.{JsPath, Json, Reads, Writes}
 import utils.date.DateTimeJsonFormatter._
@@ -14,7 +14,7 @@ case class ReportCardRescheduled(
   end: LocalTime,
   room: UUID,
   reason: Option[String] = None,
-  lastModified: DateTime,
+  lastModified: LocalDateTime,
   id: UUID = UUID.randomUUID
 ) extends ReportCardRescheduledLike
 
@@ -32,7 +32,7 @@ case class ReportCardRescheduledAtom(date: LocalDate,
   end: LocalTime,
   room: Room,
   reason: Option[String],
-  lastModified: DateTime,
+  lastModified: LocalDateTime,
   id: UUID
 ) extends ReportCardRescheduledLike
 
@@ -60,7 +60,7 @@ object ReportCardRescheduledAtom {
       (JsPath \ "end").write[LocalTime] and
       (JsPath \ "room").write[Room](using Room.writes) and
       (JsPath \ "reason").writeNullable[String] and
-      (JsPath \ "lastModified").write[DateTime] and
+      (JsPath \ "lastModified").write[LocalDateTime] and
       (JsPath \ "id").write[UUID]
     ) (Tuple.fromProductTyped[ReportCardRescheduledAtom])
 }
