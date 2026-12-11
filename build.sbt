@@ -1,3 +1,9 @@
+addCommandAlias("format", "scalafixAll; scalafmtAll")
+
+ThisBuild / scalaVersion      := "3.10.1"
+ThisBuild / semanticdbEnabled := true
+ThisBuild / scalacOptions += "-Wunused:imports"
+
 lazy val slickVersion = "3.6.1"
 lazy val mailVersion = "10.1.0"
 
@@ -7,7 +13,6 @@ lazy val root = (project in file("."))
     name := "lwm-reloaded",
     version := "1.0",
     organization := "lwm",
-    scalaVersion := "3.10.1",
     maintainer := "alexander.dobrynin@th-koeln.de",
     libraryDependencies ++= Seq(guice, ws),
     libraryDependencies ++= lwmDependencies,
