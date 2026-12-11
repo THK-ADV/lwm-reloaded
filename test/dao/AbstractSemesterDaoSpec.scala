@@ -1,10 +1,11 @@
 package dao
 
+import java.time.LocalDate
 import java.util.UUID
 
-import database.{SemesterDb, SemesterTable}
+import database.SemesterDb
+import database.SemesterTable
 import models.Semester
-import org.joda.time.LocalDate
 import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
@@ -14,9 +15,9 @@ final class AbstractSemesterDaoSpec extends AbstractDaoSpec[SemesterTable, Semes
   import AbstractDaoSpec._
   import utils.date.DateTimeOps._
 
-  override protected def name: String = "semester"
+  protected override def name: String = "semester"
 
-  override protected val dbEntity: SemesterDb = SemesterDb(
+  protected override val dbEntity: SemesterDb = SemesterDb(
     "label",
     "abbrev",
     LocalDate.parse("2017-01-01").sqlDate,
@@ -24,25 +25,25 @@ final class AbstractSemesterDaoSpec extends AbstractDaoSpec[SemesterTable, Semes
     LocalDate.parse("2017-01-03").sqlDate
   )
 
-  override protected val invalidDuplicateOfDbEntity: SemesterDb = {
+  protected override val invalidDuplicateOfDbEntity: SemesterDb = {
     dbEntity.copy(id = UUID.randomUUID)
   }
 
-  override protected val invalidUpdateOfDbEntity: SemesterDb = {
+  protected override val invalidUpdateOfDbEntity: SemesterDb = {
     dbEntity.copy(label = "updated", start = LocalDate.now.sqlDate)
   }
 
-  override protected val validUpdateOnDbEntity: SemesterDb = {
+  protected override val validUpdateOnDbEntity: SemesterDb = {
     dbEntity.copy(abbreviation = "updated", examStart = LocalDate.now.sqlDate)
   }
 
-  override protected val dbEntities: List[SemesterDb] = semesters
+  protected override val dbEntities: List[SemesterDb] = semesters
 
-  override protected val dependencies: DBIOAction[Unit, NoStream, Write] = DBIO.seq()
+  protected override val dependencies: DBIOAction[Unit, NoStream, Write] = DBIO.seq()
 
-  override protected val lwmAtom: Semester = dbEntity.toUniqueEntity
+  protected override val lwmAtom: Semester = dbEntity.toUniqueEntity
 
-  override protected val dao: SemesterDao = app.injector.instanceOf(classOf[SemesterDao])
+  protected override val dao: SemesterDao = app.injector.instanceOf(classOf[SemesterDao])
 
-  override protected def bindings: Seq[GuiceableModule] = Seq.empty
+  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

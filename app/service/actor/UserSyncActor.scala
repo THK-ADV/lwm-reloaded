@@ -1,14 +1,22 @@
 package service.actor
 
-import akka.actor.{Actor, ActorLogging, ActorRef, ActorSystem, Props}
-import akka.pattern.ask
-import akka.util.Timeout
+import scala.concurrent.duration.DurationInt
+import scala.concurrent.duration.FiniteDuration
+import scala.concurrent.Await
+import scala.concurrent.Future
+import scala.util.Failure
+import scala.util.Success
+import scala.util.Try
+
+import org.apache.pekko.actor.Actor
+import org.apache.pekko.actor.ActorLogging
+import org.apache.pekko.actor.ActorRef
+import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.actor.Props
+import org.apache.pekko.pattern.ask
+import org.apache.pekko.util.Timeout
 import models.User
 import service.UserSyncService
-
-import scala.concurrent.duration.{DurationInt, FiniteDuration}
-import scala.concurrent.{Await, Future}
-import scala.util.{Failure, Success, Try}
 
 object UserSyncActor {
 
@@ -39,9 +47,10 @@ object UserSyncActor {
 
     import context.dispatcher
 
-    override def receive = { case Go(users) =>
-      println("user sync started")
-      sync(users)
+    override def receive = {
+      case Go(users) =>
+        println("user sync started")
+        sync(users)
     }
 
     private def sync(users: List[User]): Unit = {
@@ -61,15 +70,13 @@ object UserSyncActor {
     }
   }
 
-  private class SyncActor(private val userSyncService: UserSyncService)
-      extends Actor
-      with ActorLogging {
+  private class SyncActor(private val userSyncService: UserSyncService) extends Actor with ActorLogging {
 
     override def receive = {
       case Sync(user) =>
         println(s"syncing ${user.systemId} ...")
         sync(user)
-        sender ! Unit
+        sender() ! ()
       case Finish =>
         println("user sync finished")
         context.stop(self)

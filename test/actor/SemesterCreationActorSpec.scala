@@ -1,30 +1,34 @@
 package actor
 
-import akka.actor.ActorSystem
-import akka.testkit.{ImplicitSender, TestKit}
-import base.TestBaseDefinition
-import dao.{AbstractDaoSpec, SemesterDao}
-import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.when
-import org.scalatest.WordSpecLike
-import org.scalatest.mockito.MockitoSugar._
-import service.SemesterService
-import service.actor.SemesterCreationActor.{CreationRequestAsync, CreationRequestSync}
-import service.actor.{NaturalDescribableYear, SemesterCreationActor}
-
 import scala.concurrent.Future
 import scala.util.Success
 
+import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.testkit.ImplicitSender
+import org.apache.pekko.testkit.TestKit
+import base.TestBaseDefinition
+import dao.AbstractDaoSpec
+import dao.SemesterDao
+import org.mockito.ArgumentMatchers.any
+import org.mockito.Mockito.when
+import org.scalatest.wordspec.AnyWordSpecLike
+import org.scalatestplus.mockito.MockitoSugar._
+import service.actor.NaturalDescribableYear
+import service.actor.SemesterCreationActor
+import service.actor.SemesterCreationActor.CreationRequestAsync
+import service.actor.SemesterCreationActor.CreationRequestSync
+import service.SemesterService
+
 class SemesterCreationActorSpec
-  extends TestKit(ActorSystem("SemesterCreationActorSpec"))
-    with WordSpecLike
+    extends TestKit(ActorSystem("SemesterCreationActorSpec"))
+    with AnyWordSpecLike
     with TestBaseDefinition
     with ImplicitSender {
 
-  val semesterDao = mock[SemesterDao]
+  val semesterDao     = mock[SemesterDao]
   val semesterService = new SemesterService(semesterDao)
 
-  override def afterAll: Unit = {
+  override def afterAll(): Unit = {
     TestKit.shutdownActorSystem(system)
   }
 

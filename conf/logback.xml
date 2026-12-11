@@ -1,5 +1,5 @@
 <configuration>
-    <conversionRule conversionWord="coloredLevel" converterClass="play.api.libs.logback.ColoredLevel"/>
+    <conversionRule conversionWord="coloredLevel" class="play.api.libs.logback.ColoredLevel"/>
 
     <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
         <file>${application.home:-.}/logs/application.log</file>
@@ -22,10 +22,10 @@
             <!-- keep 60 days worth of history -->
             <maxHistory>60</maxHistory>
         </rollingPolicy>
+        <!-- this quadruples logging throughput -->
+        <immediateFlush>false</immediateFlush>
         <encoder>
             <pattern>%date{yyyy-MM-dd HH:mm:ss ZZZZ} %message%n</pattern>
-            <!-- this quadruples logging throughput -->
-            <immediateFlush>false</immediateFlush>
         </encoder>
     </appender>
 

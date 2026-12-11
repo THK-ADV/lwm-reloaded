@@ -1,17 +1,17 @@
 package utils.date
 
-import org.joda.time.LocalDate
-import org.joda.time.format.DateTimeFormat
+import java.time.format.DateTimeFormatter
+import java.time.LocalDate
 
 import scala.util.Try
 
 trait DateTimeFormatterPattern {
-  lazy val dateTimePattern = "yyyy-MM-dd'T'HH:mm"
-  lazy val datePattern = "yyyy-MM-dd"
-  lazy val timePattern = "HH:mm:ss"
-  lazy val dateTimeFormatter = DateTimeFormat.forPattern(dateTimePattern)
-  lazy val dateFormatter = DateTimeFormat.forPattern(datePattern)
-  lazy val timeFormatter = DateTimeFormat.forPattern(timePattern)
+  lazy val dateTimePattern   = "yyyy-MM-dd'T'HH:mm"
+  lazy val datePattern       = "yyyy-MM-dd"
+  lazy val timePattern       = "HH:mm:ss"
+  lazy val dateTimeFormatter = DateTimeFormatter.ofPattern(dateTimePattern)
+  lazy val dateFormatter     = DateTimeFormatter.ofPattern(datePattern)
+  lazy val timeFormatter     = DateTimeFormatter.ofPattern(timePattern)
 
-  def localDate(pattern: String): Option[LocalDate] = Try(dateFormatter.parseLocalDate(pattern)).toOption
+  def localDate(pattern: String): Option[LocalDate] = Try(LocalDate.parse(pattern, dateFormatter)).toOption
 }

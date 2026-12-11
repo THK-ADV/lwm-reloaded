@@ -1,10 +1,17 @@
 package keycloakapi
 
-import play.api.libs.json.{JsError, JsResult, JsSuccess, JsValue}
-import play.api.libs.ws.WSClient
+import javax.inject.Inject
+import javax.inject.Singleton
 
-import javax.inject.{Inject, Singleton}
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
+
+import play.api.libs.json.JsError
+import play.api.libs.json.JsResult
+import play.api.libs.json.JsSuccess
+import play.api.libs.json.JsValue
+import play.api.libs.ws.DefaultBodyWritables.writeableOf_urlEncodedSimpleForm
+import play.api.libs.ws.WSClient
 
 @Singleton
 class KeycloakApiService @Inject() (
@@ -18,11 +25,12 @@ class KeycloakApiService @Inject() (
   private def usersUrl =
     s"${config.keycloakBaseUrl}/auth/admin/realms/${config.realm}/users"
 
-  private def authPayload = Map(
-    "grant_type" -> "client_credentials",
-    "client_secret" -> config.adminCliClientSecret,
-    "client_id" -> config.adminCliClientId
-  )
+  private def authPayload =
+    Map(
+      "grant_type"    -> "client_credentials",
+      "client_secret" -> config.adminCliClientSecret,
+      "client_id"     -> config.adminCliClientId
+    )
 
   def parseBearerToken(js: JsValue): Future[String] =
     (js \ "access_token").validate[String] match {
@@ -39,7 +47,7 @@ class KeycloakApiService @Inject() (
     ws
       .url(authUrl)
       .withHttpHeaders(
-        "Accept" -> "application/json",
+        "Accept"       -> "application/json",
         "Content-Type" -> "application/x-www-form-urlencoded"
       )
       .post(authPayload)
@@ -50,7 +58,7 @@ class KeycloakApiService @Inject() (
       ws.url(usersUrl)
         .withHttpHeaders(
           "Authorization" -> token,
-          "Content-Type" -> "application/json"
+          "Content-Type"  -> "application/json"
         )
         .withQueryStringParameters("username" -> username(user))
         .get()

@@ -2,7 +2,8 @@ package dao
 
 import java.util.UUID
 
-import database.{DegreeDb, DegreeTable}
+import database.DegreeDb
+import database.DegreeTable
 import models.Degree
 import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
@@ -11,23 +12,23 @@ import slick.jdbc.PostgresProfile.api._
 final class DegreeDaoSpec extends AbstractDaoSpec[DegreeTable, DegreeDb, Degree] {
   import AbstractDaoSpec.degrees
 
-  override protected val dao: DegreeDao = app.injector.instanceOf(classOf[DegreeDao])
+  protected override val dao: DegreeDao = app.injector.instanceOf(classOf[DegreeDao])
 
-  override protected def name: String = "degree"
+  protected override def name: String = "degree"
 
-  override protected val dbEntity: DegreeDb = DegreeDb("label", "abbrev")
+  protected override val dbEntity: DegreeDb = DegreeDb("label", "abbrev")
 
-  override protected val invalidDuplicateOfDbEntity: DegreeDb = dbEntity.copy(id = UUID.randomUUID)
+  protected override val invalidDuplicateOfDbEntity: DegreeDb = dbEntity.copy(id = UUID.randomUUID)
 
-  override protected val invalidUpdateOfDbEntity: DegreeDb = dbEntity.copy("new label", "new abbrev")
+  protected override val invalidUpdateOfDbEntity: DegreeDb = dbEntity.copy("new label", "new abbrev")
 
-  override protected val validUpdateOnDbEntity: DegreeDb = dbEntity.copy("new label")
+  protected override val validUpdateOnDbEntity: DegreeDb = dbEntity.copy("new label")
 
-  override protected val dbEntities: List[DegreeDb] = degrees
+  protected override val dbEntities: List[DegreeDb] = degrees
 
-  override protected val lwmAtom: Degree = dbEntity.toUniqueEntity
+  protected override val lwmAtom: Degree = dbEntity.toUniqueEntity
 
-  override protected def bindings: Seq[GuiceableModule] = Seq.empty
+  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
-  override protected val dependencies: DBIOAction[Unit, NoStream, Write] = DBIO.seq()
+  protected override val dependencies: DBIOAction[Unit, NoStream, Write] = DBIO.seq()
 }

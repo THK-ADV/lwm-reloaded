@@ -1,9 +1,10 @@
 package models
 
-import database.helper.LdapUserStatus
-import play.api.libs.json.{Json, Writes}
-
 import java.util.UUID
+
+import database.helper.LdapUserStatus
+import play.api.libs.json.Json
+import play.api.libs.json.Writes
 
 case class Employee(
     systemId: String,

@@ -10,7 +10,14 @@ sealed trait AssignmentEntryLike extends UniqueEntity {
   def labworkId: UUID
 }
 
-case class AssignmentEntry(labwork: UUID, index: Int, label: String, types: Set[AssignmentEntryType], duration: Int, id: UUID) extends AssignmentEntryLike {
+case class AssignmentEntry(
+    labwork: UUID,
+    index: Int,
+    label: String,
+    types: Set[AssignmentEntryType],
+    duration: Int,
+    id: UUID
+) extends AssignmentEntryLike {
   override def labworkId = labwork
 }
 
@@ -18,7 +25,14 @@ case class AssignmentEntryProtocol(labwork: UUID, label: String, types: Set[Assi
 
 case class AssignmentEntryType(entryType: String)
 
-case class AssignmentEntryAtom(labwork: Labwork, index: Int, label: String, types: Set[AssignmentEntryType], duration: Int, id: UUID) extends AssignmentEntryLike {
+case class AssignmentEntryAtom(
+    labwork: Labwork,
+    index: Int,
+    label: String,
+    types: Set[AssignmentEntryType],
+    duration: Int,
+    id: UUID
+) extends AssignmentEntryLike {
   override def labworkId = labwork.id
 }
 
@@ -31,32 +45,32 @@ object AssignmentEntry {
 }
 
 object AssignmentEntryAtom {
-  implicit val writes: Writes[AssignmentEntryAtom] = (
-    (JsPath \ "labwork").write[Labwork](Labwork.writes) and
-      (JsPath \ "index").write[Int] and
-      (JsPath \ "label").write[String] and
-      (JsPath \ "types").writeSet[AssignmentEntryType] and
-      (JsPath \ "duration").write[Int] and
-      (JsPath \ "id").write[UUID]
-    ) (unlift(AssignmentEntryAtom.unapply))
+  implicit val writes: Writes[AssignmentEntryAtom] =
+    (JsPath \ "labwork")
+      .write[Labwork](using Labwork.writes)
+      .and((JsPath \ "index").write[Int])
+      .and((JsPath \ "label").write[String])
+      .and((JsPath \ "types").writeSet[AssignmentEntryType])
+      .and((JsPath \ "duration").write[Int])
+      .and((JsPath \ "id").write[UUID])(Tuple.fromProductTyped[AssignmentEntryAtom])
 
 }
 
 object AssignmentEntryLike {
 
   implicit val writes: Writes[AssignmentEntryLike] = {
-    case normal: AssignmentEntry => Json.toJson(normal)(AssignmentEntry.writes)
-    case atom: AssignmentEntryAtom => Json.toJson(atom)(AssignmentEntryAtom.writes)
+    case normal: AssignmentEntry   => Json.toJson(normal)(using AssignmentEntry.writes)
+    case atom: AssignmentEntryAtom => Json.toJson(atom)(using AssignmentEntryAtom.writes)
   }
 }
 
 object AssignmentEntryType {
 
-  lazy val all = Set(Attendance, Certificate, Bonus, Supplement)
-  lazy val Attendance = AssignmentEntryType("Anwesenheitspflichtig")
+  lazy val all         = Set(Attendance, Certificate, Bonus, Supplement)
+  lazy val Attendance  = AssignmentEntryType("Anwesenheitspflichtig")
   lazy val Certificate = AssignmentEntryType("Testat")
-  lazy val Bonus = AssignmentEntryType("Bonus")
-  lazy val Supplement = AssignmentEntryType("Zusatzleistung")
+  lazy val Bonus       = AssignmentEntryType("Bonus")
+  lazy val Supplement  = AssignmentEntryType("Zusatzleistung")
 
   implicit val reads: Reads[AssignmentEntryType] = Json.reads[AssignmentEntryType]
 

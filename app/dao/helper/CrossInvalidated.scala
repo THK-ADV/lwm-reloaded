@@ -2,16 +2,17 @@ package dao.helper
 
 import java.util.UUID
 
-import dao.AbstractDao
+import scala.concurrent.Future
+
 import dao.helper.TableFilter.labworkFilter
-import database.{LabworkIdTable, UniqueTable}
+import dao.AbstractDao
+import database.LabworkIdTable
+import database.UniqueTable
 import models.UniqueDbEntity
 import slick.jdbc.PostgresProfile.api._
 
-import scala.concurrent.Future
-
-trait CrossInvalidated[T <: Table[DbModel] with UniqueTable with LabworkIdTable, DbModel <: UniqueDbEntity] {
-  self: AbstractDao[T, DbModel, _] =>
+trait CrossInvalidated[T <: Table[DbModel] & UniqueTable & LabworkIdTable, DbModel <: UniqueDbEntity] {
+  self: AbstractDao[T, DbModel, ?] =>
 
   def invalidateByLabwork(labwork: UUID): Future[List[DbModel]] = {
     val action = for {

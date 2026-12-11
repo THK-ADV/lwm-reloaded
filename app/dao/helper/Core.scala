@@ -1,8 +1,8 @@
 package dao.helper
 
-import slick.jdbc.PostgresProfile.api._
-
 import scala.concurrent.ExecutionContext
+
+import slick.jdbc.PostgresProfile.api._
 
 trait Core {
   def db: Database

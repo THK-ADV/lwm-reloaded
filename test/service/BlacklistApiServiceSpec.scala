@@ -1,13 +1,15 @@
 package service
 
+import java.time.LocalDateTime
+
 import base.TestBaseDefinition
 import models.Blacklist
-import org.joda.time.DateTime
-import org.scalatest.WordSpec
-import org.scalatest.time.{Seconds, Span}
+import org.scalatest.time.Seconds
+import org.scalatest.time.Span
+import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 
-final class BlacklistApiServiceSpec extends WordSpec with TestBaseDefinition with GuiceOneAppPerSuite {
+final class BlacklistApiServiceSpec extends AnyWordSpec with TestBaseDefinition with GuiceOneAppPerSuite {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
@@ -16,8 +18,8 @@ final class BlacklistApiServiceSpec extends WordSpec with TestBaseDefinition wit
   "A BlacklistApiServiceSpec" should {
 
     "fetch blacklists from an external api" in {
-      import utils.date.DateTimeOps.{SqlDateConverter, SqlTimeConverter}
-      val year = DateTime.now.getYear
+      import utils.date.DateTimeOps.{ SqlDateConverter, SqlTimeConverter }
+      val year = LocalDateTime.now.getYear
 
       val future = blacklistService.fetchLegalHolidays(year)
       whenReady(future, timeout(Span(5, Seconds))) { result =>

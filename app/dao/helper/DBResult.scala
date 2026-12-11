@@ -13,5 +13,3 @@ object DBResult {
   case class Updated[A <: UniqueDbEntity](entity: A) extends DBResult[A]
 
 }
-
-

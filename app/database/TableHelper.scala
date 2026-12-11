@@ -1,14 +1,15 @@
 package database
 
-import java.sql.{Date, Time, Timestamp}
+import java.sql.Date
+import java.sql.Time
+import java.sql.Timestamp
 import java.util.UUID
 
 import slick.jdbc.PostgresProfile.api._
 import slick.lifted.Rep
-import utils.date.DateTimeOps._
 
 trait UniqueTable {
-  self: Table[_] =>
+  self: Table[?] =>
   def id = column[UUID]("ID", O.PrimaryKey)
 
   def invalidated = column[Option[Timestamp]]("INVALIDATED")
@@ -21,7 +22,7 @@ trait UniqueTable {
 }
 
 trait UserIdTable {
-  self: Table[_] =>
+  self: Table[?] =>
 
   protected def userColumnName: String
 
@@ -31,7 +32,7 @@ trait UserIdTable {
 }
 
 trait LabworkIdTable {
-  self: Table[_] =>
+  self: Table[?] =>
   def labwork = column[UUID]("LABWORK")
 
   def labworkFk = foreignKey("LABWORKS_fkey", labwork, TableQuery[LabworkTable])(_.id)
@@ -46,21 +47,21 @@ trait LabworkIdTable {
 }
 
 trait RoomIdTable {
-  self: Table[_] =>
+  self: Table[?] =>
   def room = column[UUID]("ROOM")
 
   def roomFk = foreignKey("ROOMS_fkey", room, TableQuery[RoomTable])(_.id)
 }
 
 trait TimetableIdTable {
-  self: Table[_] =>
+  self: Table[?] =>
   def timetable = column[UUID]("TIMETABLE")
 
   def timetableFk = foreignKey("TIMETABLES_fkey", timetable, TableQuery[TimetableTable])(_.id)
 }
 
 trait ReportCardEntryIdTable {
-  self: Table[_] =>
+  self: Table[?] =>
   def reportCardEntry = column[UUID]("REPORT_CARD_ENTRY")
 
   def reportCardEntryFk = foreignKey("REPORT_CARD_ENTRY_fkey", reportCardEntry, TableQuery[ReportCardEntryTable])(_.id)
@@ -69,34 +70,34 @@ trait ReportCardEntryIdTable {
 }
 
 trait LabelTable {
-  self: Table[_] =>
+  self: Table[?] =>
   def label = column[String]("LABEL")
 }
 
 trait DescriptionTable {
-  self: Table[_] =>
+  self: Table[?] =>
   def description = column[String]("DESCRIPTION")
 }
 
 trait AbbreviationTable {
-  self: Table[_] =>
+  self: Table[?] =>
   def abbreviation = column[String]("ABBREVIATION")
 }
 
 trait EntryTypeTable {
-  self: Table[_] =>
+  self: Table[?] =>
   def entryType = column[String]("ENTRY_TYPE")
 }
 
 trait EntryTypeLikeTable {
-  self: Table[_] =>
+  self: Table[?] =>
   def bool = column[Boolean]("BOOL")
 
   def int = column[Int]("INT")
 }
 
 trait DateStartEndTable {
-  self: Table[_] =>
+  self: Table[?] =>
   def date = column[Date]("DATE")
 
   def start = column[Time]("START")
@@ -105,7 +106,7 @@ trait DateStartEndTable {
 }
 
 trait GroupIdTable {
-  self: Table[_] =>
+  self: Table[?] =>
   def group = column[UUID]("GROUP")
 
   def groupFk = foreignKey("GROUP_fkey", group, TableQuery[GroupTable])(_.id)

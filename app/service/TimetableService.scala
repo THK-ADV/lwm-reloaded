@@ -1,47 +1,58 @@
 package service
 
+import java.time.LocalDate
 import java.util.UUID
 
-import dao.{BlacklistDao, TimetableDao}
-import database.{BlacklistDb, TimetableDb}
-import models.helper.{TimetableDateEntry, Weekday}
-import models.{helper, _}
-import org.joda.time.{Interval, LocalDate, Weeks}
-import utils.date.DateTimeOps._
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
 
-import scala.concurrent.{ExecutionContext, Future}
+import dao.BlacklistDao
+import dao.TimetableDao
+import database.BlacklistDb
+import database.TimetableDb
+import models._
+import models.helper
+import models.helper.TimetableDateEntry
+import models.helper.Weekday
+import utils.date.DateTimeOps._
 
 object TimetableService { // TODO DI
 
-  def withoutBlacklists(entries: Vector[TimetableDateEntry], blacklists: Vector[Blacklist]): Vector[TimetableDateEntry] = {
+  def withoutBlacklists(
+      entries: Vector[TimetableDateEntry],
+      blacklists: Vector[Blacklist]
+  ): Vector[TimetableDateEntry] = {
     entries.filterNot { e =>
-      val entry = new Interval(e.date.toDateTime(e.start), e.date.toDateTime(e.end))
+      val entry = Interval(e.date, e.start, e.end)
 
       blacklists.exists { b =>
-        val blacklist = new Interval(b.date.toDateTime(b.start), b.date.toDateTime(b.end))
+        val blacklist = Interval(b.date, b.start, b.end)
 
-        entry overlaps blacklist
+        entry.overlaps(blacklist)
       }
     }
   }
 
   @scala.annotation.tailrec
   def extrapolateTimetableByWeeks(
-    entries: Vector[TimetableEntry],
-    start: LocalDate,
-    weeks: Weeks,
-    blacklists: Vector[Blacklist],
-    assignments: Vector[AssignmentEntry],
-    groupSize: Int): Vector[TimetableDateEntry] = {
+      entries: Vector[TimetableEntry],
+      start: LocalDate,
+      weeks: Long,
+      blacklists: Vector[Blacklist],
+      assignments: Vector[AssignmentEntry],
+      groupSize: Int
+  ): Vector[TimetableDateEntry] = {
     val appointments = assignments.size * groupSize
-    val schemaWeek = entries.map { entry =>
+    val schemaWeek   = entries.map { entry =>
       val weekday = Weekday.toDay(entry.dayIndex)
       helper.TimetableDateEntry(weekday, weekday.sync(start), entry.start, entry.end, entry.room, entry.supervisor)
     }
 
-    val extrapolated = (0 until weeks.getWeeks).foldLeft(Vector.empty[TimetableDateEntry]) {
+    val extrapolated = (0L until weeks).foldLeft(Vector.empty[TimetableDateEntry]) {
       case (vec, week) =>
-        val nextWeek = schemaWeek.map(e => TimetableDateEntry(e.weekday, e.date.plusWeeks(week), e.start, e.end, e.room, e.supervisor))
+        val nextWeek = schemaWeek.map(e =>
+          TimetableDateEntry(e.weekday, e.date.plusWeeks(week), e.start, e.end, e.room, e.supervisor)
+        )
         vec ++ nextWeek
     }
 
@@ -49,28 +60,38 @@ object TimetableService { // TODO DI
 
     takeAppointments(filtered, assignments, groupSize) match {
       case enough if enough.size >= appointments => enough
-      case _ => extrapolateTimetableByWeeks(entries, start, weeks plus Weeks.ONE, blacklists, assignments, groupSize)
+      case _                                     => extrapolateTimetableByWeeks(entries, start, weeks + 1, blacklists, assignments, groupSize)
     }
   }
 
-  private def takeAppointments(entries: Vector[TimetableDateEntry], assignments: Vector[AssignmentEntry], groupSize: Int): Vector[TimetableDateEntry] = {
-    val sorted = entries.sortBy(toLocalDateTime)
-    val initial = sorted.take(groupSize)
+  private def takeAppointments(
+      entries: Vector[TimetableDateEntry],
+      assignments: Vector[AssignmentEntry],
+      groupSize: Int
+  ): Vector[TimetableDateEntry] = {
+    val sorted    = entries.sortBy(toLocalDateTime)
+    val initial   = sorted.take(groupSize)
     val remaining = sorted.drop(groupSize)
 
-    assignments.sortBy(_.index).drop(1).foldLeft((remaining, initial)) {
-      case ((e, vec), ae) =>
-        val skip = groupSize * (ae.duration - 1)
-        val remain = e.drop(skip)
+    assignments
+      .sortBy(_.index)
+      .drop(1)
+      .foldLeft((remaining, initial)) {
+        case ((e, vec), ae) =>
+          val skip   = groupSize * (ae.duration - 1)
+          val remain = e.drop(skip)
 
-        (remain.drop(groupSize), vec ++ remain.take(groupSize))
-    }._2
+          (remain.drop(groupSize), vec ++ remain.take(groupSize))
+      }
+      ._2
   }
 
   def removeBlacklistFromTimetable(
-    blacklistDao: BlacklistDao,
-    timetableDao: TimetableDao
-  )(blacklistId: UUID, timetableId: UUID)(implicit executionContext: ExecutionContext): Future[(Timetable, Option[Blacklist])] = {
+      blacklistDao: BlacklistDao,
+      timetableDao: TimetableDao
+  )(blacklistId: UUID, timetableId: UUID)(
+      implicit executionContext: ExecutionContext
+  ): Future[(Timetable, Option[Blacklist])] = {
     def isLocalBlacklist(blacklist: Blacklist, timetable: Timetable) =
       if (timetable.localBlacklist.contains(blacklistId))
         Future.unit
@@ -81,15 +102,16 @@ object TimetableService { // TODO DI
       def removeRelationShip() = {
         import utils.date.DateTimeOps.LocalDateConverter
 
-        def toTimetableDb = TimetableDb(
-          timetable.labwork,
-          timetable.entries,
-          timetable.start.sqlDate,
-          timetable.localBlacklist - blacklist.id,
-          id = timetable.id
-        )
+        def toTimetableDb =
+          TimetableDb(
+            timetable.labwork,
+            timetable.entries,
+            timetable.start.sqlDate,
+            timetable.localBlacklist - blacklist.id,
+            id = timetable.id
+          )
 
-        timetableDao update toTimetableDb
+        timetableDao.update(toTimetableDb)
       }
 
       if (blacklist.global)
@@ -109,7 +131,7 @@ object TimetableService { // TODO DI
       blacklist = maybeBlacklist.get
       timetable = maybeTimetable.get.asInstanceOf[Timetable]
 
-      _ <- isLocalBlacklist(blacklist, timetable)
+      _      <- isLocalBlacklist(blacklist, timetable)
       (t, b) <- remove(blacklist, timetable)
     } yield (t.toUniqueEntity, b.map(_.toUniqueEntity))
   }

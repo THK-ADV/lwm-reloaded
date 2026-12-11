@@ -1,14 +1,19 @@
 package service
 
 import java.util.UUID
-
-import dao.AssignmentEntryDao
-import dao.helper.TableFilter.labworkFilter
-import database.{AssignmentEntryDb, AssignmentEntryTypeDb}
 import javax.inject.Inject
-import models.{AssignmentEntry, AssignmentEntryAtom, AssignmentEntryLike, AssignmentEntryProtocol}
 
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
+
+import dao.helper.TableFilter.labworkFilter
+import dao.AssignmentEntryDao
+import database.AssignmentEntryDb
+import database.AssignmentEntryTypeDb
+import models.AssignmentEntry
+import models.AssignmentEntryAtom
+import models.AssignmentEntryLike
+import models.AssignmentEntryProtocol
 
 trait AssignmentEntryService {
   implicit def ctx: ExecutionContext
@@ -32,9 +37,9 @@ trait AssignmentEntryService {
     def toAssignmentEntry(e: AssignmentEntryLike): AssignmentEntry = e.asInstanceOf[AssignmentEntry]
 
     for {
-      current <- dao.count(List(AssignmentEntryDao.labworkFilter(destLabwork))) if current == 0
+      current  <- dao.count(List(AssignmentEntryDao.labworkFilter(destLabwork))) if current == 0
       template <- dao.get(List(AssignmentEntryDao.labworkFilter(srcLabwork)), atomic = false) if template.nonEmpty
-      entries = template.map(toAssignmentEntry _ andThen toDbModel)
+      entries = template.map(toAssignmentEntry.andThen(toDbModel))
       result <- dao.createMany(entries.toList)
     } yield result.map(_.toUniqueEntity)
   }
@@ -56,18 +61,18 @@ trait AssignmentEntryService {
 
   // TODO care: reportCardEntries are not changed along assignment entries
   def insert(p: AssignmentEntryProtocol, index: Int): Future[Seq[AssignmentEntryLike]] = {
-    def insert[A](list: List[A], i: Int, value: A): List[A] = list match { // TODO move to ops
-      case head :: tail if i > 0 => head :: insert(tail, i - 1, value)
-      case _ => value :: list
-    }
+    def insert[A](list: List[A], i: Int, value: A): List[A] =
+      list match { // TODO move to ops
+        case head :: tail if i > 0 => head :: insert(tail, i - 1, value)
+        case _                     => value :: list
+      }
 
     for {
-      xs <- dao.get(List(labworkFilter(p.labwork)), atomic = false).map(_.map(_.asInstanceOf[AssignmentEntry]).toList)
+      xs           <- dao.get(List(labworkFilter(p.labwork)), atomic = false).map(_.map(_.asInstanceOf[AssignmentEntry]).toList)
       freshCreated <- create(p)
-      reorderedIndices = insert(xs.sortBy(_.index), index, freshCreated)
-        .zipWithIndex
+      reorderedIndices = insert(xs.sortBy(_.index), index, freshCreated).zipWithIndex
         .map(t => (t._1.id, t._2))
-      _ <- dao.db.run(dao.updateIndices(reorderedIndices))
+      _       <- dao.db.run(dao.updateIndices(reorderedIndices))
       updated <- dao.get(List(labworkFilter(p.labwork)), atomic = false)
     } yield updated
   }
@@ -77,7 +82,7 @@ trait AssignmentEntryService {
       all <- dao.withSameLabworkAs(id)
       indices = reorderIndices(all.toList, id)
       deleted <- dao.invalidateSingle(id)
-      _ <- dao.updateIndices(indices)
+      _       <- dao.updateIndices(indices)
     } yield deleted.toUniqueEntity
 
     dao.transaction(query)
@@ -102,7 +107,7 @@ trait AssignmentEntryService {
     dao.getSingle(id, atomic = false).map(_.map(_.asInstanceOf[AssignmentEntry]))
 
   final def dbModel(p: AssignmentEntryProtocol, index: Int, id: Option[UUID]): AssignmentEntryDb = {
-    val uuid = id getOrElse UUID.randomUUID
+    val uuid = id.getOrElse(UUID.randomUUID)
 
     AssignmentEntryDb(
       p.labwork,
@@ -115,7 +120,7 @@ trait AssignmentEntryService {
   }
 }
 
-final class AssignmentEntryServiceImpl @Inject()(
-                                                  val dao: AssignmentEntryDao,
-                                                  val ctx: ExecutionContext
-                                                ) extends AssignmentEntryService
+final class AssignmentEntryServiceImpl @Inject() (
+    val dao: AssignmentEntryDao,
+    val ctx: ExecutionContext
+) extends AssignmentEntryService

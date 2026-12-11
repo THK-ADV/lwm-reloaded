@@ -13,4 +13,3 @@ case class Almost(buddy: User) extends BuddyResult
 case class Denied(buddy: User) extends BuddyResult
 
 case class NotExisting(buddy: String) extends BuddyResult
-

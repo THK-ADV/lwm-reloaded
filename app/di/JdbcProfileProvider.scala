@@ -1,6 +1,8 @@
 package di
 
-import javax.inject.{Provider, Singleton}
+import javax.inject.Provider
+import javax.inject.Singleton
+
 import slick.jdbc.JdbcProfile
 
 @Singleton

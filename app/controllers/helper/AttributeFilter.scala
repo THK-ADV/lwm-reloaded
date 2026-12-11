@@ -2,22 +2,29 @@ package controllers.helper
 
 import java.sql.Timestamp
 
-import play.api.mvc.{AnyContent, Request}
-
-import scala.collection.Map
 import scala.util.Try
+
+import play.api.mvc.AnyContent
+import play.api.mvc.Request
 
 trait AttributeFilter {
 
-  protected lazy val atomicAttribute = "atomic"
-  protected lazy val validAttribute = "valid"
+  protected lazy val atomicAttribute       = "atomic"
+  protected lazy val validAttribute        = "valid"
   protected lazy val lastModifiedAttribute = "lastModified"
 
-  protected case class DefaultAttributes(atomic: Boolean = true, valid: Boolean = true, lastModified: Option[String] = None)
+  protected case class DefaultAttributes(
+      atomic: Boolean = true,
+      valid: Boolean = true,
+      lastModified: Option[String] = None
+  )
 
   protected type QueryString = Map[String, Seq[String]]
 
-  final protected def extractAttributes(queryString: QueryString, defaultAtomic: Boolean = true): (QueryString, DefaultAttributes) = {
+  protected final def extractAttributes(
+      queryString: QueryString,
+      defaultAtomic: Boolean = true
+  ): (QueryString, DefaultAttributes) = {
     def extractBool(seq: Seq[String], fallback: Boolean): Boolean = {
       seq.headOption.flatMap(s => Try(s.toBoolean).toOption).fold(fallback)(_ == true)
     }
@@ -26,8 +33,8 @@ trait AttributeFilter {
       seq.headOption.flatMap(s => Try(s.toLong).flatMap(l => Try(new Timestamp(l))).toOption).map(_.getTime.toString)
     }
 
-    var atomic = defaultAtomic
-    var valid = true
+    var atomic                       = defaultAtomic
+    var valid                        = true
     var lastModified: Option[String] = None
 
     val remaining = List(atomicAttribute, validAttribute, lastModifiedAttribute).foldLeft(queryString) {

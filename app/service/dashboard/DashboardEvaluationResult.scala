@@ -1,12 +1,13 @@
 package service.dashboard
 
-import play.api.libs.json.{Writes, Json}
+import play.api.libs.json.Json
+import play.api.libs.json.Writes
 
 case class DashboardEvaluationResult(
-  course: String,
-  semester: String,
-  passed: Boolean,
-  bonus: Int
+    course: String,
+    semester: String,
+    passed: Boolean,
+    bonus: Int
 )
 
 object DashboardEvaluationResult {

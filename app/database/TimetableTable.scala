@@ -1,10 +1,15 @@
 package database
 
-import java.sql.{Date, Time, Timestamp}
+import java.sql.Date
+import java.sql.Time
+import java.sql.Timestamp
+import java.time.LocalDateTime
 import java.util.UUID
 
-import models.{Timetable, TimetableEntry, UniqueDbEntity, UniqueEntity}
-import org.joda.time.DateTime
+import models.Timetable
+import models.TimetableEntry
+import models.UniqueDbEntity
+import models.UniqueEntity
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 
@@ -23,15 +28,23 @@ class TimetableTable(tag: Tag) extends Table[TimetableDb](tag, "TIMETABLE") with
   }
 }
 
-class TimetableBlacklistTable(tag: Tag) extends Table[TimetableBlacklist](tag, "TIMETABLE_BLACKLIST") with UniqueTable with TimetableIdTable {
+class TimetableBlacklistTable(tag: Tag)
+    extends Table[TimetableBlacklist](tag, "TIMETABLE_BLACKLIST")
+    with UniqueTable
+    with TimetableIdTable {
   def blacklist = column[UUID]("BLACKLIST")
 
   def blacklistFk = foreignKey("BLACKLISTS_fkey", blacklist, TableQuery[BlacklistTable])(_.id)
 
-  override def * = (timetable, blacklist, id) <> ((TimetableBlacklist.apply _).tupled, TimetableBlacklist.unapply)
+  override def * = (timetable, blacklist, id).mapTo[TimetableBlacklist]
 }
 
-class TimetableEntryTable(tag: Tag) extends Table[TimetableEntryDb](tag, "TIMETABLE_ENTRY") with UniqueTable with TimetableIdTable with RoomIdTable with DateStartEndTable {
+class TimetableEntryTable(tag: Tag)
+    extends Table[TimetableEntryDb](tag, "TIMETABLE_ENTRY")
+    with UniqueTable
+    with TimetableIdTable
+    with RoomIdTable
+    with DateStartEndTable {
   def dayIndex = column[Int]("DAY_INDEX")
 
   override def * = (timetable, room, dayIndex, start, end, id) <> (mapRow, unmapRow)
@@ -46,24 +59,44 @@ class TimetableEntryTable(tag: Tag) extends Table[TimetableEntryDb](tag, "TIMETA
   }
 }
 
-class TimetableEntrySupervisorTable(tag: Tag) extends Table[TimetableEntrySupervisor](tag, "TIMETABLE_ENTRY_SUPERVISOR") with UniqueTable with UserIdTable {
-  override protected def userColumnName: String = "SUPERVISOR"
+class TimetableEntrySupervisorTable(tag: Tag)
+    extends Table[TimetableEntrySupervisor](tag, "TIMETABLE_ENTRY_SUPERVISOR")
+    with UniqueTable
+    with UserIdTable {
+  protected override def userColumnName: String = "SUPERVISOR"
 
   def timetableEntry = column[UUID]("TIMETABLE_ENTRY")
 
   def timetableEntryFk = foreignKey("TIMETABLE_ENTRIES_fkey", timetableEntry, TableQuery[TimetableEntryTable])(_.id)
 
-  override def * = (timetableEntry, user, id) <> ((TimetableEntrySupervisor.apply _).tupled, TimetableEntrySupervisor.unapply)
+  override def * = (timetableEntry, user, id).mapTo[TimetableEntrySupervisor]
 }
 
-case class TimetableDb(labwork: UUID, entries: Set[TimetableEntry], start: Date, localBlacklist: Set[UUID], lastModified: Timestamp = DateTime.now.timestamp, invalidated: Option[Timestamp] = None, id: UUID = UUID.randomUUID) extends UniqueDbEntity {
-  override def toUniqueEntity = Timetable(labwork, entries, start.localDate, localBlacklist, id)
+case class TimetableDb(
+    labwork: UUID,
+    entries: Set[TimetableEntry],
+    start: Date,
+    localBlacklist: Set[UUID],
+    lastModified: Timestamp = LocalDateTime.now.timestamp,
+    invalidated: Option[Timestamp] = None,
+    id: UUID = UUID.randomUUID
+) extends UniqueDbEntity {
+  override def toUniqueEntity: Timetable = Timetable(labwork, entries, start.localDate, localBlacklist, id)
 }
 
-case class TimetableEntryDb(timetable: UUID, room: UUID, supervisor: Set[UUID], dayIndex: Int, start: Time, end: Time, id: UUID = UUID.randomUUID) extends UniqueEntity {
+case class TimetableEntryDb(
+    timetable: UUID,
+    room: UUID,
+    supervisor: Set[UUID],
+    dayIndex: Int,
+    start: Time,
+    end: Time,
+    id: UUID = UUID.randomUUID
+) extends UniqueEntity {
   def toTimetableEntry = TimetableEntry(supervisor, room, dayIndex, start.localTime, end.localTime)
 }
 
-case class TimetableEntrySupervisor(timetableEntry: UUID, supervisor: UUID, id: UUID = UUID.randomUUID) extends UniqueEntity
+case class TimetableEntrySupervisor(timetableEntry: UUID, supervisor: UUID, id: UUID = UUID.randomUUID)
+    extends UniqueEntity
 
 case class TimetableBlacklist(timetable: UUID, blacklist: UUID, id: UUID = UUID.randomUUID) extends UniqueEntity

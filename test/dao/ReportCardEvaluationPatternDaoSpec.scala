@@ -9,25 +9,31 @@ import slick.dbio.DBIO
 import slick.jdbc.PostgresProfile.api._
 import slick.lifted.TableQuery
 
-final class ReportCardEvaluationPatternDaoSpec extends AbstractDaoSpec[ReportCardEvaluationPatternTable, ReportCardEvaluationPatternDb, ReportCardEvaluationPattern] {
+final class ReportCardEvaluationPatternDaoSpec
+    extends AbstractDaoSpec[
+      ReportCardEvaluationPatternTable,
+      ReportCardEvaluationPatternDb,
+      ReportCardEvaluationPattern
+    ] {
 
   import AbstractDaoSpec._
 
-  override protected def name: String = "reportCardEvaluationPattern"
+  protected override def name: String = "reportCardEvaluationPattern"
 
-  override protected val dbEntity: ReportCardEvaluationPatternDb = reportCardEvaluationpatterns.head
+  protected override val dbEntity: ReportCardEvaluationPatternDb = reportCardEvaluationpatterns.head
 
-  override protected val invalidDuplicateOfDbEntity: ReportCardEvaluationPatternDb = dbEntity.copy(id = UUID.randomUUID)
+  protected override val invalidDuplicateOfDbEntity: ReportCardEvaluationPatternDb = dbEntity.copy(id = UUID.randomUUID)
 
-  override protected val invalidUpdateOfDbEntity: ReportCardEvaluationPatternDb = dbEntity.copy(entryType = "entryType", labwork = UUID.randomUUID)
+  protected override val invalidUpdateOfDbEntity: ReportCardEvaluationPatternDb =
+    dbEntity.copy(entryType = "entryType", labwork = UUID.randomUUID)
 
-  override protected val validUpdateOnDbEntity: ReportCardEvaluationPatternDb = dbEntity.copy(min = dbEntity.min + 1)
+  protected override val validUpdateOnDbEntity: ReportCardEvaluationPatternDb = dbEntity.copy(min = dbEntity.min + 1)
 
-  override protected val dbEntities: List[ReportCardEvaluationPatternDb] = reportCardEvaluationpatterns.tail
+  protected override val dbEntities: List[ReportCardEvaluationPatternDb] = reportCardEvaluationpatterns.tail
 
-  override protected val lwmAtom: ReportCardEvaluationPattern = dbEntity.toUniqueEntity
+  protected override val lwmAtom: ReportCardEvaluationPattern = dbEntity.toUniqueEntity
 
-  override protected val dependencies = DBIO.seq(
+  protected override val dependencies = DBIO.seq(
     TableQuery[DegreeTable].forceInsertAll(degrees),
     TableQuery[UserTable].forceInsertAll(employees),
     TableQuery[SemesterTable].forceInsertAll(semesters),
@@ -35,7 +41,8 @@ final class ReportCardEvaluationPatternDaoSpec extends AbstractDaoSpec[ReportCar
     TableQuery[LabworkTable].forceInsertAll(labworks)
   )
 
-  override protected val dao: ReportCardEvaluationPatternDao = app.injector.instanceOf(classOf[ReportCardEvaluationPatternDao])
+  protected override val dao: ReportCardEvaluationPatternDao =
+    app.injector.instanceOf(classOf[ReportCardEvaluationPatternDao])
 
-  override protected def bindings: Seq[GuiceableModule] = Seq.empty
+  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

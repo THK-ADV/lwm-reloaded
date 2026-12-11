@@ -1,18 +1,23 @@
 package dao
 
-import dao.helper.Core
-import dao.helper.TableFilter.{sinceFilter, userFilter}
-import database.DateStartEndTable
-import database.helper.LdapUserStatus.{EmployeeStatus, StudentStatus}
-import models._
-import org.joda.time.LocalDate
-import service.dashboard.{DashboardEvaluationResult, DashboardGroupLabel}
-import slick.jdbc.JdbcProfile
-import slick.jdbc.PostgresProfile.api._
-
+import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
-import scala.concurrent.{ExecutionContext, Future}
+
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
+
+import dao.helper.Core
+import dao.helper.TableFilter.sinceFilter
+import dao.helper.TableFilter.userFilter
+import database.helper.LdapUserStatus.EmployeeStatus
+import database.helper.LdapUserStatus.StudentStatus
+import database.DateStartEndTable
+import models._
+import service.dashboard.DashboardEvaluationResult
+import service.dashboard.DashboardGroupLabel
+import slick.jdbc.JdbcProfile
+import slick.jdbc.PostgresProfile.api._
 
 trait DashboardDao extends Core {
 
@@ -78,8 +83,8 @@ final class DashboardDaoImpl @Inject() (
   ): Future[StudentDashboard] = {
     for {
       labworks <- labworksToApplyFor(semester.id, student.enrollmentId, atomic)
-      lapps <- labworkApplicationsFor(semester.id, student.id, atomic)
-      cards <- reportCardsSinceNow(
+      lapps    <- labworkApplicationsFor(semester.id, student.id, atomic)
+      cards    <- reportCardsSinceNow(
         semester.id,
         student.id,
         entriesSinceNow,
@@ -87,10 +92,10 @@ final class DashboardDaoImpl @Inject() (
       )
       modify = takeReportCardEntries(
         numberOfUpcomingElements
-      ) andThen sortReportCardEntries(sortedByDate)
-      evalResults <- reportCardEvaluationFor(student.id)
-      groupLabels <- groupsFor(student.id, semester.id)
-      courses <- restrictedCourses(student.id)
+      ).andThen(sortReportCardEntries(sortedByDate))
+      evalResults     <- reportCardEvaluationFor(student.id)
+      groupLabels     <- groupsFor(student.id, semester.id)
+      courses         <- restrictedCourses(student.id)
       scheduleEntries <- scheduleEntries(
         student.id,
         semester,
@@ -124,7 +129,7 @@ final class DashboardDaoImpl @Inject() (
       ownEntriesOnly: Boolean
   ): Future[EmployeeDashboard] =
     for {
-      courses <- restrictedCourses(employee.id)
+      courses         <- restrictedCourses(employee.id)
       scheduleEntries <- scheduleEntries(
         employee.id,
         semester,
@@ -148,9 +153,7 @@ final class DashboardDaoImpl @Inject() (
       semester: UUID
   ): Future[Seq[DashboardGroupLabel]] = {
     val query = for {
-      g <- groupDao.filterValidOnly(g =>
-        g.inSemester(semester) && g.contains(student)
-      )
+      g <- groupDao.filterValidOnly(g => g.inSemester(semester) && g.contains(student))
       l <- g.labworkFk
     } yield (g.label, l.label, l.id)
 
@@ -205,56 +208,59 @@ final class DashboardDaoImpl @Inject() (
       ) // must be atomic
       evalResults = evals
         .groupBy(_.labworkId)
-        .map { case (_, evalLike) =>
-          val atoms = evalLike.map(_.asInstanceOf[ReportCardEvaluationAtom])
-          val labwork = atoms.head.labwork
+        .map {
+          case (_, evalLike) =>
+            val atoms   = evalLike.map(_.asInstanceOf[ReportCardEvaluationAtom])
+            val labwork = atoms.head.labwork
 
-          if (atoms.isEmpty)
-            DashboardEvaluationResult(
-              labwork.course.abbreviation,
-              labwork.semester.abbreviation,
-              passed = false,
-              0
-            )
-          else {
-            val (bonus, passed) = atoms.foldLeft((0, true)) { (acc, eval) =>
-              (acc._1 + eval.int, acc._2 && eval.bool)
+            if (atoms.isEmpty)
+              DashboardEvaluationResult(
+                labwork.course.abbreviation,
+                labwork.semester.abbreviation,
+                passed = false,
+                0
+              )
+            else {
+              val (bonus, passed) = atoms.foldLeft((0, true)) { (acc, eval) =>
+                (acc._1 + eval.int, acc._2 && eval.bool)
+              }
+
+              DashboardEvaluationResult(
+                labwork.course.abbreviation,
+                labwork.semester.abbreviation,
+                passed,
+                bonus
+              )
             }
-
-            DashboardEvaluationResult(
-              labwork.course.abbreviation,
-              labwork.semester.abbreviation,
-              passed,
-              bonus
-            )
-          }
         }
     } yield evalResults.toSeq
 
-  def restrictedCourses(userId: UUID): Future[Seq[CourseAtom]] = for {
-    authorities <- authorityDao.get(
-      List(userFilter(userId))
-    ) // must be atomic ...
-    courses = authorities.flatMap(
-      _.asInstanceOf[AuthorityAtom].course
-    ) // in order to get his/her courses
-  } yield courses
+  def restrictedCourses(userId: UUID): Future[Seq[CourseAtom]] =
+    for {
+      authorities <- authorityDao.get(
+        List(userFilter(userId))
+      ) // must be atomic ...
+      courses = authorities.flatMap(
+        _.asInstanceOf[AuthorityAtom].course
+      ) // in order to get his/her courses
+    } yield courses
 
   def sortScheduleEntries(sortedByDate: Boolean)(
       entries: Seq[ScheduleEntryLike]
   ): Seq[ScheduleEntryLike] =
-    if (sortedByDate) entries sortBy (s => (s.date, s.start)) else entries
+    if (sortedByDate) entries.sortBy(s => (s.date, s.start)) else entries
 
   def sortReportCardEntries(sortedByDate: Boolean)(
       entries: Seq[(ReportCardEntryLike, Set[ReportCardRescheduledLike])]
   ): Seq[(ReportCardEntryLike, Set[ReportCardRescheduledLike])] =
-    if (sortedByDate) entries sortBy (s => (s._1.date, s._1.start)) else entries
+    if (sortedByDate) entries.sortBy(s => (s._1.date, s._1.start)) else entries
 
   def takeScheduleEntries(
       n: Option[Int]
   ): Seq[ScheduleEntryLike] => Seq[ScheduleEntryLike] =
-    take[ScheduleEntryLike](n) { case (n, entries) =>
-      entries.groupBy(_.labworkId).flatMap(_._2.take(n)).toSeq
+    take[ScheduleEntryLike](n) {
+      case (n, entries) =>
+        entries.groupBy(_.labworkId).flatMap(_._2.take(n)).toSeq
     }
 
   def takeReportCardEntries(
@@ -281,22 +287,23 @@ final class DashboardDaoImpl @Inject() (
       sortedByDate: Boolean,
       numberOfUpcomingElements: Option[Int],
       atomic: Boolean
-  ): Future[Seq[ScheduleEntryLike]] = for {
-    scheduleEntries <- scheduleEntriesSinceNow(
-      semester,
-      courses,
-      entriesSinceNow,
-      if (ownEntriesOnly) Some(user) else None,
-      atomic
-    )
-    modified =
-      if (scheduleEntries.nonEmpty)
-        (takeScheduleEntries(
-          numberOfUpcomingElements
-        ) andThen sortScheduleEntries(sortedByDate))(scheduleEntries)
-      else
-        scheduleEntries
-  } yield modified
+  ): Future[Seq[ScheduleEntryLike]] =
+    for {
+      scheduleEntries <- scheduleEntriesSinceNow(
+        semester,
+        courses,
+        entriesSinceNow,
+        if (ownEntriesOnly) Some(user) else None,
+        atomic
+      )
+      modified =
+        if (scheduleEntries.nonEmpty)
+          takeScheduleEntries(
+            numberOfUpcomingElements
+          ).andThen(sortScheduleEntries(sortedByDate))(scheduleEntries)
+        else
+          scheduleEntries
+    } yield modified
 
   def scheduleEntriesSinceNow(
       semester: Semester,
@@ -309,10 +316,8 @@ final class DashboardDaoImpl @Inject() (
       q.labworkFk.filter(_.semester === semester.id).exists && q
         .memberOfCourses(courses)
     )
-    val ownEntriesQuery = filterSupervisor.fold(entriesQuery)(user =>
-      entriesQuery.filter(_.containsSupervisor(user))
-    )
-    val sinceNowQuery = sinceNowFilter(entriesSinceNow).fold(ownEntriesQuery)(
+    val ownEntriesQuery = filterSupervisor.fold(entriesQuery)(user => entriesQuery.filter(_.containsSupervisor(user)))
+    val sinceNowQuery   = sinceNowFilter(entriesSinceNow).fold(ownEntriesQuery)(
       ownEntriesQuery.filter
     )
     scheduleEntryDao.getByQuery(sinceNowQuery, atomic = atomic)

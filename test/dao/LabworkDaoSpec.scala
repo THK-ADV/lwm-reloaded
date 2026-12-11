@@ -7,36 +7,38 @@ import models._
 import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 
-final class LabworkDaoSpec extends AbstractDaoSpec[LabworkTable, LabworkDb, LabworkLike] { // TODO create many fails from time to time
+final class LabworkDaoSpec
+    extends AbstractDaoSpec[LabworkTable, LabworkDb, LabworkLike] { // TODO create many fails from time to time
 
   import AbstractDaoSpec._
   import slick.jdbc.PostgresProfile.api._
 
-  override protected val dao: LabworkDao = app.injector.instanceOf(classOf[LabworkDao])
+  protected override val dao: LabworkDao = app.injector.instanceOf(classOf[LabworkDao])
 
-  override protected def bindings: Seq[GuiceableModule] = Seq.empty
+  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
-  override protected def name: String = "labwork"
+  protected override def name: String = "labwork"
 
-  override protected val dbEntity: LabworkDb =
+  protected override val dbEntity: LabworkDb =
     LabworkDb("label", "desc", semesters.head.id, courses.head.id, degrees.head.id)
 
-  override protected val invalidDuplicateOfDbEntity: LabworkDb =
+  protected override val invalidDuplicateOfDbEntity: LabworkDb =
     dbEntity.copy(id = UUID.randomUUID)
 
-  override protected val invalidUpdateOfDbEntity: LabworkDb =
+  protected override val invalidUpdateOfDbEntity: LabworkDb =
     dbEntity.copy(label = "new label", course = UUID.randomUUID, degree = UUID.randomUUID)
 
-  override protected val validUpdateOnDbEntity: LabworkDb =
+  protected override val validUpdateOnDbEntity: LabworkDb =
     dbEntity.copy(description = "updateDescription", published = !dbEntity.published)
 
-  override protected val dbEntities: List[LabworkDb] = (semesters.tail, courses.tail, degrees.tail).zipped.toList.map {
-    case (s, c, d) =>
-      val r = UUID.randomUUID.toString
-      LabworkDb(s"label $r", s"desc $r", s.id, c.id, d.id)
-  }
+  protected override val dbEntities: List[LabworkDb] =
+    semesters.tail.lazyZip(courses.tail).lazyZip(degrees.tail).toList.map {
+      case (s, c, d) =>
+        val r = UUID.randomUUID.toString
+        LabworkDb(s"label $r", s"desc $r", s.id, c.id, d.id)
+    }
 
-  override protected val lwmAtom: LabworkAtom = {
+  protected override val lwmAtom: LabworkAtom = {
     val course = courses.find(_.id == dbEntity.course).get
     LabworkAtom(
       dbEntity.label,
@@ -57,10 +59,11 @@ final class LabworkDaoSpec extends AbstractDaoSpec[LabworkTable, LabworkDb, Labw
     )
   }
 
-  override protected def dependencies: DBIOAction[Unit, NoStream, Write] = DBIO.seq(
-    TableQuery[SemesterTable].forceInsertAll(semesters),
-    TableQuery[DegreeTable].forceInsertAll(degrees),
-    TableQuery[UserTable].forceInsertAll(employees),
-    TableQuery[CourseTable].forceInsertAll(courses)
-  )
+  protected override def dependencies: DBIOAction[Unit, NoStream, Write] =
+    DBIO.seq(
+      TableQuery[SemesterTable].forceInsertAll(semesters),
+      TableQuery[DegreeTable].forceInsertAll(degrees),
+      TableQuery[UserTable].forceInsertAll(employees),
+      TableQuery[CourseTable].forceInsertAll(courses)
+    )
 }

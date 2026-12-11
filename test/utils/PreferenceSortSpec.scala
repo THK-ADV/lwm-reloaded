@@ -1,12 +1,12 @@
 package utils
 
-import base.TestBaseDefinition
-import org.scalatest.WordSpec
-import utils.PreferenceSort._
-
 import scala.util.Random
 
-class PreferenceSortSpec extends WordSpec with TestBaseDefinition {
+import base.TestBaseDefinition
+import org.scalatest.wordspec.AnyWordSpec
+import utils.PreferenceSort._
+
+class PreferenceSortSpec extends AnyWordSpec with TestBaseDefinition {
 
   val l = Vector(
     prefs(1, 4),
@@ -34,18 +34,20 @@ class PreferenceSortSpec extends WordSpec with TestBaseDefinition {
   def prefs[A](a: A, prfs: A*) = (a, prfs.toSet)
 
   def against[A](people: Vector[Pair[A]], groups: Vector[Vector[A]]): Double = {
-    val filtered = people filter (_._2.nonEmpty)
-    val sat = filtered.foldLeft(0) { (ls, n) =>
+    val filtered = people.filter(_._2.nonEmpty)
+    val sat      = filtered.foldLeft(0) { (ls, n) =>
       n match {
-        case (v, set) => groups find (_ contains v) match {
-          case Some(g) =>
-            if (set.isEmpty) ls
-            else set.foldLeft(ls) { (ns, f) =>
-              if (g contains f) ns + 1
-              else ns
-            }
-          case None => ls
-        }
+        case (v, set) =>
+          groups.find(_ contains v) match {
+            case Some(g) =>
+              if (set.isEmpty) ls
+              else
+                set.foldLeft(ls) { (ns, f) =>
+                  if (g contains f) ns + 1
+                  else ns
+                }
+            case None => ls
+          }
       }
     }
     sat.toDouble / filtered.size.toDouble
@@ -65,7 +67,7 @@ class PreferenceSortSpec extends WordSpec with TestBaseDefinition {
       val groups = Vector(Vector(1, 2, 3), Vector(4, 5, 6))
 
       val calcPerc = against(options, groups)
-      val truePerc = 4.0 / 5.0 //4 out of 5 are in a group with a friend
+      val truePerc = 4.0 / 5.0 // 4 out of 5 are in a group with a friend
 
       truePerc shouldBe calcPerc
     }
@@ -74,11 +76,11 @@ class PreferenceSortSpec extends WordSpec with TestBaseDefinition {
   "A group division sort" should {
 
     "always have a lower bound of amortized satisfaction percentage of about 90%" in {
-      (1 to 1000) foreach { _ =>
-        val depth = 100
+      (1 to 1000).foreach { _ =>
+        val depth      = 100
         val percentage = (1 to depth).foldLeft(0.0) { (sat, _) =>
           val shuffled = Random.shuffle(l)
-          val gSize = {
+          val gSize    = {
             val rnd = Random.nextInt(7)
             if (rnd < 5) 5
             else rnd

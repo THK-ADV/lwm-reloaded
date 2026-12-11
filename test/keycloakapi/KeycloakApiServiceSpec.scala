@@ -1,16 +1,24 @@
 package keycloakapi
 
-import base.{AsyncSpec, FileSpec, LwmFakeApplication, TestBaseDefinition}
-import models.{Employee, Student, User}
-import org.scalatest.WordSpec
-import org.scalatestplus.play.guice.GuiceOneAppPerSuite
-import play.api.inject.guice.GuiceableModule
-import play.api.libs.json.{JsError, JsResult, JsSuccess, Json}
-
 import java.util.UUID
 
+import base.AsyncSpec
+import base.FileSpec
+import base.LwmFakeApplication
+import base.TestBaseDefinition
+import models.Employee
+import models.Student
+import models.User
+import org.scalatest.wordspec.AnyWordSpec
+import org.scalatestplus.play.guice.GuiceOneAppPerSuite
+import play.api.inject.guice.GuiceableModule
+import play.api.libs.json.JsError
+import play.api.libs.json.JsResult
+import play.api.libs.json.JsSuccess
+import play.api.libs.json.Json
+
 class KeycloakApiServiceSpec
-    extends WordSpec
+    extends AnyWordSpec
     with TestBaseDefinition
     with GuiceOneAppPerSuite
     with LwmFakeApplication
@@ -19,7 +27,7 @@ class KeycloakApiServiceSpec
 
   val service = app.injector.instanceOf(classOf[KeycloakApiService])
 
-  override protected def bindings: Seq[GuiceableModule] = Seq.empty
+  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
   "A KeycloakApiService" should {
 
@@ -31,7 +39,7 @@ class KeycloakApiServiceSpec
     "parse a keycloak student" in {
       val studentJson =
         Json.parse(readTestResourceFile("keycloak_student.json"))
-      val res = service.parseKeycloakUser(studentJson)
+      val res   = service.parseKeycloakUser(studentJson)
       val users = getJson(res)
       users.size shouldBe 1
 
@@ -48,7 +56,7 @@ class KeycloakApiServiceSpec
     "parse a keycloak employee" in {
       val employeeJson =
         Json.parse(readTestResourceFile("keycloak_employee.json"))
-      val res = service.parseKeycloakUser(employeeJson)
+      val res   = service.parseKeycloakUser(employeeJson)
       val users = getJson(res)
       users.size shouldBe 1
 
@@ -78,17 +86,18 @@ class KeycloakApiServiceSpec
           UUID.randomUUID()
         )
 
-      async(service.fetchUser(user)(_.systemId)) { case (u, res) =>
-        val student = getJson(res)
+      async(service.fetchUser(user)(_.systemId)) {
+        case (u, res) =>
+          val student = getJson(res)
 
-        u shouldBe user
-        student.systemId shouldBe "inf001"
-        student.campusId shouldBe "avram_"
-        student.email shouldBe "foo@foo.com"
-        student.lastname shouldBe "Avram"
-        student.firstname shouldBe "Robert"
-        student.degreeAbbrev.value shouldBe "MI"
-        student.registrationId.value shouldBe "12345678"
+          u shouldBe user
+          student.systemId shouldBe "inf001"
+          student.campusId shouldBe "avram_"
+          student.email shouldBe "foo@foo.com"
+          student.lastname shouldBe "Avram"
+          student.firstname shouldBe "Robert"
+          student.degreeAbbrev.value shouldBe "MI"
+          student.registrationId.value shouldBe "12345678"
       }
     }
 
@@ -96,24 +105,26 @@ class KeycloakApiServiceSpec
       val user: User =
         Employee("lwmadmin", "fake", "fake", "fake", "fake", UUID.randomUUID())
 
-      async(service.fetchUser(user)(_.systemId)) { case (u, res) =>
-        val employee = getJson(res)
+      async(service.fetchUser(user)(_.systemId)) {
+        case (u, res) =>
+          val employee = getJson(res)
 
-        u shouldBe user
-        employee.systemId shouldBe "lwmadmin"
-        employee.email shouldBe "uwe.muesse@th-koeln.de"
-        employee.lastname shouldBe "Admin"
-        employee.firstname shouldBe "LWM2"
-        employee.degreeAbbrev shouldBe None
-        employee.registrationId shouldBe None
+          u shouldBe user
+          employee.systemId shouldBe "lwmadmin"
+          employee.email shouldBe "uwe.muesse@th-koeln.de"
+          employee.lastname shouldBe "Admin"
+          employee.firstname shouldBe "LWM2"
+          employee.degreeAbbrev shouldBe None
+          employee.registrationId shouldBe None
       }
     }
   }
 
-  def getJson[A](json: JsResult[A]): A = json match {
-    case JsSuccess(value, _) => value
-    case JsError(errors)     => fail(s"json parsing failed with error: $errors")
-  }
+  def getJson[A](json: JsResult[A]): A =
+    json match {
+      case JsSuccess(value, _) => value
+      case JsError(errors)     => fail(s"json parsing failed with error: $errors")
+    }
 
   def assertBearerToken(bearerToken: String) = {
     val Array(bearer, token) = bearerToken.split(" ")

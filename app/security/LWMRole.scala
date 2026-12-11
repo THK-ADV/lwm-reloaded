@@ -38,11 +38,12 @@ object LWMRole {
     override val label = "Modulverantwortlicher"
   }
 
-  def courseRelated: List[CourseRelatedRole] = List(
-    CourseEmployee,
-    CourseAssistant,
-    CourseManager
-  )
+  def courseRelated: List[CourseRelatedRole] =
+    List(
+      CourseEmployee,
+      CourseAssistant,
+      CourseManager
+    )
 
   lazy val all: List[LWMRole] = List(
     Admin,

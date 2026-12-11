@@ -1,10 +1,11 @@
 package base
 
-import org.apache.commons.io.FileUtils
-
 import java.io.File
+
 import scala.io.Codec
 import scala.util.Try
+
+import org.apache.commons.io.FileUtils
 
 trait FileSpec { self: TestBaseDefinition =>
 

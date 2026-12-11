@@ -1,10 +1,10 @@
 package service
 
+import java.time.LocalDateTime
+import java.util.UUID
+
 import models._
 import models.helper.EvaluationProperty
-import org.joda.time.DateTime
-
-import java.util.UUID
 
 object ReportCardEvaluationService {
 
@@ -12,11 +12,19 @@ object ReportCardEvaluationService {
 
   lazy val FireValue: Int = 3207 // this value indicates a negative evaluation witch was granted explicitly
 
-  private def freshEval(student: UUID, labwork: UUID)(entryType: String, boolean: Boolean, int: Int): ReportCardEvaluation =
-    ReportCardEvaluation(student, labwork, entryType, boolean, int, DateTime.now)
+  private def freshEval(
+      student: UUID,
+      labwork: UUID
+  )(entryType: String, boolean: Boolean, int: Int): ReportCardEvaluation =
+    ReportCardEvaluation(student, labwork, entryType, boolean, int, LocalDateTime.now)
 
-  private def evaluate(student: UUID, cards: List[ReportCardEntry], patterns: List[ReportCardEvaluationPattern], labwork: UUID): List[ReportCardEvaluation] = {
-    val eval = freshEval(student, labwork) _
+  private def evaluate(
+      student: UUID,
+      cards: List[ReportCardEntry],
+      patterns: List[ReportCardEvaluationPattern],
+      labwork: UUID
+  ): List[ReportCardEvaluation] = {
+    val eval = freshEval(student, labwork)
 
     patterns.map { pattern =>
       val counts = count(cards, pattern.entryType, pattern.property)
@@ -42,7 +50,7 @@ object ReportCardEvaluationService {
         oldEvals
           .find(_.label == newEval.label)
           .fold(list.+:(newEval)) {
-            case abort if abort.int == FastForwardValue || abort.int == FireValue=>
+            case abort if abort.int == FastForwardValue || abort.int == FireValue =>
               list
             case oldEval if oldEval.bool != newEval.bool || oldEval.int != newEval.int =>
               list.+:(newEval.copy(id = oldEval.id))
@@ -51,7 +59,11 @@ object ReportCardEvaluationService {
           }
     }
 
-  def evaluateDeltas(reportCardEntries: List[ReportCardEntryLike], patterns: List[ReportCardEvaluationPattern], existing: List[ReportCardEvaluationLike]): List[ReportCardEvaluation] =
+  def evaluateDeltas(
+      reportCardEntries: List[ReportCardEntryLike],
+      patterns: List[ReportCardEvaluationPattern],
+      existing: List[ReportCardEvaluationLike]
+  ): List[ReportCardEvaluation] =
     reportCardEntries
       .map(_.asInstanceOf[ReportCardEntry])
       .groupBy(_.student)
@@ -64,7 +76,10 @@ object ReportCardEvaluationService {
       }
       .toList
 
-  def evaluate(reportCardEntries: List[ReportCardEntryLike], patterns: List[ReportCardEvaluationPattern]): List[ReportCardEvaluation] =
+  def evaluate(
+      reportCardEntries: List[ReportCardEntryLike],
+      patterns: List[ReportCardEvaluationPattern]
+  ): List[ReportCardEvaluation] =
     evaluateDeltas(reportCardEntries, patterns, List.empty)
 
   def fastForwardStudent(student: UUID, labwork: UUID): List[ReportCardEvaluation] =

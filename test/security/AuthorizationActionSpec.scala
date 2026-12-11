@@ -1,24 +1,20 @@
 package security
 
-import auth.{OAuthAuthorization, UserToken}
-import base.LwmFakeApplication
-import org.mockito.ArgumentMatchers._
-import org.mockito.Mockito._
-import org.scalatest.mockito.MockitoSugar
-import org.scalatestplus.play.PlaySpec
-import org.scalatestplus.play.guice.GuiceOneAppPerSuite
-import play.api.inject.bind
-import play.api.mvc._
-import play.api.test.Helpers._
-import play.api.test._
-
 import scala.concurrent.Future
 
-class AuthorizationActionSpec
-    extends PlaySpec
-    with GuiceOneAppPerSuite
-    with LwmFakeApplication
-    with MockitoSugar {
+import auth.OAuthAuthorization
+import auth.UserToken
+import base.LwmFakeApplication
+import org.mockito.Mockito._
+import org.scalatestplus.mockito.MockitoSugar
+import org.scalatestplus.play.guice.GuiceOneAppPerSuite
+import org.scalatestplus.play.PlaySpec
+import play.api.inject.bind
+import play.api.mvc._
+import play.api.test._
+import play.api.test.Helpers._
+
+class AuthorizationActionSpec extends PlaySpec with GuiceOneAppPerSuite with LwmFakeApplication with MockitoSugar {
 
   val authMock = mock[OAuthAuthorization]
 
@@ -43,7 +39,7 @@ class AuthorizationActionSpec
         )
       )
 
-      val action = authAction(r => Results.Ok(r.systemId))
+      val action = authAction((r: IdRequest[AnyContent]) => Results.Ok(r.systemId))
       val result = call(action, FakeRequest())
 
       status(result) mustEqual OK
@@ -54,7 +50,7 @@ class AuthorizationActionSpec
       when(authMock.authorized(any))
         .thenReturn(Future.failed(new Throwable("some message")))
 
-      val action = authAction(r => Results.Ok(r.systemId))
+      val action = authAction((r: IdRequest[AnyContent]) => Results.Ok(r.systemId))
       val result = call(action, FakeRequest())
 
       status(result) mustEqual UNAUTHORIZED
@@ -62,7 +58,8 @@ class AuthorizationActionSpec
     }
   }
 
-  override def bindings = Seq(
-    bind(classOf[OAuthAuthorization]).toInstance(authMock)
-  )
+  override def bindings =
+    Seq(
+      bind(classOf[OAuthAuthorization]).toInstance(authMock)
+    )
 }

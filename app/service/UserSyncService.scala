@@ -1,16 +1,25 @@
 package service
 
-import dao.{DegreeDao, UserDao}
-import database.UserDb
-import database.helper.LdapUserStatus._
-import keycloakapi.{KeycloakApiService, KeycloakUser}
-import models.{Employee, Lecturer, Student, User}
-import play.api.libs.json.{JsError, JsResult, JsSuccess}
-import utils.Ops.zipOpt
-
 import java.util.UUID
-import javax.inject.{Inject, Singleton}
-import scala.concurrent.{ExecutionContext, Future}
+import javax.inject.Inject
+import javax.inject.Singleton
+
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
+
+import dao.DegreeDao
+import dao.UserDao
+import database.helper.LdapUserStatus._
+import database.UserDb
+import keycloakapi.KeycloakApiService
+import keycloakapi.KeycloakUser
+import models.Employee
+import models.Lecturer
+import models.Student
+import models.User
+import play.api.libs.json.JsError
+import play.api.libs.json.JsResult
+import play.api.libs.json.JsSuccess
 
 @Singleton
 class UserSyncService @Inject() (
@@ -24,20 +33,19 @@ class UserSyncService @Inject() (
 
   def fetchUpdatedUser(user: User) =
     for {
-      degrees <- degreeDao.get(atomic = false)
+      degrees         <- degreeDao.get(atomic = false)
       (existing, res) <- apiService.fetchUser(user)(_.systemId)
-      updatedUser <- update(existing, res)(e =>
-        degrees.find(_.abbreviation.toLowerCase == e.toLowerCase).map(_.id)
-      ).fold(
-        err => Future.failed(new Throwable(err)),
-        Future.successful
-      )
+      updatedUser     <- update(existing, res)(e => degrees.find(_.abbreviation.toLowerCase == e.toLowerCase).map(_.id))
+        .fold(
+          err => Future.failed(new Throwable(err)),
+          Future.successful
+        )
     } yield Updated(user, updatedUser)
 
   def fetchAndUpdateUser(user: User) =
     for {
       user <- fetchUpdatedUser(user)
-      res <- userDao.update(toUserDb(user.updated))
+      res  <- userDao.update(toUserDb(user.updated))
     } yield user.copy(updated = res.toUniqueEntity)
 
   def update(
@@ -48,21 +56,22 @@ class UserSyncService @Inject() (
       enrollmentId(e).toRight(s"no degree found for $e")
 
     res match {
-      case JsSuccess(latest, _)
-          if existing.systemId.toLowerCase == latest.systemId.toLowerCase =>
+      case JsSuccess(latest, _) if existing.systemId.toLowerCase == latest.systemId.toLowerCase =>
         existing match {
           case employee: Employee =>
             Right(updateEmployee(latest, employee))
           case lecturer: Lecturer =>
             Right(updateLecturer(latest, lecturer))
           case student: Student =>
-            zipOpt(latest.registrationId, latest.degreeAbbrev)
+            latest.registrationId
+              .zip(latest.degreeAbbrev)
               .toRight(
                 "student must have a registration id and an enrollment"
               )
               .flatMap(a => findDegree(a._2).map(id => (a._1, id)))
-              .map { case (reg, deg) =>
-                updateStudent(latest, student, reg, deg)
+              .map {
+                case (reg, deg) =>
+                  updateStudent(latest, student, reg, deg)
               }
         }
       case JsSuccess(latest, _) =>

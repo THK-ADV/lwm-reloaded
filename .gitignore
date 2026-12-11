@@ -10,6 +10,7 @@ application.home_IS_UNDEFINED/
 *.bat
 
 # sbt specific
+.bsp/
 .cache
 .history
 .lib/

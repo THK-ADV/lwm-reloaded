@@ -1,20 +1,35 @@
 package service
 
-import base.TestBaseDefinition
-import models.ReportCardEntryType._
-import models.helper.EvaluationProperty._
-import models.{ReportCardEntry, ReportCardEntryType, ReportCardEvaluation, ReportCardEvaluationPattern}
-import org.joda.time.{DateTime, LocalDate, LocalTime}
-import org.scalatest.WordSpec
-
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.util.UUID
 
-class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
+import base.TestBaseDefinition
+import models.helper.EvaluationProperty._
+import models.ReportCardEntry
+import models.ReportCardEntryType
+import models.ReportCardEntryType._
+import models.ReportCardEvaluation
+import models.ReportCardEvaluationPattern
+import org.scalatest.wordspec.AnyWordSpec
+
+class ReportCardEvaluationServiceSpec extends AnyWordSpec with TestBaseDefinition {
 
   import service.ReportCardEvaluationService._
 
   def reportCardEntry(student: UUID, labwork: UUID)(index: Int, types: Set[ReportCardEntryType]) =
-    ReportCardEntry(student, labwork, index.toString, LocalDate.now, LocalTime.now, LocalTime.now, UUID.randomUUID, types, index)
+    ReportCardEntry(
+      student,
+      labwork,
+      index.toString,
+      LocalDate.now,
+      LocalTime.now,
+      LocalTime.now,
+      UUID.randomUUID,
+      types,
+      index
+    )
 
   def att(bool: Option[Boolean]): ReportCardEntryType =
     Attendance.copy(bool = bool)
@@ -28,8 +43,10 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
   def bonus(int: Int): ReportCardEntryType =
     Bonus.copy(int = int)
 
+  private val now = LocalDateTime.now
+
   def eval(student: UUID, labwork: UUID)(label: String, bool: Boolean, int: Int) =
-    ReportCardEvaluation(student, labwork, label, bool, int, DateTime.now)
+    ReportCardEvaluation(student, labwork, label, bool, int, now)
 
   "A ReportCardEvaluationServiceSpec" should {
     "fast forward an evaluation by setting all bools to true" in {
@@ -39,7 +56,7 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
       val evals = fastForwardStudent(student, labwork)
 
       evals.map(_.label).toSet shouldBe ReportCardEntryType.all.map(_.entryType)
-      evals foreach { eval =>
+      evals.foreach { eval =>
         eval.student shouldBe student
         eval.labwork shouldBe labwork
         eval.int shouldBe FastForwardValue
@@ -55,7 +72,7 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
     val evals = fireStudent(student, labwork)
 
     evals.map(_.label).toSet shouldBe ReportCardEntryType.all.map(_.entryType)
-    evals foreach { eval =>
+    evals.foreach { eval =>
       eval.student shouldBe student
       eval.labwork shouldBe labwork
       eval.int shouldBe FireValue
@@ -64,9 +81,9 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
   }
 
   "count number of bools and ints of entryTypes properly" in {
-    val student = UUID.randomUUID
-    val labwork = UUID.randomUUID
-    val freshReportCard = reportCardEntry(student, labwork) _
+    val student         = UUID.randomUUID
+    val labwork         = UUID.randomUUID
+    val freshReportCard = reportCardEntry(student, labwork)
 
     val cardEntries = List(
       freshReportCard(0, Set(att(Some(true)), cert(Some(true)))),
@@ -82,9 +99,9 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
   }
 
   "create positive evaluations results when everything is fine" in {
-    val student = UUID.randomUUID
-    val labwork = UUID.randomUUID
-    val freshReportCard = reportCardEntry(student, labwork) _
+    val student         = UUID.randomUUID
+    val labwork         = UUID.randomUUID
+    val freshReportCard = reportCardEntry(student, labwork)
 
     val cardEntries = List(
       freshReportCard(0, Set(att(Some(true)), cert(Some(true)))),
@@ -100,7 +117,7 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
     val result = evaluate(cardEntries, patterns)
 
     result.size shouldBe patterns.size
-    result foreach { r =>
+    result.foreach { r =>
       r.bool shouldBe true
       r.int shouldBe 3
       patterns.exists(_.entryType == r.label) shouldBe true
@@ -108,9 +125,9 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
   }
 
   "create negative evaluations results if something is missing" in {
-    val student = UUID.randomUUID
-    val labwork = UUID.randomUUID
-    val freshReportCard = reportCardEntry(student, labwork) _
+    val student         = UUID.randomUUID
+    val labwork         = UUID.randomUUID
+    val freshReportCard = reportCardEntry(student, labwork)
 
     val cardEntries = List(
       freshReportCard(0, Set(att(Some(true)), cert(Some(true)))),
@@ -126,7 +143,7 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
     val result = evaluate(cardEntries, patterns)
 
     result.size shouldBe patterns.size
-    result foreach { r =>
+    result.foreach { r =>
       r.label match {
         case Attendance.entryType =>
           r.bool shouldBe true
@@ -141,9 +158,9 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
   }
 
   "create negative evaluations results if everything is missing" in {
-    val student = UUID.randomUUID
-    val labwork = UUID.randomUUID
-    val freshReportCard = reportCardEntry(student, labwork) _
+    val student         = UUID.randomUUID
+    val labwork         = UUID.randomUUID
+    val freshReportCard = reportCardEntry(student, labwork)
 
     val cardEntries = List(
       freshReportCard(0, Set(att(None), cert(None))),
@@ -159,7 +176,7 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
     val result = evaluate(cardEntries, patterns)
 
     result.size shouldBe patterns.size
-    result foreach { r =>
+    result.foreach { r =>
       r.label match {
         case Attendance.entryType =>
           r.bool shouldBe false
@@ -174,9 +191,9 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
   }
 
   "do nothing if patterns are empty" in {
-    val student = UUID.randomUUID
-    val labwork = UUID.randomUUID
-    val freshReportCard = reportCardEntry(student, labwork) _
+    val student         = UUID.randomUUID
+    val labwork         = UUID.randomUUID
+    val freshReportCard = reportCardEntry(student, labwork)
 
     val cardEntries = List(
       freshReportCard(0, Set(att(Some(true)), cert(Some(true)))),
@@ -189,9 +206,9 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
   }
 
   "ignore results if they are not reflected in patterns" in {
-    val student = UUID.randomUUID
-    val labwork = UUID.randomUUID
-    val freshReportCard = reportCardEntry(student, labwork) _
+    val student         = UUID.randomUUID
+    val labwork         = UUID.randomUUID
+    val freshReportCard = reportCardEntry(student, labwork)
 
     val cardEntries = List(
       freshReportCard(0, Set(att(Some(true)), cert(Some(true)))),
@@ -212,9 +229,9 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
   }
 
   "don't change fresh evaluations if there are no existing ones" in {
-    val student = UUID.randomUUID
-    val labwork = UUID.randomUUID
-    val freshEval = eval(student, labwork) _
+    val student   = UUID.randomUUID
+    val labwork   = UUID.randomUUID
+    val freshEval = eval(student, labwork)
 
     val newEvals = List(
       freshEval(Attendance.entryType, true, 3),
@@ -226,9 +243,9 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
   }
 
   "update an existing evaluation if there is a new delta" in {
-    val student = UUID.randomUUID
-    val labwork = UUID.randomUUID
-    val freshEval = eval(student, labwork) _
+    val student   = UUID.randomUUID
+    val labwork   = UUID.randomUUID
+    val freshEval = eval(student, labwork)
 
     val existingEvals = List(
       freshEval(Attendance.entryType, true, 3),
@@ -252,9 +269,9 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
   }
 
   "update an existing evaluation and create a new one if there is a delta" in {
-    val student = UUID.randomUUID
-    val labwork = UUID.randomUUID
-    val freshEval = eval(student, labwork) _
+    val student   = UUID.randomUUID
+    val labwork   = UUID.randomUUID
+    val freshEval = eval(student, labwork)
 
     val existingEvals = List(
       freshEval(Attendance.entryType, true, 3),
@@ -284,15 +301,15 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
   }
 
   "skip delta eval if the given student is fast forwarded" in {
-    val student = UUID.randomUUID
-    val labwork = UUID.randomUUID
-    val freshEval = eval(student, labwork) _
+    val student   = UUID.randomUUID
+    val labwork   = UUID.randomUUID
+    val freshEval = eval(student, labwork)
 
     val existingEvals = List(
-      ReportCardEvaluation(student, labwork, Attendance.entryType, bool = true, FastForwardValue, DateTime.now),
-      ReportCardEvaluation(student, labwork, Certificate.entryType, bool = true, FastForwardValue, DateTime.now),
-      ReportCardEvaluation(student, labwork, Bonus.entryType, bool = true, FastForwardValue, DateTime.now),
-      ReportCardEvaluation(student, labwork, Supplement.entryType, bool = true, FastForwardValue, DateTime.now),
+      ReportCardEvaluation(student, labwork, Attendance.entryType, bool = true, FastForwardValue, LocalDateTime.now),
+      ReportCardEvaluation(student, labwork, Certificate.entryType, bool = true, FastForwardValue, LocalDateTime.now),
+      ReportCardEvaluation(student, labwork, Bonus.entryType, bool = true, FastForwardValue, LocalDateTime.now),
+      ReportCardEvaluation(student, labwork, Supplement.entryType, bool = true, FastForwardValue, LocalDateTime.now),
     )
 
     val newEvals = List(
@@ -305,15 +322,15 @@ class ReportCardEvaluationServiceSpec extends WordSpec with TestBaseDefinition {
   }
 
   "skip delta eval if the given student is fired" in {
-    val student = UUID.randomUUID
-    val labwork = UUID.randomUUID
-    val freshEval = eval(student, labwork) _
+    val student   = UUID.randomUUID
+    val labwork   = UUID.randomUUID
+    val freshEval = eval(student, labwork)
 
     val existingEvals = List(
-      ReportCardEvaluation(student, labwork, Attendance.entryType, bool = false, FireValue, DateTime.now),
-      ReportCardEvaluation(student, labwork, Certificate.entryType, bool = false, FireValue, DateTime.now),
-      ReportCardEvaluation(student, labwork, Bonus.entryType, bool = false, FireValue, DateTime.now),
-      ReportCardEvaluation(student, labwork, Supplement.entryType, bool = false, FireValue, DateTime.now),
+      ReportCardEvaluation(student, labwork, Attendance.entryType, bool = false, FireValue, LocalDateTime.now),
+      ReportCardEvaluation(student, labwork, Certificate.entryType, bool = false, FireValue, LocalDateTime.now),
+      ReportCardEvaluation(student, labwork, Bonus.entryType, bool = false, FireValue, LocalDateTime.now),
+      ReportCardEvaluation(student, labwork, Supplement.entryType, bool = false, FireValue, LocalDateTime.now),
     )
 
     val newEvals = List(

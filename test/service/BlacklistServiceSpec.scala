@@ -1,11 +1,13 @@
 package service
 
-import base.{DateGenerator, TestBaseDefinition}
-import database.BlacklistDb
-import org.joda.time.LocalDate
-import org.scalatest.WordSpec
+import java.time.LocalDate
 
-final class BlacklistServiceSpec extends WordSpec with TestBaseDefinition with DateGenerator {
+import base.DateGenerator
+import base.TestBaseDefinition
+import database.BlacklistDb
+import org.scalatest.wordspec.AnyWordSpec
+
+final class BlacklistServiceSpec extends AnyWordSpec with TestBaseDefinition with DateGenerator {
 
   import service.BlacklistService._
 
@@ -16,10 +18,10 @@ final class BlacklistServiceSpec extends WordSpec with TestBaseDefinition with D
       def normalize(b: BlacklistDb) = (b.label, b.date, b.start, b.end, b.global)
 
       val start = localDate(2019, 1, 28)
-      val end = localDate(2019, 2, 5)
+      val end   = localDate(2019, 2, 5)
 
       val result = fromRange("test", start, end)
-      val dest = List(
+      val dest   = List(
         create(localDate(2019, 1, 28)),
         create(localDate(2019, 1, 29)),
         create(localDate(2019, 1, 30)),

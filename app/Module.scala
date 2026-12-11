@@ -1,30 +1,31 @@
-import akka.actor.ActorRef
-import auth.{KeycloakAuthorization, OAuthAuthorization}
-import com.google.inject.AbstractModule
+import javax.inject.Singleton
+
+import org.apache.pekko.actor.ActorRef
+import auth.KeycloakAuthorization
+import auth.KeycloakRealm
+import auth.OAuthAuthorization
 import com.google.inject.name.Names
+import com.google.inject.AbstractModule
 import dao._
 import di._
 import keycloakapi.KeycloakApiConfig
-import org.keycloak.adapters.KeycloakDeployment
-import play.api.{Configuration, Environment}
-import security.{SecurityActionChain, SecurityActionChainImpl}
+import play.api.Configuration
+import play.api.Environment
+import security.SecurityActionChain
+import security.SecurityActionChainImpl
 import service._
-import service.actor.{
-  ActorScheduler,
-  BackupServiceActor,
-  BlacklistApiServiceActor,
-  SemesterCreationActor
-}
-import service.backup.{BackupService, PSQLBackupService}
-import service.dashboard.{DashboardService, DashboardServiceImpl}
+import service.actor.ActorScheduler
+import service.actor.BackupServiceActor
+import service.actor.BlacklistApiServiceActor
+import service.actor.SemesterCreationActor
+import service.backup.BackupService
+import service.backup.PSQLBackupService
+import service.dashboard.DashboardService
+import service.dashboard.DashboardServiceImpl
 import slick.jdbc.JdbcProfile
 import slick.jdbc.PostgresProfile.api._
 
-import javax.inject.Singleton
-
-class Module(environment: Environment, implicit val config: Configuration)
-    extends AbstractModule
-    with ConfigReader {
+class Module(environment: Environment, implicit val config: Configuration) extends AbstractModule with ConfigReader {
 
   override def configure(): Unit = {
     super.configure()
@@ -48,9 +49,7 @@ class Module(environment: Environment, implicit val config: Configuration)
       .in(classOf[Singleton])
 
     bind(classOf[ScheduleService]).toProvider(classOf[ScheduleServiceProvider])
-    bind(classOf[KeycloakDeployment]).toProvider(
-      classOf[KeycloakDeploymentProvider]
-    )
+    bind(classOf[KeycloakRealm]).toProvider(classOf[KeycloakRealmProvider])
     bind(classOf[MailerService]).toProvider(classOf[MailerServiceProvider])
     bind(classOf[KeycloakApiConfig]).toProvider(
       classOf[KeycloakApiConfigProvider]
@@ -141,7 +140,7 @@ class Module(environment: Environment, implicit val config: Configuration)
       .toInstance(BackupServiceActor.BackupRequestAsync)
     bindConstant()
       .annotatedWith(Names.named("backupFireTime"))
-      .to(config("lwm.backup.localTime") getOrElse "")
+      .to(config("lwm.backup.localTime").getOrElse(""))
 
     bind(classOf[ActorRef])
       .annotatedWith(classOf[SemesterCreationActorAnnotation])
@@ -151,7 +150,7 @@ class Module(environment: Environment, implicit val config: Configuration)
       .toInstance(SemesterCreationActor.CreationRequestAsync)
     bindConstant()
       .annotatedWith(Names.named("semesterCreationFireTime"))
-      .to(config("lwm.semester.localTime") getOrElse "")
+      .to(config("lwm.semester.localTime").getOrElse(""))
 
     bind(classOf[ActorRef])
       .annotatedWith(classOf[BlacklistApiServiceActorAnnotation])
@@ -161,7 +160,7 @@ class Module(environment: Environment, implicit val config: Configuration)
       .toInstance(BlacklistApiServiceActor.BlacklistDownloadRequestSync)
     bindConstant()
       .annotatedWith(Names.named("blacklistDownloadFireTime"))
-      .to(config("lwm.blacklist.localTime") getOrElse "")
+      .to(config("lwm.blacklist.localTime").getOrElse(""))
   }
 
   private def bindDatabase(): Unit = {

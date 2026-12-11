@@ -2,9 +2,9 @@ package service.actor
 
 import java.time.LocalTime
 
-import akka.actor.ActorRef
-
 import scala.util.Try
+
+import org.apache.pekko.actor.ActorRef
 
 trait ScheduledActor {
   def actor: ActorRef

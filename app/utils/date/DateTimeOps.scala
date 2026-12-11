@@ -1,38 +1,43 @@
 package utils.date
 
-import java.sql.{Date, Time, Timestamp}
-
-import models.ScheduleEntryAtom
-import models.genesis.ScheduleEntryGen
-import models.helper.TimetableDateEntry
-import org.joda.time._
+import java.sql.Date
+import java.sql.Time
+import java.sql.Timestamp
+import java.time.temporal.ChronoUnit
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 
 import scala.util.Try
+
+import models.genesis.ScheduleEntryGen
+import models.helper.TimetableDateEntry
+import models.ScheduleEntryAtom
 
 object DateTimeOps extends DateTimeFormatterPattern {
 
   implicit class LocalDateConverter(val date: LocalDate) {
-    def sqlDate: Date = Date.valueOf(date.toString(datePattern))
+    def sqlDate: Date = Date.valueOf(date)
   }
 
   implicit class LocalTimeConverter(val time: LocalTime) {
-    def sqlTime: Time = Time.valueOf(time.toString(timePattern))
+    def sqlTime: Time = Time.valueOf(time)
   }
 
-  implicit class DateTimeConverter(val date: DateTime) {
-    def timestamp: Timestamp = new Timestamp(date.getMillis)
+  implicit class LocalDateTimeConverter(val date: LocalDateTime) {
+    def timestamp: Timestamp = Timestamp.valueOf(date.truncatedTo(ChronoUnit.MILLIS))
   }
 
   implicit class SqlTimeConverter(val time: Time) {
-    def localTime: LocalTime = new LocalTime(time.getTime)
+    def localTime: LocalTime = time.toLocalTime
   }
 
   implicit class SqlDateConverter(val date: Date) {
-    def localDate: LocalDate = new LocalDate(date.getTime)
+    def localDate: LocalDate = date.toLocalDate
   }
 
   implicit class SqlTimestampConverter(val timestamp: Timestamp) {
-    def dateTime: DateTime = new DateTime(timestamp.getTime)
+    def dateTime: LocalDateTime = timestamp.toLocalDateTime
   }
 
   implicit class StringConverter(val string: String) {
@@ -42,31 +47,34 @@ object DateTimeOps extends DateTimeFormatterPattern {
   }
 
   def toLocalDateTime(entry: TimetableDateEntry): LocalDateTime = {
-    entry.date.toLocalDateTime(entry.start)
+    entry.date.atTime(entry.start)
   }
 
   def toLocalDateTime(entry: ScheduleEntryGen): LocalDateTime = {
-    entry.date.toLocalDateTime(entry.start)
+    entry.date.atTime(entry.start)
   }
 
   def toLocalDateTime(entry: ScheduleEntryAtom): LocalDateTime = {
-    entry.date.toLocalDateTime(entry.start)
+    entry.date.atTime(entry.start)
   }
 
   def mapUntil[A](start: LocalDate, end: LocalDate, f: (LocalDate) => A): Seq[A] = {
-    val days = Days.daysBetween(start, end).getDays
-    (0 until days).map(f compose start.plusDays)
+    val days = ChronoUnit.DAYS.between(start, end)
+    (0L until days).map(f.compose(start.plusDays))
   }
 
   def mapTo[A](start: LocalDate, end: LocalDate, f: (LocalDate) => A): Seq[A] = {
     mapUntil(start, end.plusDays(1), f)
   }
 
-  implicit val localTimeOrd: Ordering[LocalTime] = (x: LocalTime, y: LocalTime) => x.compareTo(y)
+  final case class Interval(start: LocalDateTime, end: LocalDateTime) {
+    require(!end.isBefore(start), s"end $end must not be before start $start")
 
-  implicit val localDateOrd: Ordering[LocalDate] = (x: LocalDate, y: LocalDate) => x.compareTo(y)
+    def overlaps(that: Interval): Boolean = start.isBefore(that.end) && that.start.isBefore(end)
+  }
 
-  implicit val localDateTimeOrd: Ordering[LocalDateTime] = (x: LocalDateTime, y: LocalDateTime) => x.compareTo(y)
-
-  implicit val dateTimeOrd: Ordering[DateTime] = (x: DateTime, y: DateTime) => x.compareTo(y)
+  object Interval {
+    def apply(date: LocalDate, start: LocalTime, end: LocalTime): Interval =
+      Interval(date.atTime(start), date.atTime(end))
+  }
 }

@@ -1,25 +1,31 @@
 package dao
 
 import database.UniqueTable
-import models.{UniqueDbEntity, UniqueEntity}
-import slick.dbio.{DBIOAction, NoStream}
+import models.UniqueDbEntity
+import models.UniqueEntity
+import slick.dbio.DBIOAction
+import slick.dbio.NoStream
 import slick.jdbc.PostgresProfile.api._
 
-abstract class AbstractExpandableDaoSpec[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity]
-  extends AbstractDaoSpec[T, DbModel, LwmModel] {
+abstract class AbstractExpandableDaoSpec[T <: Table[
+  DbModel
+] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity]
+    extends AbstractDaoSpec[T, DbModel, LwmModel] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
-  protected final def zipAndCompare[Db, Lwm <: UniqueEntity](lhs: Traversable[Db], rhs: Traversable[Lwm]): Boolean = {
-    if (lhs.isEmpty) false else (lhs.map(_.asInstanceOf[Lwm]) ++ rhs).groupBy(_.id).forall {
-      case (_, pairs) => pairs.size == 2 && pairs.head == pairs.last
-    }
+  protected final def zipAndCompare[Db, Lwm <: UniqueEntity](lhs: Iterable[Db], rhs: Iterable[Lwm]): Boolean = {
+    if (lhs.isEmpty) false
+    else
+      (lhs.map(_.asInstanceOf[Lwm]) ++ rhs).groupBy(_.id).forall {
+        case (_, pairs) => pairs.size == 2 && pairs.head == pairs.last
+      }
   }
 
   private def assertEverythingOf(dbModel: List[DbModel], isDefined: Boolean): Unit = {
-    val ids = dbModel.map(_.id)
+    val ids       = dbModel.map(_.id)
     val nonAtomic = dbModel.map(_.toUniqueEntity)
-    val atomic = dbModel.map(atom)
+    val atomic    = dbModel.map(atom)
 
     val future = for {
       a <- dao.getMany(ids, atomic = false) if a.nonEmpty == isDefined
@@ -31,7 +37,7 @@ abstract class AbstractExpandableDaoSpec[T <: Table[DbModel] with UniqueTable, D
       b._2 shouldBe isDefined
     }
 
-    runAsyncSequence(dbModel map (c => expanderSpecs(c, isDefined)): _*)
+    runAsyncSequence(dbModel.map(c => expanderSpecs(c, isDefined))*)
   }
 
   protected def toAdd: List[DbModel]
@@ -61,7 +67,7 @@ abstract class AbstractExpandableDaoSpec[T <: Table[DbModel] with UniqueTable, D
     }
 
     s"delete few $name's by expanding" in {
-      val toDelete = toAdd.slice(numberOfUpdates, numberOfUpdates + numberOfDeletions)
+      val toDelete             = toAdd.slice(numberOfUpdates, numberOfUpdates + numberOfDeletions)
       val remainingAfterDelete = toAdd.drop(numberOfUpdates + numberOfDeletions)
 
       async(dao.invalidateManyEntities(toDelete))(_.size shouldBe toDelete.size)

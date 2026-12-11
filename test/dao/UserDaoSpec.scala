@@ -2,25 +2,29 @@ package dao
 
 import java.util.UUID
 
-import dao.UserDao._
 import dao.helper.DBResult
 import dao.helper.TableFilter.idFilter
+import dao.UserDao._
 import database._
 import database.helper.LdapUserStatus
 import database.helper.LdapUserStatus._
 import models._
-import models.helper.{Allowed, Almost, Denied, NotExisting}
+import models.helper.Allowed
+import models.helper.Almost
+import models.helper.Denied
+import models.helper.NotExisting
 import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 
 final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
 
+  import scala.concurrent.ExecutionContext.Implicits.global
+  import scala.util.Random.nextInt
+
   import AbstractDaoSpec._
   import slick.jdbc.PostgresProfile.api._
-  import scala.util.Random.nextInt
-  import scala.concurrent.ExecutionContext.Implicits.global
 
-  val maxUser = 200
+  val maxUser    = 200
   val maxDegrees = 3
 
   val degrees: List[DegreeDb] = {
@@ -28,9 +32,10 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
   }
 
   val dbUser: List[UserDb] = {
-    def randomStatus = scala.util.Random
-      .shuffle(List(StudentStatus, EmployeeStatus, LecturerStatus))
-      .head
+    def randomStatus =
+      scala.util.Random
+        .shuffle(List(StudentStatus, EmployeeStatus, LecturerStatus))
+        .head
 
     def studentAttributes(status: LdapUserStatus, number: Int) = {
       if (status == StudentStatus)
@@ -40,7 +45,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
     }
 
     (0 until maxUser).map { i =>
-      val status = randomStatus
+      val status              = randomStatus
       val (regId, enrollment) = studentAttributes(status, i)
 
       UserDb(
@@ -72,7 +77,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
   "A UserServiceSpec " should {
 
     "return a user by id (either atomic or non atomic)" in {
-      val student = dbUser.find(_.status == StudentStatus)
+      val student     = dbUser.find(_.status == StudentStatus)
       val studentAtom = student.map { u =>
         val d = u.enrollment
           .flatMap(id => degrees.find(_.id == id))
@@ -90,10 +95,8 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         )
       }
 
-      val employee = dbUser.find(_.status == EmployeeStatus)
-      val employeeAtom = employee.map(e =>
-        Employee(e.systemId, e.campusId, e.lastname, e.firstname, e.email, e.id)
-      )
+      val employee     = dbUser.find(_.status == EmployeeStatus)
+      val employeeAtom = employee.map(e => Employee(e.systemId, e.campusId, e.lastname, e.firstname, e.email, e.id))
 
       async(dao.get(List(idFilter(student.get.id)), atomic = false))(
         _.headOption shouldBe student.map(_.toUniqueEntity)
@@ -110,7 +113,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
     }
 
     "filter users by certain attributes" in {
-      val degree = degrees(nextInt(maxDegrees))
+      val degree         = degrees(nextInt(maxDegrees))
       val possibleUsers1 = dbUser
         .filter(u => u.status == StudentStatus && u.enrollment.get == degree.id)
         .map(_.toUniqueEntity)
@@ -163,7 +166,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
 
     "make a student by given properties" in {
       val degree = degrees(nextInt(maxDegrees))
-      val res = dao.makeUserModel(
+      val res    = dao.makeUserModel(
         "make student systemId",
         "make student campusId",
         "make student last",
@@ -218,7 +221,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         Some("x")
       )
 
-      List(query1, query2, query3) foreach { action =>
+      List(query1, query2, query3).foreach { action =>
         async(action.failed)(
           _.getLocalizedMessage.containsSlice(
             "must have a associated registration-id and degree abbreviation"
@@ -229,7 +232,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
 
     "fail to make a student if status is wrong" in {
       val degree = degrees(nextInt(maxDegrees))
-      val query = dao.makeUserModel(
+      val query  = dao.makeUserModel(
         "make student systemId",
         "make student campusId",
         "make student last",
@@ -260,15 +263,16 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         degree <- degreeDao.getSingle(user.enrollment.get)
       } yield (user, degree.get)
 
-      async(query) { case (user, degree) =>
-        user.systemId shouldBe "make student systemId"
-        user.campusId shouldBe "make student campusId"
-        user.lastname shouldBe "make student last"
-        user.firstname shouldBe "make student first"
-        user.email shouldBe "make student email"
-        user.status shouldBe StudentStatus
-        user.registrationId shouldBe Some("make student regId")
-        user.enrollment shouldBe Some(degree.id)
+      async(query) {
+        case (user, degree) =>
+          user.systemId shouldBe "make student systemId"
+          user.campusId shouldBe "make student campusId"
+          user.lastname shouldBe "make student last"
+          user.firstname shouldBe "make student first"
+          user.email shouldBe "make student email"
+          user.status shouldBe StudentStatus
+          user.registrationId shouldBe Some("make student regId")
+          user.enrollment shouldBe Some(degree.id)
       }
     }
 
@@ -430,14 +434,10 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
 
     "deny buddy requests properly" in {
       val student = dbUser
-        .find(u =>
-          u.status == StudentStatus && u.enrollment.contains(chosenDegree.id)
-        )
+        .find(u => u.status == StudentStatus && u.enrollment.contains(chosenDegree.id))
         .get
       val buddy = dbUser
-        .find(u =>
-          u.status == StudentStatus && !u.enrollment.contains(chosenDegree.id)
-        )
+        .find(u => u.status == StudentStatus && !u.enrollment.contains(chosenDegree.id))
         .get
       val invalidBuddy = "not in system"
 
@@ -451,9 +451,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
 
     "allow a buddy request" in {
       val student = dbUser
-        .find(u =>
-          u.status == StudentStatus && u.enrollment.contains(chosenDegree.id)
-        )
+        .find(u => u.status == StudentStatus && u.enrollment.contains(chosenDegree.id))
         .get
       val buddy = dbUser
         .find(u =>
@@ -493,9 +491,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
 
     "almost allow a buddy request" in {
       val student = dbUser
-        .find(u =>
-          u.status == StudentStatus && u.enrollment.contains(chosenDegree.id)
-        )
+        .find(u => u.status == StudentStatus && u.enrollment.contains(chosenDegree.id))
         .get
       val buddy = dbUser
         .find(u =>
@@ -531,7 +527,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
     }
   }
 
-  override protected def dependencies: DBIOAction[Unit, NoStream, Write] =
+  protected override def dependencies: DBIOAction[Unit, NoStream, Write] =
     DBIO.seq(
       TableQuery[SemesterTable].forceInsert(semester),
       TableQuery[UserTable].forceInsert(employee),
@@ -541,9 +537,9 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       TableQuery[RoleTable].forceInsertAll(roles)
     )
 
-  override protected def name: String = "user"
+  protected override def name: String = "user"
 
-  override protected val dbEntity: UserDb =
+  protected override val dbEntity: UserDb =
     UserDb(
       "delete",
       "delete",
@@ -555,18 +551,18 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       Some(degrees.head.id)
     )
 
-  override protected val invalidDuplicateOfDbEntity: UserDb =
+  protected override val invalidDuplicateOfDbEntity: UserDb =
     dbEntity.copy(id = UUID.randomUUID)
 
-  override protected val invalidUpdateOfDbEntity: UserDb =
+  protected override val invalidUpdateOfDbEntity: UserDb =
     dbEntity.copy(systemId = "new SystemId")
 
-  override protected val validUpdateOnDbEntity: UserDb =
+  protected override val validUpdateOnDbEntity: UserDb =
     dbEntity.copy(lastname = "married", enrollment = Some(degrees.last.id))
 
-  override protected val dbEntities: List[UserDb] = dbUser
+  protected override val dbEntities: List[UserDb] = dbUser
 
-  override protected val lwmAtom: User = StudentAtom(
+  protected override val lwmAtom: User = StudentAtom(
     dbEntity.systemId,
     dbEntity.campusId,
     dbEntity.lastname,
@@ -577,10 +573,10 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
     dbEntity.id
   )
 
-  override protected val dao: UserDao =
+  protected override val dao: UserDao =
     app.injector.instanceOf(classOf[UserDao])
 
   val degreeDao: DegreeDao = app.injector.instanceOf(classOf[DegreeDao])
 
-  override protected def bindings: Seq[GuiceableModule] = Seq.empty
+  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

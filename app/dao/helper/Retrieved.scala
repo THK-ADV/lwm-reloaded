@@ -3,22 +3,26 @@ package dao.helper
 import java.sql.Timestamp
 import java.util.UUID
 
+import scala.concurrent.Future
+
 import database.UniqueTable
-import models.{UniqueDbEntity, UniqueEntity}
+import models.UniqueDbEntity
+import models.UniqueEntity
 import slick.jdbc.PostgresProfile.api._
 import slick.lifted.Rep
 
-import scala.collection.Seq
-import scala.concurrent.Future
-
-trait Retrieved[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity] {
-  self: Core with Accessible[T, DbModel] =>
+trait Retrieved[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity] {
+  self: Core & Accessible[T, DbModel] =>
 
   protected def toAtomic(query: Query[T, DbModel, Seq]): Future[Seq[LwmModel]]
 
   protected def toUniqueEntity(query: Query[T, DbModel, Seq]): Future[Seq[LwmModel]]
 
-  final def filterBy(tableFilter: List[T => Rep[Boolean]], validOnly: Boolean = true, sinceLastModified: Option[String] = None): Query[T, DbModel, Seq] = {
+  final def filterBy(
+      tableFilter: List[T => Rep[Boolean]],
+      validOnly: Boolean = true,
+      sinceLastModified: Option[String] = None
+  ): Query[T, DbModel, Seq] = {
     val query = tableFilter match {
       case h :: t =>
         t.foldLeft(tableQuery.filter(h.apply)) { (query, nextFilter) =>
@@ -30,26 +34,52 @@ trait Retrieved[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity,
     query.filterBy(validOnly, sinceLastModified)
   }
 
-  final def get(filter: List[T => Rep[Boolean]] = List.empty, atomic: Boolean = true, validOnly: Boolean = true, sinceLastModified: Option[String] = None): Future[Seq[LwmModel]] =
+  final def get(
+      filter: List[T => Rep[Boolean]] = List.empty,
+      atomic: Boolean = true,
+      validOnly: Boolean = true,
+      sinceLastModified: Option[String] = None
+  ): Future[Seq[LwmModel]] =
     filterBy(filter, validOnly, sinceLastModified)
       .retrieve(atomic)
 
-  final def getByQuery(query: Query[T, DbModel, Seq], atomic: Boolean = true, validOnly: Boolean = true, sinceLastModified: Option[String] = None): Future[Seq[LwmModel]] =
-    query.filterBy(validOnly, sinceLastModified)
+  final def getByQuery(
+      query: Query[T, DbModel, Seq],
+      atomic: Boolean = true,
+      validOnly: Boolean = true,
+      sinceLastModified: Option[String] = None
+  ): Future[Seq[LwmModel]] =
+    query
+      .filterBy(validOnly, sinceLastModified)
       .retrieve(atomic)
 
-  final def getMany(ids: List[UUID], atomic: Boolean = true, validOnly: Boolean = true, sinceLastModified: Option[String] = None): Future[Seq[LwmModel]] =
+  final def getMany(
+      ids: List[UUID],
+      atomic: Boolean = true,
+      validOnly: Boolean = true,
+      sinceLastModified: Option[String] = None
+  ): Future[Seq[LwmModel]] =
     tableQuery
       .filter(_.id.inSet(ids))
       .filterBy(validOnly, sinceLastModified)
       .retrieve(atomic)
 
-  final def getManyQuery(ids: List[UUID], atomic: Boolean = true, validOnly: Boolean = true, sinceLastModified: Option[String] = None) =
+  final def getManyQuery(
+      ids: List[UUID],
+      atomic: Boolean = true,
+      validOnly: Boolean = true,
+      sinceLastModified: Option[String] = None
+  ) =
     tableQuery
       .filter(_.id.inSet(ids))
       .filterBy(validOnly, sinceLastModified)
 
-  final def getSingle(id: UUID, atomic: Boolean = true, validOnly: Boolean = true, sinceLastModified: Option[String] = None): Future[Option[LwmModel]] =
+  final def getSingle(
+      id: UUID,
+      atomic: Boolean = true,
+      validOnly: Boolean = true,
+      sinceLastModified: Option[String] = None
+  ): Future[Option[LwmModel]] =
     tableQuery
       .filter(_.id === id)
       .take(1)
@@ -57,7 +87,12 @@ trait Retrieved[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity,
       .retrieve(atomic)
       .map(_.headOption)
 
-  final def getSingleWhere(where: T => Rep[Boolean], atomic: Boolean = true, validOnly: Boolean = true, sinceLastModified: Option[String] = None): Future[Option[LwmModel]] =
+  final def getSingleWhere(
+      where: T => Rep[Boolean],
+      atomic: Boolean = true,
+      validOnly: Boolean = true,
+      sinceLastModified: Option[String] = None
+  ): Future[Option[LwmModel]] =
     tableQuery
       .filter(where)
       .take(1)
@@ -65,33 +100,43 @@ trait Retrieved[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity,
       .retrieve(atomic)
       .map(_.headOption)
 
-  final def filter(where: T => Rep[Boolean], atomic: Boolean = true, validOnly: Boolean = true, sinceLastModified: Option[String] = None): Future[Seq[LwmModel]] =
+  final def filter(
+      where: T => Rep[Boolean],
+      atomic: Boolean = true,
+      validOnly: Boolean = true,
+      sinceLastModified: Option[String] = None
+  ): Future[Seq[LwmModel]] =
     tableQuery
       .filter(where)
       .filterBy(validOnly, sinceLastModified)
       .retrieve(atomic)
 
-  final def count(filter: List[T => Rep[Boolean]], validOnly: Boolean = true, sinceLastModified: Option[String] = None): Future[Int] = {
+  final def count(
+      filter: List[T => Rep[Boolean]],
+      validOnly: Boolean = true,
+      sinceLastModified: Option[String] = None
+  ): Future[Int] = {
     val action = filterBy(filter, validOnly, sinceLastModified).length
-    db run action.result
+    db.run(action.result)
   }
 
-  final def filterValidOnly(where: T => Rep[Boolean]): Query[T, DbModel, Seq] = filterValidOnly(tableQuery.filter(where))
+  final def filterValidOnly(where: T => Rep[Boolean]): Query[T, DbModel, Seq] =
+    filterValidOnly(tableQuery.filter(where))
 
-  final def filterValidOnly(query: Query[T, DbModel, Seq]): Query[T, DbModel, Seq] = query.filterBy(validOnly = true, None)
+  final def filterValidOnly(query: Query[T, DbModel, Seq]): Query[T, DbModel, Seq] =
+    query.filterBy(validOnly = true, None)
 
-  implicit class QueryOps(val query: Query[T, DbModel, Seq]) {
+  extension (query: Query[T, DbModel, Seq]) {
     def retrieve(atomic: Boolean): Future[Seq[LwmModel]] = if (atomic) toAtomic(query) else toUniqueEntity(query)
 
-    def filterBy(validOnly: Boolean, sinceLastModified: Option[String]): Query[T, DbModel, Seq] = query.filterLastModified(sinceLastModified).filterValidOnly(validOnly)
-
-    protected def filterValidOnly(validOnly: Boolean): Query[T, DbModel, Seq] = if (validOnly) query.filter(_.isValid) else query
-
-    protected def filterLastModified(sinceLastModified: Option[String]): Query[T, DbModel, Seq] = {
-      sinceLastModified.fold(query)(t => query.filter(_.lastModifiedSince(new Timestamp(t.toLong))))
+    def filterBy(validOnly: Boolean, sinceLastModified: Option[String]): Query[T, DbModel, Seq] = {
+      val modified = sinceLastModified.fold(query)(t => query.filter(_.lastModifiedSince(new Timestamp(t.toLong))))
+      if (validOnly) modified.filter(_.isValid) else modified
     }
 
-    def exactlyOne(action: DbModel => DBIOAction[DbModel, NoStream, Effect.All]): DBIOAction[DbModel, NoStream, Effect.Read with Effect.All] = {
+    def exactlyOne(
+        action: DbModel => DBIOAction[DbModel, NoStream, Effect.All]
+    ): DBIOAction[DbModel, NoStream, Effect.Read & Effect.All] = {
       query.result.flatMap { entities =>
         entities.size match {
           case 1 =>
@@ -104,5 +149,4 @@ trait Retrieved[T <: Table[DbModel] with UniqueTable, DbModel <: UniqueDbEntity,
       }
     }
   }
-
 }

@@ -1,25 +1,21 @@
 package dao
 
-import java.sql.{Date, Time}
+import java.sql.Date
+import java.sql.Time
 import java.util.UUID
 
-import base.{DateGenerator, PostgresDbSpec}
+import base.DateGenerator
+import base.PostgresDbSpec
 import database._
 import database.helper.LdapUserStatus.EmployeeStatus
 import play.api.inject.guice.GuiceableModule
 import slick.jdbc.PostgresProfile.api._
 
-class FakeLabworkTable(tag: Tag)
-    extends Table[(UUID, UUID)](tag, "FAKE_LABWORK")
-    with UniqueTable
-    with LabworkIdTable {
+class FakeLabworkTable(tag: Tag) extends Table[(UUID, UUID)](tag, "FAKE_LABWORK") with UniqueTable with LabworkIdTable {
   def * = (labwork, id)
 }
 
-class FakeLabelTable(tag: Tag)
-    extends Table[(String, UUID)](tag, "FAKE_LABEL")
-    with UniqueTable
-    with LabelTable {
+class FakeLabelTable(tag: Tag) extends Table[(String, UUID)](tag, "FAKE_LABEL") with UniqueTable with LabelTable {
   def * = (label, id)
 }
 
@@ -30,19 +26,16 @@ class FakeDateStartEndTable(tag: Tag)
   def * = (date, start, end, id)
 }
 
-class FakeUserRefTable(tag: Tag)
-    extends Table[(UUID, UUID)](tag, "FAKE_USERREF")
-    with UniqueTable
-    with UserIdTable {
-  override protected def userColumnName: String = "FAKE_USER"
+class FakeUserRefTable(tag: Tag) extends Table[(UUID, UUID)](tag, "FAKE_USERREF") with UniqueTable with UserIdTable {
+  protected override def userColumnName: String = "FAKE_USER"
 
   def * = (user, id)
 }
 
 class TableFilterSpec extends PostgresDbSpec with DateGenerator {
 
-  import dao.AbstractDaoSpec._
   import dao.helper.TableFilter._
+  import dao.AbstractDaoSpec._
 
   private val labworks_ =
     populateLabworks(20)(semesters, courses.take(3), degrees)
@@ -54,10 +47,10 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
     TableQuery[FakeUserRefTable]
   )
 
-  override protected def beforeAll(): Unit = {
+  protected override def beforeAll(): Unit = {
     super.beforeAll()
 
-    runAsyncSequence(schemas.map(_.schema.create): _*)
+    runAsyncSequence(schemas.map(_.schema.create)*)
 
     runAsyncSequence(
       TableQuery[UserTable].forceInsertAll(employees),
@@ -68,8 +61,8 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
     )
   }
 
-  override protected def afterAll(): Unit = {
-    runAsyncSequence(schemas.map(_.schema.drop): _*)
+  protected override def afterAll(): Unit = {
+    runAsyncSequence(schemas.map(_.schema.drop)*)
 
     super.afterAll()
   }
@@ -77,18 +70,18 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
   "A TableFilterSpec" should {
 
     "filter by course through labwork" in {
-      val c = labworks_(0).course
+      val c   = labworks_(0).course
       val ll1 = labworks_.filter(_.course == c)
       val ll2 = labworks_.filterNot(_.course == c)
 
-      val l1 = (ll1(0).id, UUID.randomUUID)
-      val l2 = (ll2(0).id, UUID.randomUUID)
-      val l3 = (ll1(1).id, UUID.randomUUID)
-      val l4 = (ll2(1).id, UUID.randomUUID)
-      val l5 = (ll2(2).id, UUID.randomUUID)
+      val l1      = (ll1(0).id, UUID.randomUUID)
+      val l2      = (ll2(0).id, UUID.randomUUID)
+      val l3      = (ll1(1).id, UUID.randomUUID)
+      val l4      = (ll2(1).id, UUID.randomUUID)
+      val l5      = (ll2(2).id, UUID.randomUUID)
       val entries = List(l1, l2, l3, l4, l5)
 
-      runAsync(TableQuery[FakeLabworkTable].forceInsertAll(entries))(_ => Unit)
+      runAsync(TableQuery[FakeLabworkTable].forceInsertAll(entries))(_ => ())
 
       runAsync(
         TableQuery[FakeLabworkTable].filter(courseFilter(c).apply).result
@@ -112,7 +105,7 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
         ("fake to success", UUID.randomUUID)
       )
 
-      runAsync(TableQuery[FakeLabelTable].forceInsertAll(entries))(_ => Unit)
+      runAsync(TableQuery[FakeLabelTable].forceInsertAll(entries))(_ => ())
 
       runAsync(
         TableQuery[FakeLabelTable].filter(labelFilterEquals("dunno")).result
@@ -126,7 +119,7 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
     }
 
     "filter by date" in {
-      import utils.date.DateTimeOps.{LocalDateConverter, LocalTimeConverter}
+      import utils.date.DateTimeOps.{ LocalDateConverter, LocalTimeConverter }
 
       def make(
           y: Int,
@@ -155,9 +148,7 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
         make(2012, 1, 1, 15, 0, 0, 18, 0, 0)
       )
 
-      runAsync(TableQuery[FakeDateStartEndTable].forceInsertAll(entries))(_ =>
-        Unit
-      )
+      runAsync(TableQuery[FakeDateStartEndTable].forceInsertAll(entries))(_ => ())
 
       runAsync(
         TableQuery[FakeDateStartEndTable]
@@ -249,9 +240,8 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
     }
   }
 
-  override protected def bindings: Seq[GuiceableModule] = Seq.empty
+  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
-  override protected def dependencies
-      : profile.api.DBIOAction[Unit, profile.api.NoStream, Effect.Write] =
+  protected override def dependencies: profile.api.DBIOAction[Unit, profile.api.NoStream, Effect.Write] =
     DBIO.seq()
 }
