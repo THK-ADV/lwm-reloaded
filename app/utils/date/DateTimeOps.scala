@@ -10,7 +10,6 @@ import java.time.LocalTime
 
 import scala.util.Try
 
-import models.genesis.ScheduleEntryGen
 import models.helper.TimetableDateEntry
 import models.ScheduleEntryAtom
 
@@ -47,10 +46,6 @@ object DateTimeOps extends DateTimeFormatterPattern {
   }
 
   def toLocalDateTime(entry: TimetableDateEntry): LocalDateTime = {
-    entry.date.atTime(entry.start)
-  }
-
-  def toLocalDateTime(entry: ScheduleEntryGen): LocalDateTime = {
     entry.date.atTime(entry.start)
   }
 

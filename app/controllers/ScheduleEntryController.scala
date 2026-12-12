@@ -151,8 +151,7 @@ final class ScheduleEntryController @Inject() (
         else maybeEntries.map(_.asInstanceOf[AssignmentEntry])
 
       lab <- labworkDao.getSingle(labwork) if lab.isDefined
-      labAtom  = lab.fold(throw new Throwable("labwork not found"))(_.asInstanceOf[LabworkAtom])
-      semester = labAtom.semester
+      labAtom = lab.fold(throw new Throwable("labwork not found"))(_.asInstanceOf[LabworkAtom])
 
       considerSemesterIndex = boolOf(request.queryString)(semesterIndexConsiderationAttribute).getOrElse(true)
       comps <- abstractDao.competitive(labAtom, atomic = true, considerSemesterIndex = considerSemesterIndex)
@@ -168,7 +167,6 @@ final class ScheduleEntryController @Inject() (
       blacklists.toVector,
       groups,
       aps.toVector,
-      semester,
       toScheduleGens(comps),
       pop,
       gen,

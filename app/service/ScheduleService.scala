@@ -1,6 +1,5 @@
 package service
 
-import java.time.temporal.ChronoUnit
 import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
@@ -56,7 +55,6 @@ trait ScheduleService {
       bs: Vector[Blacklist],
       gs: Vector[Group],
       aps: Vector[AssignmentEntry],
-      s: Semester,
       cs: Vector[ScheduleGen],
       p: Option[Int] = None,
       g: Option[Int] = None,
@@ -137,16 +135,14 @@ final class ScheduleServiceImpl @Inject() (val pops: Int, val gens: Int, val eli
       bs: Vector[Blacklist],
       gs: Vector[Group],
       aps: Vector[AssignmentEntry],
-      s: Semester,
       cs: Vector[ScheduleGen],
       p: Option[Int],
       g: Option[Int],
       e: Option[Int]
   ) = {
-    val entries = TimetableService.extrapolateTimetableByWeeks(
+    val entries = TimetableService.appointments(
       ts,
       start,
-      ChronoUnit.WEEKS.between(s.start, s.examStart),
       bs,
       aps,
       gs.size
@@ -175,7 +171,6 @@ final class ScheduleServiceImpl @Inject() (val pops: Int, val gens: Int, val eli
   private def populate(labwork: UUID, entries: Vector[TimetableDateEntry], groups: Vector[Group]): ScheduleGen = {
     val shuffled        = shuffle(groups)
     val scheduleEntries = entries
-      .sortBy(toLocalDateTime)
       .grouped(groups.size)
       .flatMap(_.zip(shuffled).map {
         case (t, group) => ScheduleEntryGen(t.start, t.end, t.date, t.room, t.supervisor, group)
