@@ -29,6 +29,7 @@ trait DatabaseTables {
       TableQuery[TimetableEntryTable],
       TableQuery[TimetableEntrySupervisorTable],
       TableQuery[ReportCardEntryTable],
+      TableQuery[AnnotationTable],
       TableQuery[ReportCardRescheduledTable],
       TableQuery[ReportCardEntryTypeTable],
       TableQuery[ReportCardEvaluationTable],

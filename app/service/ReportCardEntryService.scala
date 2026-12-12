@@ -12,7 +12,6 @@ import scala.util.Success
 import scala.util.Try
 
 import dao.helper.TableFilter
-import dao.AnnotationDao
 import dao.ReportCardEntryDao
 import dao.ScheduleEntryDao
 import database._
@@ -108,8 +107,6 @@ trait ReportCardEntryService {
   val profile: JdbcProfile
 
   import ReportCardEntryService._
-  import TableFilter.labworkByReportCardEntryFilter
-  import TableFilter.userByReportCardEntryFilter
   import profile.api._
   import utils.date.DateTimeOps.LocalDateConverter
   import utils.date.DateTimeOps.LocalTimeConverter
@@ -117,8 +114,6 @@ trait ReportCardEntryService {
   implicit def ctx: ExecutionContext
 
   def dao: ReportCardEntryDao
-
-  def annotationDao: AnnotationDao
 
   def scheduleEntryDao: ScheduleEntryDao
 
@@ -129,17 +124,14 @@ trait ReportCardEntryService {
       atomic: Boolean,
       lastModified: Option[String]
   ): Future[Seq[(ReportCardEntryLike, Int, Set[ReportCardRescheduledLike])]] = {
-    def annotationFor(e: ReportCardEntryLike): Future[Int] =
-      annotationDao.count(List(userByReportCardEntryFilter(e.studentId), labworkByReportCardEntryFilter(e.labworkId)))
-
-    val query = dao.filterBy(filter, atomic, lastModified)
-
+    val query = dao.filterBy(filter, sinceLastModified = lastModified)
     for {
-      entries         <- dao.withReschedules(query, atomic)
-      withAnnotations <- Future.sequence(entries.map {
-        case (e, rs) => annotationFor(e).map((e, _, rs))
-      })
-    } yield withAnnotations
+      entries <- dao.withReschedules(query, atomic)
+      counts  <- if (entries.isEmpty) Future.successful(Map.empty[(UUID, UUID), Int]) else dao.annotationCounts(query)
+    } yield entries.map {
+      case (entry, reschedules) =>
+        (entry, counts.getOrElse((entry.studentId, entry.labworkId), 0), reschedules)
+    }
   }
 
   def withReschedules(
@@ -244,7 +236,6 @@ trait ReportCardEntryService {
 final class ReportCardEntryServiceImpl @Inject() (
     val ctx: ExecutionContext,
     val dao: ReportCardEntryDao,
-    val annotationDao: AnnotationDao,
     val scheduleEntryDao: ScheduleEntryDao,
     val assignmentEntryService: AssignmentEntryService,
     val profile: JdbcProfile
