@@ -8,7 +8,6 @@ import base.DateGenerator
 import base.PostgresDbSpec
 import database._
 import database.helper.LdapUserStatus.EmployeeStatus
-import play.api.inject.guice.GuiceableModule
 import slick.jdbc.PostgresProfile.api._
 
 class FakeLabworkTable(tag: Tag) extends Table[(UUID, UUID)](tag, "FAKE_LABWORK") with UniqueTable with LabworkIdTable {
@@ -239,8 +238,6 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
       }
     }
   }
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
   protected override def dependencies: profile.api.DBIOAction[Unit, profile.api.NoStream, Effect.Write] =
     DBIO.seq()

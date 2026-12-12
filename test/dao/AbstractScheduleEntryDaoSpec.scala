@@ -6,7 +6,6 @@ import java.util.UUID
 
 import database._
 import models._
-import play.api.inject.guice.GuiceableModule
 import slick.jdbc.PostgresProfile.api._
 import slick.lifted.TableQuery
 import utils.date.DateTimeOps._
@@ -153,6 +152,4 @@ final class AbstractScheduleEntryDaoSpec
   }
 
   protected override val dao: ScheduleEntryDao = app.injector.instanceOf(classOf[ScheduleEntryDao])
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

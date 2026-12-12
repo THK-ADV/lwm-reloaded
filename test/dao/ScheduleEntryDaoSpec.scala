@@ -15,7 +15,6 @@ import database._
 import database.helper.LdapUserStatus
 import models.LabworkAtom
 import models.ScheduleEntryLike
-import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 
 final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition {
@@ -271,6 +270,4 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Write] =
     DBIO.seq()
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

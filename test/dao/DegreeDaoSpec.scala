@@ -5,7 +5,6 @@ import java.util.UUID
 import database.DegreeDb
 import database.DegreeTable
 import models.Degree
-import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
 
@@ -27,8 +26,6 @@ final class DegreeDaoSpec extends AbstractDaoSpec[DegreeTable, DegreeDb, Degree]
   protected override val dbEntities: List[DegreeDb] = degrees
 
   protected override val lwmAtom: Degree = dbEntity.toUniqueEntity
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
   protected override val dependencies: DBIOAction[Unit, NoStream, Write] = DBIO.seq()
 }

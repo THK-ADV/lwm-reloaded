@@ -11,7 +11,6 @@ import models.Lecturer
 import models.Student
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
-import play.api.inject.guice.GuiceableModule
 import play.api.libs.json.JsError
 import play.api.libs.json.JsSuccess
 
@@ -23,8 +22,6 @@ class UserSyncServiceSpec
     with AsyncSpec {
 
   val service = app.injector.instanceOf(classOf[UserSyncService])
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
   "A UserSyncServiceSpec" should {
     "update an existing student by its keycloak representation" in {

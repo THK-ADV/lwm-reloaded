@@ -11,7 +11,6 @@ import base.DatabaseSpec
 import dao.helper.NoEntityFound
 import dao.AuthorityDao
 import org.scalatestplus.mockito.MockitoSugar
-import play.api.inject.guice.GuiceableModule
 import play.api.libs.json._
 import play.api.mvc._
 import play.api.test._
@@ -22,8 +21,6 @@ import slick.jdbc.JdbcProfile
 class AbstractCRUDControllerSpec extends DatabaseSpec with MockitoSugar with Results {
 
   implicit override val profile: JdbcProfile = _root_.slick.jdbc.PostgresProfile
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
   val dao = new FakeAbstractDao(
     db,

@@ -7,7 +7,6 @@ import dao.helper.TableFilter
 import database._
 import database.helper.LdapUserStatus._
 import models._
-import play.api.inject.guice.GuiceableModule
 import security.LWMRole._
 import slick.dbio.Effect.Write
 
@@ -464,6 +463,4 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
 
   protected override val dao: AuthorityDao =
     app.injector.instanceOf(classOf[AuthorityDao])
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

@@ -5,7 +5,6 @@ import base.TestBaseDefinition
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
-import play.api.inject.guice.GuiceableModule
 import play.api.test.FakeRequest
 
 class OAuthAuthorizationSpec
@@ -37,6 +36,4 @@ class OAuthAuthorizationSpec
       auth.bearerToken(FakeRequest().withHeaders(("Authorization", "bearer "))) shouldBe None
     }
   }
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

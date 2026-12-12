@@ -5,7 +5,6 @@ import java.util.UUID
 import base.DateGenerator
 import base.PostgresDbSpec
 import database._
-import play.api.inject.guice.GuiceableModule
 
 class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
 
@@ -83,8 +82,6 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       async(dao.numberOfStudents(ls(1).course, ls(1).id))(_ shouldBe 20)
     }
   }
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
   protected override def dependencies: profile.api.DBIOAction[Unit, profile.api.NoStream, Effect.Write] =
     DBIO.seq(

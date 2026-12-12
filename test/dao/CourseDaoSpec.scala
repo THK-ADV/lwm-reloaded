@@ -4,7 +4,6 @@ import database.CourseDb
 import database.CourseTable
 import database.UserTable
 import models._
-import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 import dao.helper.TableFilter
 
@@ -95,6 +94,4 @@ class CourseDaoSpec extends AbstractDaoSpec[CourseTable, CourseDb, CourseLike] {
   )
 
   protected override def name: String = "course"
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

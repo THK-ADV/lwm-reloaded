@@ -6,7 +6,6 @@ import java.util.UUID
 
 import database._
 import models.{ReportCardRescheduledAtom, ReportCardRescheduledLike}
-import play.api.inject.guice.GuiceableModule
 import slick.dbio.DBIO
 import slick.jdbc.PostgresProfile.api._
 import slick.lifted.TableQuery
@@ -69,7 +68,5 @@ final class ReportCardRescheduledDaoSpec extends AbstractDaoSpec[ReportCardResch
   )
 
   override protected val dao: ReportCardRescheduledDao = app.injector.instanceOf(classOf[ReportCardRescheduledDao])
-
-  override protected def bindings: Seq[GuiceableModule] = Seq.empty
 }
  */

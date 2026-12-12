@@ -8,7 +8,6 @@ import base.PostgresDbSpec
 import database.helper.LdapUserStatus._
 import database.RoleDb
 import models.Authority
-import play.api.inject.guice.GuiceableModule
 import security.LWMRole
 import security.LWMRole._
 import slick.dbio.Effect.Write
@@ -101,8 +100,6 @@ class RoleDaoSpec extends PostgresDbSpec {
 
     async(dao.createMany(roles))(_ => ())
   }
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
   protected override val dependencies: DBIOAction[Unit, NoStream, Write] = DBIO.seq()
 }

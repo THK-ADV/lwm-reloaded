@@ -5,7 +5,6 @@ import java.util.UUID
 import database.RoomDb
 import database.RoomTable
 import models.Room
-import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
 
@@ -34,6 +33,4 @@ final class RoomDaoSpec extends AbstractDaoSpec[RoomTable, RoomDb, Room] {
   protected override val lwmAtom: Room = dbEntity.toUniqueEntity
 
   protected override val dao: AbstractDao[RoomTable, RoomDb, Room] = app.injector.instanceOf(classOf[RoomDao])
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }
