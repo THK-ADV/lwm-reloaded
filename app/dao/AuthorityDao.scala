@@ -69,21 +69,16 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, AuthorityLik
       r <- q.roleFk if !isBasicRole(r)
     } yield q
 
-    val action = for {
-      q        <- query.result
-      nonBasic <- query.exists.result
-      d        <-
-        if (nonBasic)
-          deleteHardQuery(id)
-        else
-          DBIO.failed(
-            new Throwable(
-              s"The user associated with $id have to remain with at least one basic role, namely ${StudentRole.label} or ${EmployeeRole.label}"
-            )
+    val action = query.forUpdate.result.headOption.flatMap {
+      case Some(authority) => deleteHardQuery(id).map(_ => authority)
+      case None            =>
+        DBIO.failed(
+          new Throwable(
+            s"The user associated with $id have to remain with at least one basic role, namely ${StudentRole.label} or ${EmployeeRole.label}"
           )
-    } yield q.head
-
-    db.run(action)
+        )
+    }
+    db.run(action.transactionally)
   }
 
   private def isBasicRole(r: RoleTable) =
@@ -134,11 +129,11 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, AuthorityLik
       _.groupBy(_._1.id)
         .map {
           case (id, dependencies) =>
-            val (_, user, role, maybeCourse, maybeLecturer) = dependencies.find(_._1.id == id).get
+            val (_, user, role, maybeCourse, maybeLecturer) = dependencies.head
             val maybeCourseAtom                             = maybeCourse.zip(maybeLecturer).map {
               case (c, l) => CourseAtom(c.label, c.description, c.abbreviation, l.toUniqueEntity, c.semesterIndex, c.id)
             }
-            AuthorityAtom(user.toUniqueEntity, role.toUniqueEntity, maybeCourseAtom.headOption, id)
+            AuthorityAtom(user.toUniqueEntity, role.toUniqueEntity, maybeCourseAtom, id)
         }
         .toSeq
     )

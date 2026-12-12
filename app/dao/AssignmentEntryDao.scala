@@ -70,8 +70,8 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
       .map(
         _.groupBy(_._1._1.id)
           .map {
-            case (id, dependencies) =>
-              val ((entry, labwork), _) = dependencies.find(_._1._1.id == id).get
+            case (_, dependencies) =>
+              val ((entry, labwork), _) = dependencies.head
               val types                 = dependencies.flatMap(_._2).map(e => AssignmentEntryType(e.entryType)).toSet
 
               build(entry, labwork, types)
