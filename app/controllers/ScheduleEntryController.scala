@@ -31,7 +31,7 @@ import security.LWMRole.CourseEmployee
 import security.LWMRole.CourseManager
 import security.SecurityActionChain
 import service._
-import utils.Gen
+import utils.Genesis.Candidate
 
 object ScheduleEntryController {
   lazy val courseAttribute     = "course"
@@ -70,13 +70,15 @@ final class ScheduleEntryController @Inject() (
 
   protected implicit override val reads: Reads[ScheduleEntryProtocol] = ScheduleEntryProtocol.reads
 
-  implicit val genWrites: Writes[(Gen[ScheduleGen, Conflict, Int], Int)] = gen =>
-    Json.obj(
-      "schedule"       -> Json.toJson(gen._1.elem),
-      "conflicts"      -> Json.toJson(gen._1.evaluate.err),
-      "conflict value" -> gen._1.evaluate.value,
-      "fitness"        -> gen._2
-    )
+  implicit val genWrites: Writes[(Candidate[ScheduleGen, Conflict], Int)] = {
+    case (plan, generation) =>
+      Json.obj(
+        "schedule"       -> Json.toJson(plan.value),
+        "conflicts"      -> Json.toJson(plan.evaluation.errors),
+        "conflict value" -> plan.evaluation.score,
+        "fitness"        -> generation
+      )
+  }
 
   def createFrom(course: String) =
     restrictedContext(course)(Create).asyncAction { implicit request =>
