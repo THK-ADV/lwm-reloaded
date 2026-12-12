@@ -33,47 +33,41 @@ object ReportCardEntryService {
       scheduleEntries: Seq[ScheduleEntryAtom],
       assignmentEntries: Seq[AssignmentEntry]
   ): Try[Seq[ReportCardEntry]] = {
-    def sortedAppointments(student: UUID): Seq[ScheduleEntryAtom] = {
-      import utils.date.DateTimeOps._
-      scheduleEntries.filter(_.group.members.contains(student)).sortBy(toLocalDateTime)
-    }
-
-    def students: Seq[UUID] =
-      scheduleEntries.flatMap(_.group.members).distinct
-
-    def go: Seq[ReportCardEntry] = {
-      val assignments = assignmentEntries.sortBy(_.index)
-
-      for {
-        student <- students
-        appointments = sortedAppointments(student)
-        (s, a) <- appointments.zip(assignments)
-      } yield {
-        ReportCardEntry(
-          student,
-          a.labwork,
-          a.label,
-          s.date,
-          s.start,
-          s.end,
-          s.room.id,
-          a.types.map(t => ReportCardEntryType(t.entryType)),
-          a.index
+    if (scheduleEntries.isEmpty || assignmentEntries.isEmpty)
+      Failure(new Throwable("can't generate report card entries if either schedule entries or assignment are empty"))
+    else if (scheduleEntries.size % assignmentEntries.size != 0)
+      Failure(
+        new Throwable(
+          s"can't distribute ${assignmentEntries.size} assignment entries over ${scheduleEntries.size} schedule entries"
         )
+      )
+    else {
+      import scala.collection.mutable
+      import utils.date.DateTimeOps.toLocalDateTime
+
+      // Preserve first appearance of each student, even when they change groups.
+      val appointments = mutable.LinkedHashMap.empty[UUID, mutable.ArrayBuffer[ScheduleEntryAtom]]
+      scheduleEntries.foreach { entry =>
+        entry.group.members.foreach { student =>
+          appointments.getOrElseUpdate(student, mutable.ArrayBuffer.empty) += entry
+        }
       }
-    }
-
-    (scheduleEntries.size, assignmentEntries.size) match {
-      case (a, b) if a == 0 || b == 0 =>
-        Failure(new Throwable("can't generate report card entries if either schedule entries or assignment are empty"))
-      case (a, b) if a % b == 0 =>
-        Success(go)
-      case _ =>
-        Failure(
-          new Throwable(
-            s"can't distribute ${assignmentEntries.size} assignment entries over ${scheduleEntries.size} schedule entries"
-          )
-        )
+      val assignments = assignmentEntries.sortBy(_.index)
+      val cards       = for {
+        (student, entries) <- appointments.iterator
+        (s, a)             <- entries.sortInPlaceBy(toLocalDateTime).iterator.zip(assignments)
+      } yield ReportCardEntry(
+        student,
+        a.labwork,
+        a.label,
+        s.date,
+        s.start,
+        s.end,
+        s.room.id,
+        a.types.map(t => ReportCardEntryType(t.entryType)),
+        a.index
+      )
+      Success(cards.toVector)
     }
   }
 
@@ -190,20 +184,13 @@ trait ReportCardEntryService {
       descriptions: List[ReportCardEntryDescription],
       atomic: Boolean
   ): Future[Seq[ReportCardEntryLike]] = {
-    def lift(cards: Seq[ReportCardEntry]): Seq[ReportCardEntry] =
-      cards.headOption match {
-        case Some(card) =>
-          liftDescriptions(descriptions, card.student, card.labwork, cards.maxBy(_.assignmentIndex).assignmentIndex)
-        case None =>
-          Nil
-      }
-
     for {
       cards <- dao.get(List(TableFilter.labworkFilter(labwork)), atomic = false)
-      lifted = cards
-        .map(_.asInstanceOf[ReportCardEntry])
-        .groupBy(_.student)
-        .flatMap(a => lift(a._2))
+      maxIndices = cards.groupMapReduce(_.studentId)(_.assignmentIndex)(math.max)
+      lifted     = maxIndices.iterator.flatMap {
+        case (student, index) =>
+          liftDescriptions(descriptions, student, labwork, index)
+      }
       _   <- dao.createMany(lifted.map(toDb).toList)
       all <- dao.get(List(TableFilter.labworkFilter(labwork)), atomic)
     } yield all
