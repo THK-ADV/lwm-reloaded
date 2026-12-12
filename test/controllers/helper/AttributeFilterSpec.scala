@@ -61,6 +61,14 @@ final class AttributeFilterSpec extends AnyWordSpec with TestBaseDefinition with
       attr3 shouldBe attributes
     }
 
+    "distinguish absent attributes from malformed or empty values" in {
+      val invalid = Map(atomicAttribute -> Seq("x"), validAttribute -> Seq.empty, lastModifiedAttribute -> Seq("x"))
+      extractAttributes(invalid) shouldBe (Map.empty, DefaultAttributes(atomic = false))
+      extractAttributes(Map(atomicAttribute -> Seq.empty))._2.atomic shouldBe false
+      extractAttributes(Map.empty, defaultAtomic = false)._2.atomic shouldBe false
+      extractAttributes(Map(lastModifiedAttribute -> Seq("+001", "2")))._2.lastModified shouldBe Some("1")
+    }
+
     "extract default attributes by default" in {
       val (attr, defaults)  = extractAttributes(attributes)
       val defaultAttributes = DefaultAttributes()
