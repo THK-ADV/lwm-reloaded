@@ -64,16 +64,6 @@ trait Retrieved[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, Lw
       .filterBy(validOnly, sinceLastModified)
       .retrieve(atomic)
 
-  final def getManyQuery(
-      ids: List[UUID],
-      atomic: Boolean = true,
-      validOnly: Boolean = true,
-      sinceLastModified: Option[String] = None
-  ) =
-    tableQuery
-      .filter(_.id.inSet(ids))
-      .filterBy(validOnly, sinceLastModified)
-
   final def getSingle(
       id: UUID,
       atomic: Boolean = true,

@@ -136,32 +136,6 @@ trait ReportCardEntryDao
       u <- q.userFk
     } yield (q, u)
 
-  def withAnnotations(
-      query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq],
-      atomic: Boolean
-  ): Future[Seq[(ReportCardEntryLike, Set[AnnotationLike])]] = {
-    val action = baseQuery(query)
-      .joinLeft(annotationQuery)
-      .on(_._1.id === _._1.reportCardEntry)
-      .result
-      .map(
-        _.groupBy(_._1._1.id)
-          .map {
-            case (_, dependencies) =>
-              val (e, l, s, r) = makeEntry(dependencies.map(_._1))
-              val as           = dependencies.flatMap(_._2)
-
-              if (atomic)
-                (makeAtomicModel(e, l, s, r), as.map(a => makeAnnotationAtom(a._1, a._2)).toSet)
-              else
-                (makeNonAtomicModel(e), as.map(a => makeAnnotation(a._1)).toSet)
-          }
-          .toSeq
-      )
-
-    db.run(action)
-  }
-
   def withReschedules(
       query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq],
       atomic: Boolean

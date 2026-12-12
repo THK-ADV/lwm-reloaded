@@ -105,7 +105,7 @@ final class ReportCardEntryController @Inject() (
     }
 
   def createFrom(course: String, labwork: String) =
-    restrictedContext(course)(Create).asyncAction { request =>
+    restrictedContext(course)(Create).asyncAction { _ =>
       labwork.uuidF
         .flatMap(service.generate)
         .jsonResult
@@ -120,7 +120,7 @@ final class ReportCardEntryController @Inject() (
     }
 
   def rescheduleCandidates(course: String, semester: String) =
-    restrictedContext(course)(GetAll).asyncAction { request =>
+    restrictedContext(course)(GetAll).asyncAction { _ =>
       (for {
         cid        <- course.uuidF
         sid        <- semester.uuidF
@@ -142,7 +142,7 @@ final class ReportCardEntryController @Inject() (
       implicit val reads: Reads[ReportCardEntryDescription] = Json.reads[ReportCardEntryDescription]
 
       (for {
-        descriptions <- Future.fromTry(parseJsonArray(request)(using listReads(using reads)))
+        descriptions <- Future.fromTry(parseJson[List[ReportCardEntryDescription]](request))
         labworkId    <- labwork.uuidF
         atomic = isAtomic(default = true)
         cards <- service.extendBy(labworkId, descriptions, atomic)
