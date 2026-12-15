@@ -48,13 +48,23 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       val otherLab     = card(students.head, labs(1), 0)
       val otherStudent = card(students(1), labs.head, 0)
       val reschedule   = ReportCardRescheduledDb(first.id, first.date, first.start, first.end, first.room)
+      val group        = GroupDb("A", first.labwork, Set.empty)
+      val slot         = ScheduleEntryDb(first.labwork, first.start, first.end, first.date, first.room, Set.empty, group.id)
       val notes        = List(first, second, otherLab).map(c => AnnotationDb(c.id, employees.head.id, "note"))
       val invalid      = AnnotationDb(first.id, employees(1).id, "old", invalidated = Some(first.lastModified))
       runAsyncSequence(
         dao.tableQuery.forceInsertAll(List(first, second, otherLab, otherStudent)),
         dao.rescheduledQuery.forceInsert(reschedule),
+        TableQuery[GroupTable].forceInsert(group),
+        TableQuery[ScheduleEntryTable].forceInsert(slot),
         TableQuery[AnnotationTable].forceInsertAll(invalid :: notes)
       )
+
+      // No group membership: the entry matches this slot only through its reschedule.
+      val bySlot = List(ReportCardEntryDao.scheduleEntryFilter(slot.id))
+      async(entryService.withAnnotationCountAndReschedulesInLabwork(bySlot, atomic = true, None)) { rows =>
+        rows.map((card, count, _) => card.id -> count) shouldBe Seq(first.id -> 2)
+      }
 
       for (atomic <- List(true, false)) {
         async(
