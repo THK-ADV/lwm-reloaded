@@ -22,6 +22,12 @@ final class ScheduleServiceSpec extends AnyWordSpec with TestBaseDefinition {
     AssignmentEntry(lab, index, "", Set.empty, duration, UUID.randomUUID())
 
   "Schedule generation" should {
+    "align weekdays to the start week and wrap indices after Sunday" in {
+      val slots = Vector(slot(7, 9), slot(8, 10), slot(1, 9))
+      val dates = TimetableService.appointments(slots, monday.plusDays(3), Vector.empty, Vector(assignment(0, 1)), 3)
+      dates.map(_.date) shouldBe Vector(monday, monday, monday.plusDays(6))
+    }
+
     "skip blocked appointments and duration gaps across weeks" in {
       val slots              = Vector(slot(3, 10), slot(1, 10), slot(1, 9))
       val blocks             = Vector(Blacklist("", monday, hour(9), hour(10), true))

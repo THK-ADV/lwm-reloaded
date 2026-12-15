@@ -11,7 +11,6 @@ import dao.TimetableDao
 import database.TimetableDb
 import models._
 import models.helper.TimetableDateEntry
-import models.helper.Weekday
 import utils.date.DateTimeOps._
 
 object TimetableService {
@@ -26,7 +25,9 @@ object TimetableService {
     require(entries.nonEmpty, "timetable entries must be set")
     val week = entries
       .map { entry =>
-        val date = Weekday.toDay(entry.dayIndex).sync(start)
+        // Preserve the timetable's one-based week cycle and its day-zero fallback.
+        val day  = ((entry.dayIndex - 1) % 7 + 1).max(0)
+        val date = start.plusDays(day - start.getDayOfWeek.getValue)
         TimetableDateEntry(date, entry.start, entry.end, entry.room, entry.supervisor)
       }
       .sortBy(toLocalDateTime)

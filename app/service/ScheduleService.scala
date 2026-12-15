@@ -34,10 +34,10 @@ final class ScheduleService(pops: Int, gens: Int, elite: Int) {
     require(size > 0, "population size must be positive")
     val population = Vector.fill(size) {
       val order   = Random.shuffle(groups)
-      val entries = slots.indices.map { index =>
+      val entries = Vector.tabulate(slots.size) { index =>
         val slot = slots(index)
         ScheduleEntryGen(slot.start, slot.end, slot.date, slot.room, slot.supervisor, order(index % order.size))
-      }.toVector
+      }
       ScheduleGen(labwork, entries)
     }
 
