@@ -11,7 +11,6 @@ import dao.AssignmentEntryDao
 import database.AssignmentEntryDb
 import database.AssignmentEntryTypeDb
 import models.AssignmentEntry
-import models.AssignmentEntryAtom
 import models.AssignmentEntryLike
 import models.AssignmentEntryProtocol
 
@@ -79,13 +78,6 @@ trait AssignmentEntryService {
       .filterNot(_.id == without)
       .zipWithIndex
       .map(t => (t._1.id, t._2))
-  }
-
-  def getAtomic(id: UUID): Future[Option[AssignmentEntryAtom]] =
-    dao.getSingle(id).map(_.map(_.asInstanceOf[AssignmentEntryAtom]))
-
-  def getManyAtomic(ids: List[UUID]): Future[Seq[AssignmentEntryAtom]] = {
-    dao.getMany(ids).map(_.map(_.asInstanceOf[AssignmentEntryAtom]))
   }
 
   def get(id: UUID): Future[Option[AssignmentEntry]] =

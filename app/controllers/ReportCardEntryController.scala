@@ -1,6 +1,5 @@
 package controllers
 
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -49,7 +48,7 @@ final class ReportCardEntryController @Inject() (
     val service: ReportCardEntryService,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
-) extends AbstractCRUDController[ReportCardEntryProtocol, ReportCardEntryTable, ReportCardEntryDb, ReportCardEntryLike](
+) extends AbstractQueryController[ReportCardEntryTable, ReportCardEntryDb, ReportCardEntryLike](
       cc
     )
     with TimeRangeTableFilter[ReportCardEntryTable]
@@ -59,10 +58,6 @@ final class ReportCardEntryController @Inject() (
   import utils.date.DateTimeJsonFormatter._
 
   protected implicit override val writes: Writes[ReportCardEntryLike] = ReportCardEntryLike.writes
-
-  protected implicit override val reads: Reads[ReportCardEntryProtocol] = ReportCardEntryProtocol.reads
-
-  protected override def toDbModel(protocol: ReportCardEntryProtocol, existingId: Option[UUID]): ReportCardEntryDb = ???
 
   def getForStudent(student: String) =
     contextFrom(Get).asyncAction { request =>

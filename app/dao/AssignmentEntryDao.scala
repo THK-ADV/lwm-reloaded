@@ -7,7 +7,6 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import dao.helper.DatabaseExpander
-import dao.helper.TableFilter
 import database._
 import models._
 import slick.dbio.Effect
@@ -15,18 +14,7 @@ import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
 import slick.lifted.TableQuery
 
-object AssignmentEntryDao extends TableFilter[AssignmentEntryTable] {
-
-  def labworkFilter(labwork: UUID): TableFilterPredicate = TableFilter.labworkFilter(labwork)
-
-  def courseFilter(course: UUID): TableFilterPredicate = TableFilter.courseFilter(course)
-
-  def indexFilter(index: Int): TableFilterPredicate = _.index === index
-}
-
 trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEntryDb, AssignmentEntryLike] {
-
-  import AssignmentEntryDao._
 
   override val tableQuery = TableQuery[AssignmentEntryTable]
 
@@ -91,7 +79,7 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
     }
 
   protected override def existsQuery(entity: AssignmentEntryDb): Query[AssignmentEntryTable, AssignmentEntryDb, Seq] = {
-    filterBy(List(labworkFilter(entity.labwork), indexFilter(entity.index)))
+    filterValidOnly(e => e.labwork === entity.labwork && e.index === entity.index)
   }
 
   protected override def shouldUpdate(existing: AssignmentEntryDb, toUpdate: AssignmentEntryDb): Boolean = {

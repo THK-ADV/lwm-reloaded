@@ -12,8 +12,6 @@ case class Group(label: String, labwork: UUID, members: Set[UUID], id: UUID = UU
 
 case class GroupAtom(label: String, labwork: Labwork, members: Set[User], id: UUID) extends GroupLike
 
-case class GroupProtocol(label: String, labwork: UUID, members: Set[UUID])
-
 object GroupLike {
 
   implicit val writes: Writes[GroupLike] = {
@@ -26,10 +24,6 @@ object Group {
   implicit val writes: Writes[Group] = Json.writes[Group]
 
   implicit val reads: Reads[Group] = Json.reads[Group]
-}
-
-object GroupProtocol {
-  implicit val reads: Reads[GroupProtocol] = Json.reads[GroupProtocol]
 }
 
 object GroupAtom {
