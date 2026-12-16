@@ -67,8 +67,8 @@ object EndpointBenchmark {
       rows: Long
   )
 
-  private val statements = new AtomicLong
-  private val rows       = new AtomicLong
+  private[benchmark] val statements = new AtomicLong
+  private val rows                  = new AtomicLong
 
   def main(args: Array[String]): Unit = {
     val url = sys.env.getOrElse("BENCH_DB_URL", sys.error("set BENCH_DB_URL to a disposable database"))
@@ -116,7 +116,7 @@ object EndpointBenchmark {
     sys.exit(0)
   }
 
-  private def run[A](app: Application)(f: Application => A): A =
+  private[benchmark] def run[A](app: Application)(f: Application => A): A =
     try f(app)
     finally Await.ready(app.stop(), 1.minute): Unit
 
@@ -205,7 +205,7 @@ object EndpointBenchmark {
     }
   }
 
-  private def dataSource(url: String) = {
+  private[benchmark] def dataSource(url: String) = {
     val pg = new PGSimpleDataSource
     pg.setUrl(url)
     sys.env.get("BENCH_DB_USER").foreach(pg.setUser)
@@ -216,7 +216,7 @@ object EndpointBenchmark {
     new HikariDataSource(config)
   }
 
-  private def application(url: String, source: DataSource): Application =
+  private[benchmark] def application(url: String, source: DataSource): Application =
     new GuiceApplicationBuilder()
       .loadConfig(ApplicationConfig.withDatabase(evolutionsConfig(url)))
       .configure(
@@ -240,7 +240,7 @@ object EndpointBenchmark {
     ConfigFactory.parseMap(settings.toMap.asJava)
   }
 
-  private def countingProxy(source: DataSource): DataSource = {
+  private[benchmark] def countingProxy(source: DataSource): DataSource = {
     def wrap[A](target: A, api: Class[A])(after: (String, Any) => Any): A = {
       val handler: InvocationHandler = (_, method, args) =>
         try after(method.getName, method.invoke(target, args*)).asInstanceOf[AnyRef]
