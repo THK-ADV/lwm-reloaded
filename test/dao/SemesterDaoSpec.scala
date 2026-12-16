@@ -25,11 +25,6 @@ class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
     runAsync(dao.tableQuery.schema.create)(_ => ())
   }
 
-  protected override def afterAll(): Unit = {
-    super.afterAll()
-    runAsync(dao.tableQuery.schema.drop)(_ => ())
-  }
-
   protected override def beforeEach(): Unit = {
     super.beforeEach()
     runAsync(dao.tableQuery.delete)(_ => ())

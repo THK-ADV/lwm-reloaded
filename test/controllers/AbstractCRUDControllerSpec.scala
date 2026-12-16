@@ -54,12 +54,6 @@ class AbstractCRUDControllerSpec extends DatabaseSpec with MockitoSugar with Res
     async(dao.createMany(items))(_ => ())
   }
 
-  protected override def afterAll(): Unit = {
-    super.afterAll()
-
-    async(dao.dropSchema)(_ => ())
-  }
-
   "A AbstractCRUDControllerSpec" should {
 
     "return all values" in {

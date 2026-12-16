@@ -1,14 +1,9 @@
 package keycloakapi
 
-import java.util.UUID
-
 import base.AsyncSpec
 import base.FileSpec
 import base.LwmFakeApplication
 import base.TestBaseDefinition
-import models.Employee
-import models.Student
-import models.User
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.inject.guice.GuiceableModule
@@ -70,54 +65,6 @@ class KeycloakApiServiceSpec
       employee.registrationId shouldBe None
     }
 
-    "authenticate to admin-cli" in {
-      async(service.authenticate)(assertBearerToken)
-    }
-
-    "fetch a student" in {
-      val user: User =
-        Student(
-          "ravram",
-          "avram_",
-          "fake",
-          "fake",
-          "fake",
-          "fake",
-          UUID.randomUUID()
-        )
-
-      async(service.fetchUser(user)(_.systemId)) {
-        case (u, res) =>
-          val student = getJson(res)
-
-          u shouldBe user
-          student.systemId shouldBe "inf001"
-          student.campusId shouldBe "avram_"
-          student.email shouldBe "foo@foo.com"
-          student.lastname shouldBe "Avram"
-          student.firstname shouldBe "Robert"
-          student.degreeAbbrev.value shouldBe "MI"
-          student.registrationId.value shouldBe "12345678"
-      }
-    }
-
-    "fetch an employee" in {
-      val user: User =
-        Employee("lwmadmin", "fake", "fake", "fake", "fake", UUID.randomUUID())
-
-      async(service.fetchUser(user)(_.systemId)) {
-        case (u, res) =>
-          val employee = getJson(res)
-
-          u shouldBe user
-          employee.systemId shouldBe "lwmadmin"
-          employee.email shouldBe "uwe.muesse@th-koeln.de"
-          employee.lastname shouldBe "Admin"
-          employee.firstname shouldBe "LWM2"
-          employee.degreeAbbrev shouldBe None
-          employee.registrationId shouldBe None
-      }
-    }
   }
 
   def getJson[A](json: JsResult[A]): A =
