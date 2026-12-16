@@ -6,7 +6,6 @@ import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.inject.bind
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.inject.guice.GuiceableModule
-import slick.jdbc.PostgresProfile.api.Database
 
 trait LwmFakeApplication {
   self: GuiceOneAppPerSuite =>
@@ -17,6 +16,7 @@ trait LwmFakeApplication {
 
   override def fakeApplication() =
     new GuiceApplicationBuilder()
+      .loadConfig(ApplicationConfig.withDatabase(TestPostgres.freshDatabase()))
       .configure(
         "lwm.backup.path"                    -> "",
         "lwm.backup.localTime"               -> "",
@@ -28,7 +28,6 @@ trait LwmFakeApplication {
         "keycloak.api.admin-cli.clintSecret" -> ""
       )
       .overrides(
-        bind(classOf[Database]).toInstance(TestPostgres.freshDatabase()),
         bind(classOf[KeycloakRealm]).toInstance(KeycloakRealm("https://auth.example.invalid", "test"))
       )
       .overrides(bindings*)

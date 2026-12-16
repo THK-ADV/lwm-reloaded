@@ -119,6 +119,5 @@ class Module(environment: Environment, implicit val config: Configuration) exten
   private def bindDatabase(): Unit = {
     bind(classOf[Database]).toProvider(classOf[DatabaseProvider])
     bind(classOf[JdbcProfile]).toProvider(classOf[JdbcProfileProvider])
-    bind(classOf[DatabaseCloseHook]).asEagerSingleton()
   }
 }

@@ -19,11 +19,6 @@ class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
 
   val dao = app.injector.instanceOf(classOf[SemesterDao])
 
-  protected override def beforeAll(): Unit = {
-    super.beforeAll()
-    runAsync(dao.tableQuery.schema.create)(_ => ())
-  }
-
   protected override def beforeEach(): Unit = {
     super.beforeEach()
     runAsync(dao.tableQuery.delete)(_ => ())

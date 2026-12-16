@@ -13,10 +13,8 @@ abstract class PostgresDbSpec extends DatabaseSpec with DatabaseTables {
   protected override def beforeAll(): Unit = {
     super.beforeAll()
 
-    createSchemas()
+    runAsyncSequence(dependencies)
   }
-
-  protected def createSchemas(): Unit = runAsyncSequence(createAction(), dependencies)
 
   protected def clearTables(): Unit = runAsyncSequence(tables.reverse.map(_.delete)*)
 }
