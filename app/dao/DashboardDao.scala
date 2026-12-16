@@ -90,7 +90,7 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
       where a."APPLICANT" = viewer."ID" and a."INVALIDATED" is null and l."SEMESTER" = viewer."SEMESTER"
     )"""
 
-  /** Published report cards with the group of the student. The latest move of an entry replaces its planned slot. */
+  /** Published report cards with the group of the student. The latest move of an entry replaces its planned slot and room. */
   private val reportCards =
     s"""(
       select coalesce(json_agg(x.labwork order by x.first), '[]') from (
@@ -107,14 +107,14 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
         from "REPORT_CARD_ENTRY" e
         join "LABWORK" l on l."ID" = e."LABWORK"
         join "COURSES" c on c."ID" = l."COURSE"
-        join "ROOMS" r on r."ID" = e."ROOM"
         cross join lateral (
-          select m."DATE", m."START", m."END", m."LAST_MODIFIED" as since from "REPORT_CARD_RESCHEDULED" m
+          select m."DATE", m."START", m."END", m."ROOM", m."LAST_MODIFIED" as since from "REPORT_CARD_RESCHEDULED" m
           where m."REPORT_CARD_ENTRY" = e."ID" and m."INVALIDATED" is null
           union all
-          select e."DATE", e."START", e."END", '-infinity'
+          select e."DATE", e."START", e."END", e."ROOM", '-infinity'
           order by since desc limit 1
         ) current_slot
+        join "ROOMS" r on r."ID" = current_slot."ROOM"
         where e."STUDENT" = viewer."ID" and e."INVALIDATED" is null
           and l."SEMESTER" = viewer."SEMESTER" and l."PUBLISHED"
         group by l."ID", c."ID"

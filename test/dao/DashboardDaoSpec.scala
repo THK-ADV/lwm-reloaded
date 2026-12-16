@@ -37,6 +37,7 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
   private val degree  = DegreeDb("degree", "d")
   private val other   = DegreeDb("other", "o")
   private val room    = RoomDb("R1", "", 10)
+  private val newRoom = RoomDb("R2", "", 10)
 
   private val student  = user("Student", StudentStatus, Some(degree.id))
   private val twin     = user("sTUDENT", StudentStatus, Some(other.id))
@@ -105,7 +106,7 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
       today.plusDays(day).sqlDate,
       localTime(14).sqlTime,
       localTime(15).sqlTime,
-      room.id,
+      newRoom.id,
       lastModified = Timestamp.valueOf(today.atTime(12, minute)),
       invalidated = invalidated
     )
@@ -173,19 +174,19 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
           "group"  -> "G1"
         )
 
-        def slot(index: Int, day: Int, start: String, end: String) =
+        def slot(index: Int, day: Int, start: String, end: String, room: String) =
           Json.obj(
             "label"           -> s"card $index",
             "assignmentIndex" -> index,
             "date"            -> today.plusDays(day).toString,
             "start"           -> start,
             "end"             -> end,
-            "room"            -> "R1"
+            "room"            -> room
           )
 
         (labwork \ "entries").as[Set[JsObject]] shouldBe Set(
-          slot(0, 0, "08:00:00", "09:00:00"),
-          slot(1, 7, "14:00:00", "15:00:00")
+          slot(0, 0, "08:00:00", "09:00:00", "R1"),
+          slot(1, 7, "14:00:00", "15:00:00", "R2")
         )
       }
 
@@ -247,7 +248,7 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
       TableQuery[DegreeTable].forceInsertAll(List(degree, other)),
       TableQuery[UserTable].forceInsertAll(List(student, twin, friend, employee, lecturer, stranger)),
       TableQuery[SemesterTable].forceInsertAll(List(current, past)),
-      TableQuery[RoomTable].forceInsert(room),
+      TableQuery[RoomTable].forceInsertAll(List(room, newRoom)),
       TableQuery[RoleTable].forceInsert(role),
       TableQuery[CourseTable].forceInsertAll(List(courseA, courseB)),
       TableQuery[LabworkTable].forceInsertAll(List(published, open, old, foreign, removed)),
