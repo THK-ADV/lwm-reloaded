@@ -366,6 +366,23 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       )
     }
 
+    "never combine the roles of users whose system ids differ in case only" in {
+      val lower = UserDb("same" + UUID.randomUUID, "", "", "", "", EmployeeStatus, None, None)
+      val upper = lower.copy(systemId = lower.systemId.toUpperCase, id = UUID.randomUUID)
+
+      runAsyncSequence(
+        TableQuery[UserTable].forceInsertAll(List(lower, upper)),
+        dao.createManyQuery(List(AuthorityDb(lower.id, employeeRole.id), AuthorityDb(upper.id, adminRole.id)))
+      )
+
+      async(dao.currentUser(lower.systemId))(
+        _ shouldBe Some(CurrentUser(lower.id, Seq(Grant(EmployeeRole.label, None))))
+      )
+      async(dao.currentUser(upper.systemId))(
+        _ shouldBe Some(CurrentUser(upper.id, Seq(Grant(Admin.label, None))))
+      )
+    }
+
     "know no current user without valid authorities" in {
       val user      = UserDb(UUID.randomUUID.toString, "", "", "", "", EmployeeStatus, None, None)
       val authority = AuthorityDb(user.id, employeeRole.id)

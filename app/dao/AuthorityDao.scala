@@ -118,10 +118,16 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, AuthorityLik
       join "AUTHORITIES" a on a."USER" = u."ID" and a."INVALIDATED" is null
       join "ROLES" r on r."ID" = a."ROLE" and r."INVALIDATED" is null
       where lower(u."SYSTEM_ID") = lower($systemId)
-      order by u."SYSTEM_ID" = $systemId desc
+      order by u."SYSTEM_ID" = $systemId desc, u."ID"
     """.as[(UUID, String, Option[UUID])]
 
-    db.run(query).map(rows => rows.headOption.map(r => CurrentUser(r._1, rows.map(r => Grant(r._2, r._3)))))
+    // System ids of different users can differ in case only. Never combine the roles of two users.
+    db.run(query).map { rows =>
+      rows.headOption.map {
+        case (id, _, _) =>
+          CurrentUser(id, rows.collect { case (`id`, role, course) => Grant(role, course) })
+      }
+    }
   }
 
   def ofUser(user: UUID): Future[RawJson] = {
