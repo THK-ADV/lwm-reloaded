@@ -46,7 +46,15 @@ import slick.jdbc.PostgresProfile.api._
  */
 object EndpointBenchmark {
 
-  private case class Scenario(name: String, user: String, requests: Seq[(String, String, Option[JsValue])])
+  private type Call = (String, String, Option[JsValue])
+
+  /** `renewed` replaces `requests` for writes that need new ids on every call. */
+  private case class Scenario(
+      name: String,
+      user: String,
+      requests: Seq[Call],
+      renewed: Option[() => Seq[Call]] = None
+  )
 
   private case class Sample(
       name: String,
@@ -176,10 +184,10 @@ object EndpointBenchmark {
     import scala.concurrent.ExecutionContext.Implicits.global
     if (s.requests.forall(_._1 == GET))
       Await.result(Future.traverse(s.requests)(request(app, s.user, _)), 2.minutes).sum
-    else s.requests.map(r => Await.result(request(app, s.user, r), 2.minutes)).sum
+    else s.renewed.fold(s.requests)(_()).map(r => Await.result(request(app, s.user, r), 2.minutes)).sum
   }
 
-  private def request(app: Application, user: String, r: (String, String, Option[JsValue])): Future[Long] = {
+  private def request(app: Application, user: String, r: Call): Future[Long] = {
     import scala.concurrent.ExecutionContext.Implicits.global
     implicit val mat: Materializer = app.materializer
     val (method, uri, body)        = r
@@ -331,9 +339,88 @@ object EndpointBenchmark {
         .head
       people <- sql"""select "LASTNAME" || ',' || "FIRSTNAME", "CAMPUS_ID" from "USERS" where "STATUS" = 'student'
                       order by "ID" limit 500""".as[(String, String)]
+      (plannedLabwork, plannedCourse) <-
+        sql"""select l."ID", l."COURSE" from "LABWORK" l join "SCHEDULE_ENTRY" s on s."LABWORK" = l."ID"
+              where s."INVALIDATED" is null and l."INVALIDATED" is null
+              and l."ID" <> $labwork and l."ID" <> $bigLabwork
+              and l."ID" <> (select "LABWORK" from "SCHEDULE_ENTRY" where "ID" = $scheduleEntry)
+              group by l."ID" order by count(*) desc, 1 limit 1"""
+          .as[(UUID, UUID)](using GetResult(r => (uuid(r), uuid(r))))
+          .head
+      plannedGroups <- sql"""select g."ID", g."LABEL", (select string_agg("STUDENT"::text, ',') from "GROUP_MEMBERSHIP" m
+                             where m."GROUP" = g."ID") from "GROUP" g
+                             where g."LABWORK" = $plannedLabwork and g."INVALIDATED" is null"""
+        .as[(UUID, String, String)](using GetResult(r => (uuid(r), r.nextString(), r.nextString())))
+      plannedEntries <-
+        sql"""select s."DATE"::text, s."START"::text, s."END"::text, s."ROOM", s."GROUP",
+              (select string_agg("SUPERVISOR"::text, ',') from "SCHEDULE_ENTRY_SUPERVISOR" v
+              where v."SCHEDULE_ENTRY" = s."ID") from "SCHEDULE_ENTRY" s
+              where s."LABWORK" = $plannedLabwork and s."INVALIDATED" is null"""
+          .as[(String, String, String, UUID, UUID, Option[String])](
+            using GetResult(r => (r.nextString(), r.nextString(), r.nextString(), uuid(r), uuid(r), r.nextStringOption()))
+          )
+      (moved, srcGroup, destGroup) <-
+        sql"""with cards as (
+                select m."GROUP", m."STUDENT", count(r."ID") n from "GROUP_MEMBERSHIP" m
+                join "GROUP" g on g."ID" = m."GROUP" and g."LABWORK" = $labwork and g."INVALIDATED" is null
+                left join "REPORT_CARD_ENTRY" r on r."STUDENT" = m."STUDENT" and r."LABWORK" = g."LABWORK"
+                and r."INVALIDATED" is null and r."ASSIGNMENT_INDEX" >= 0 group by 1, 2
+              ), even as (
+                select "GROUP", min(n) n, min("STUDENT"::text) student from cards
+                group by 1 having min(n) = max(n) and count(*) > 2
+              )
+              select a.student, a."GROUP", b."GROUP" from even a join even b on a.n = b.n and a."GROUP" <> b."GROUP"
+              order by a.n desc, 2, 3 limit 1"""
+          .as[(String, UUID, UUID)](using GetResult(r => (r.nextString(), uuid(r), uuid(r))))
+          .head
+      newcomer <- sql"""select u."ID"::text from "USERS" u where u."STATUS" = 'student'
+                        and not exists (select from "LABWORKAPPLICATIONS" a where a."APPLICANT" = u."ID")
+                        and not exists (select from "REPORT_CARD_ENTRY" r where r."STUDENT" = u."ID")
+                        and not exists (select from "GROUP_MEMBERSHIP" m where m."STUDENT" = u."ID")
+                        order by 1 limit 1""".as[String].head
+      (application, applicant, friends) <-
+        sql"""select a."ID", a."APPLICANT", string_agg(f."FRIEND"::text, ',') from "LABWORKAPPLICATIONS" a
+              join "LABWORKAPPLICATION_FRIEND" f on f."LABWORKAPPLICATION" = a."ID"
+              where a."LABWORK" = $bigLabwork and a."INVALIDATED" is null
+              group by 1 order by count(*) desc, 1 limit 1"""
+          .as[(UUID, UUID, String)](using GetResult(r => (uuid(r), uuid(r), r.nextString())))
+          .head
     } yield {
       def get(uris: String*)    = uris.map((GET, _, None))
       def lab(c: UUID, l: UUID) = s"/courses/$c/labworks/$l"
+
+      def put(uri: String, fields: (String, Json.JsValueWrapper)*): Call = (PUT, uri, Some(Json.obj(fields*)))
+
+      def recreateSchedule(): Seq[Call] = {
+        val groups = plannedGroups.map {
+          case (id, label, members) =>
+            id -> Json.obj(
+              "id"      -> UUID.randomUUID,
+              "label"   -> label,
+              "labwork" -> plannedLabwork,
+              "members" -> members.split(',')
+            )
+        }.toMap
+        val entries = plannedEntries.map {
+          case (date, start, end, room, group, supervisor) =>
+            Json.obj(
+              "date"       -> date,
+              "start"      -> start,
+              "end"        -> end,
+              "room"       -> room,
+              "supervisor" -> supervisor.fold(Array.empty[String])(_.split(',')),
+              "group"      -> groups(group)
+            )
+        }
+        Seq(
+          (DELETE, s"${lab(plannedCourse, plannedLabwork)}/scheduleEntries", None),
+          (
+            POST,
+            s"/courses/$plannedCourse/scheduleEntries?atomic=true",
+            Some(Json.obj("labwork" -> plannedLabwork, "entries" -> entries))
+          )
+        )
+      }
 
       Seq(
         Scenario("student dashboard", student._2, get("/dashboard")),
@@ -433,6 +520,52 @@ object EndpointBenchmark {
             s"${lab(course, labwork)}/scheduleEntries/preview?count=8&considerSemesterIndex=true&pops=2&gens=1&elites=1"
           )
         ),
+        Scenario(
+          "schedule preview, defaults",
+          admin,
+          get(s"${lab(course, labwork)}/scheduleEntries/preview?count=8&considerSemesterIndex=true")
+        ),
+        Scenario(
+          "schedule preview, all semesters",
+          admin,
+          get(s"${lab(course, labwork)}/scheduleEntries/preview?count=8&considerSemesterIndex=false")
+        ),
+        Scenario("recreate schedule", admin, recreateSchedule(), Some(() => recreateSchedule())),
+        Scenario(
+          "move student and back",
+          admin,
+          Seq((srcGroup, destGroup), (destGroup, srcGroup)).map {
+            case (src, dest) =>
+              put(
+                s"/courses/$course/moveToGroup",
+                "labwork"   -> labwork,
+                "student"   -> moved,
+                "srcGroup"  -> src,
+                "destGroup" -> dest
+              )
+          }
+        ),
+        Scenario(
+          "add and remove student",
+          admin,
+          Seq("insertIntoGroup", "removeFromGroup").map(action =>
+            put(s"/courses/$course/$action", "labwork" -> labwork, "student" -> newcomer, "group" -> srcGroup)
+          )
+        ),
+        Scenario(
+          "edit application",
+          admin,
+          Seq(
+            put(
+              s"/courses/$bigCourse/labworkApplications/$application?atomic=true",
+              "labwork"   -> bigLabwork,
+              "applicant" -> applicant,
+              "friends"   -> friends.split(',')
+            )
+          )
+        ),
+        Scenario("applicant sheet", admin, get(s"${lab(bigCourse, bigLabwork)}/labworkApplications/sheet")),
+        Scenario("group sheet", admin, get(s"${lab(bigCourse, bigLabwork)}/groups/sheet")),
         Scenario(
           "grade one entry",
           admin,
