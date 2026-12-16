@@ -2,157 +2,138 @@ package service
 
 import java.io.File
 import java.nio.file.Files
+import java.sql.Timestamp
+import java.util.UUID
 
-import scala.concurrent.Future
-
-import base.AsyncSpec
-import base.TestBaseDefinition
+import base.PostgresDbSpec
 import dao._
-import models.UniqueEntity
+import database._
+import models._
 import org.apache.commons.io.FileUtils
-import org.mockito.Mockito._
-import org.scalatest.wordspec.AnyWordSpec
-import org.scalatest.TryValues
-import org.scalatestplus.mockito.MockitoSugar
-import play.api.libs.json.Json
-import play.api.libs.json.Writes
-import service.backup.BackupItem
+import play.api.libs.json._
 import service.backup.BackupService
-import service.backup.PSQLBackupService
 
-final class BackupServiceSpec
-    extends AnyWordSpec
-    with TestBaseDefinition
-    with AsyncSpec
-    with MockitoSugar
-    with TryValues {
+final class BackupServiceSpec extends PostgresDbSpec {
 
-  import scala.concurrent.ExecutionContext.Implicits.global
+  import AbstractDaoSpec._
+  import profile.api._
 
-  import dao.AbstractDaoSpec._
-
-  private implicit val encoding: String = BackupService.encoding
-
-  private implicit def listWrites[W](implicit w: Writes[W]): Writes[List[W]] = Writes.list[W](using w)
-
-  val usr       = (employees ++ students).map(_.toUniqueEntity)
-  val crs       = courses.map(_.toUniqueEntity)
-  val deg       = degrees.map(_.toUniqueEntity)
-  val lapps     = labworkApplications.map(_.toUniqueEntity)
-  val labs      = labworks.map(_.toUniqueEntity)
-  val rms       = rooms.map(_.toUniqueEntity)
-  val sems      = semesters.map(_.toUniqueEntity)
-  val cards     = reportCardEntries.map(_.toUniqueEntity)
-  val auths     = authorities.map(_.toUniqueEntity)
-  val schedules = scheduleEntries.map(_.toUniqueEntity)
-  val grps      = groups.map(_.toUniqueEntity)
-
-  private val userDao                 = mock[UserDao]
-  private val assignmentEntryDao      = mock[AssignmentEntryDao]
-  private val courseDao               = mock[CourseDao]
-  private val degreeDao               = mock[DegreeDao]
-  private val labworkApplicationDao   = mock[LabworkApplicationDao]
-  private val labworkDao              = mock[LabworkDao]
-  private val roleDao                 = mock[RoleDao]
-  private val roomDao                 = mock[RoomDao]
-  private val semesterDao             = mock[SemesterDao]
-  private val timetableDao            = mock[TimetableDao]
-  private val blacklistDao            = mock[BlacklistDao]
-  private val reportCardEntryDao      = mock[ReportCardEntryDao]
-  private val authorityDao            = mock[AuthorityDao]
-  private val scheduleEntryDao        = mock[ScheduleEntryDao]
-  private val groupDao                = mock[GroupDao]
-  private val reportCardEvaluationDao = mock[ReportCardEvaluationDao]
-
-  private val backupService = new PSQLBackupService(
-    userDao,
-    assignmentEntryDao,
-    courseDao,
-    degreeDao,
-    labworkApplicationDao,
-    labworkDao,
-    roleDao,
-    roomDao,
-    semesterDao,
-    timetableDao,
-    blacklistDao,
-    reportCardEntryDao,
-    authorityDao,
-    scheduleEntryDao,
-    groupDao,
-    reportCardEvaluationDao
-  )
-
-  lazy val jsonSeq = Seq(
-    toJson(usr),
-    toJson(crs),
-    toJson(deg),
-    toJson(lapps),
-    toJson(labs),
-    toJson(rms),
-    toJson(sems),
-    toJson(cards),
-    toJson(auths),
-    toJson(schedules),
-    toJson(grps)
-  )
-
-  def toJson(seq: Seq[UniqueEntity]) = backupService.toJson(seq)
-
+  private val service    = app.injector.instanceOf(classOf[BackupService])
   private val destFolder = Files.createTempDirectory("lwm-backup-test-").toFile
+
+  private val invalidated = Some(Timestamp.valueOf("2020-01-01 00:00:00"))
+  private val special     = RoomDb("\"quoted\" \\ back\nslash ü €", "", 1, invalidated = invalidated)
+  private val lecturer    = employees.head.copy(
+    systemId = "lecturer",
+    status = database.helper.LdapUserStatus.LecturerStatus,
+    id = UUID.randomUUID
+  )
+  private val courseAuthority = AuthorityDb(employees.head.id, roles.head.id, Some(courses.head.id))
+  private val cards           = reportCardEntries.take(1500) // more than the driver fetches at once
+
+  protected override def dependencies =
+    DBIO.seq(
+      TableQuery[DegreeTable] ++= degrees,
+      TableQuery[UserTable] ++= lecturer :: employees ++ students,
+      TableQuery[SemesterTable] ++= semesters,
+      TableQuery[CourseTable] ++= courses,
+      TableQuery[LabworkTable] ++= labworks,
+      TableQuery[RoomTable] ++= special :: rooms,
+      TableQuery[RoleTable] ++= roles,
+      TableQuery[AuthorityTable] ++= courseAuthority :: authorities,
+      TableQuery[BlacklistTable] ++= blacklists,
+      TableQuery[TimetableTable] ++= timetables,
+      TableQuery[TimetableBlacklistTable] ++= timetables.flatMap(t =>
+        t.localBlacklist.map(b => TimetableBlacklist(t.id, b))
+      ),
+      TableQuery[LabworkApplicationTable] ++= labworkApplications,
+      TableQuery[LabworkApplicationFriendTable] ++= labworkApplications.flatMap(a =>
+        a.friends.map(f => LabworkApplicationFriend(a.id, f))
+      ),
+      TableQuery[GroupTable] ++= groups,
+      TableQuery[GroupMembershipTable] ++= groupMemberships,
+      TableQuery[ScheduleEntryTable] ++= scheduleEntries,
+      TableQuery[ScheduleEntrySupervisorTable] ++= scheduleEntries.flatMap(s =>
+        s.supervisor.map(u => ScheduleEntrySupervisor(s.id, u))
+      ),
+      TableQuery[ReportCardEntryTable] ++= cards,
+      TableQuery[ReportCardEntryTypeTable] ++= cards.flatMap(_.entryTypes)
+    )
 
   protected override def afterAll(): Unit =
     try FileUtils.deleteDirectory(destFolder)
     finally super.afterAll()
 
+  private def insertTimetableEntries() = {
+    import utils.date.DateTimeOps.LocalTimeConverter
+
+    val entries = timetables.flatMap(t =>
+      t.entries.map(e => TimetableEntryDb(t.id, e.room, e.supervisor, e.dayIndex, e.start.sqlTime, e.end.sqlTime))
+    )
+    runAsyncSequence(
+      TableQuery[TimetableEntryTable] ++= entries,
+      TableQuery[TimetableEntrySupervisorTable] ++= entries.flatMap(e =>
+        e.supervisor.map(TimetableEntrySupervisor(e.id, _))
+      )
+    )
+  }
+
+  /** The order of rows and of sets is not part of the format. */
+  private def sorted(json: JsValue): JsValue =
+    json match {
+      case JsArray(values)  => JsArray(values.map(sorted).sortBy(_.toString))
+      case JsObject(fields) => JsObject(fields.view.mapValues(sorted).toMap.toSeq.sortBy(_._1))
+      case other            => other
+    }
+
+  private def read(file: File): JsValue = sorted(Json.parse(Files.readAllBytes(file.toPath)))
+
+  private def json[A](entities: Seq[A])(implicit writes: Writes[A]): JsValue = sorted(Json.toJson(entities))
+
   "A BackupService" should {
 
-    "return json based backup items from data source" in {
-      async(backupItems) { result =>
-        result.size shouldBe jsonSeq.size
-        result.map(_.data) should contain theSameElementsAs jsonSeq
+    "write every kind of entity in the format of the API" in {
+      insertTimetableEntries()
+
+      async(service.backup(destFolder, shouldOverride = true)) { files =>
+        val actual   = files.map(f => f.getName -> read(f)).toMap
+        val expected = Map(
+          "User.json"               -> json((lecturer :: employees ++ students).map(_.toUniqueEntity)),
+          "Course.json"             -> json(courses.map(_.toUniqueEntity: CourseLike)),
+          "Degree.json"             -> json(degrees.map(_.toUniqueEntity)),
+          "LabworkApplication.json" -> json(labworkApplications.map(_.toUniqueEntity: LabworkApplicationLike)),
+          "Labwork.json"            -> json(labworks.map(_.toUniqueEntity: LabworkLike)),
+          "Role.json"               -> json(roles.map(_.toUniqueEntity)),
+          "Room.json"               -> json((special :: rooms).map(_.toUniqueEntity)),
+          "Semester.json"           -> json(semesters.map(_.toUniqueEntity)),
+          "Timetable.json"          -> json(timetables.map(_.toUniqueEntity: TimetableLike)),
+          "Blacklist.json"          -> json(blacklists.map(_.toUniqueEntity)),
+          "ReportCardEntry.json"    -> json(cards.map(_.toUniqueEntity: ReportCardEntryLike)),
+          "Authority.json"          -> json((courseAuthority :: authorities).map(_.toUniqueEntity: AuthorityLike)),
+          "ScheduleEntry.json"      -> json(scheduleEntries.map(_.toUniqueEntity: ScheduleEntryLike)),
+          "Group.json"              -> json(groups.map(_.toUniqueEntity: GroupLike))
+        )
+
+        // there are neither assignment entries nor evaluations, so they have no file
+        actual.keySet shouldBe expected.keySet
+        expected.foreach { case (name, content) => withClue(name)(actual(name) == content shouldBe true) }
       }
     }
 
-    "write backup items to given location" in {
-      async(backupItems) { items =>
-        val result = backupService.persist(items, destFolder, shouldOverride = false)
-        assertBackup(result.success.value)
+    "use distinct file names unless files should be overridden" in {
+      async(service.backup(new File(destFolder, "distinct"), shouldOverride = false)) {
+        _.map(_.getName).filter(_.endsWith("Degree.json")).head should fullyMatch regex "-?\\d+_Degree\\.json"
       }
     }
 
-    "backup items from data source and write them to given location" in {
-      async(backupService.backup(destFolder, shouldOverride = true))(assertBackup)
+    "leave no incomplete backup behind" in {
+      val folder = new File(destFolder, "failing")
+
+      runAsyncSequence(sqlu"""alter table "GROUP" rename to "GROUP_"""")
+      try async(service.backup(folder, shouldOverride = false).failed)(_.getMessage should include("GROUP"))
+      finally runAsyncSequence(sqlu"""alter table "GROUP_" rename to "GROUP"""")
+
+      folder.list() shouldBe empty
     }
-
-    "restore backup" in {} // TODO
-  }
-
-  private def assertBackup(files: Vector[File]): Unit = {
-    files.size shouldBe jsonSeq.size
-
-    val jsonFiles = files.map(f => Json.parse(FileUtils.readFileToString(f, encoding)))
-    jsonFiles should contain theSameElementsAs jsonSeq
-  }
-
-  private def backupItems: Future[Vector[BackupItem]] = {
-    when(userDao.get()).thenReturn(Future.successful(usr))
-    when(assignmentEntryDao.get()).thenReturn(Future.successful(Seq.empty))
-    when(courseDao.get()).thenReturn(Future.successful(crs))
-    when(degreeDao.get()).thenReturn(Future.successful(deg))
-    when(labworkApplicationDao.get()).thenReturn(Future.successful(lapps))
-    when(labworkDao.get()).thenReturn(Future.successful(labs))
-    when(roleDao.get()).thenReturn(Future.successful(Seq.empty))
-    when(roomDao.get()).thenReturn(Future.successful(rms))
-    when(semesterDao.get()).thenReturn(Future.successful(sems))
-    when(timetableDao.get()).thenReturn(Future.successful(Seq.empty))
-    when(blacklistDao.get()).thenReturn(Future.successful(Seq.empty))
-    when(reportCardEntryDao.get()).thenReturn(Future.successful(cards))
-    when(authorityDao.get()).thenReturn(Future.successful(auths))
-    when(scheduleEntryDao.get()).thenReturn(Future.successful(schedules))
-    when(groupDao.get()).thenReturn(Future.successful(grps))
-    when(reportCardEvaluationDao.get()).thenReturn(Future.successful(Seq.empty))
-
-    backupService.backupItems
   }
 }
