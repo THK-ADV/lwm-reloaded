@@ -189,7 +189,10 @@ object WriteBenchmark {
       val idle   = live
       val future = run()
       var peak   = 0L
-      while (!future.isCompleted) peak = peak.max(live)
+      while (!future.isCompleted) {
+        peak = peak.max(live)
+        Thread.sleep(100) // collecting without a pause would starve the backup
+      }
       await(future)
       println(
         f"${"backup"}%-34s once   $millis%9.1f ms  files ${files.size}  $size MB  peak live heap +${peak - idle} MB"
