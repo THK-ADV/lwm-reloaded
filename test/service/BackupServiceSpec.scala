@@ -1,9 +1,9 @@
 package service
 
 import java.io.File
+import java.nio.file.Files
 
 import scala.concurrent.Future
-import scala.util.Try
 
 import base.AsyncSpec
 import base.TestBaseDefinition
@@ -99,22 +99,11 @@ final class BackupServiceSpec
 
   def toJson(seq: Seq[UniqueEntity]) = backupService.toJson(seq)
 
-  private val destFolder = {
-    val file = new File("test", "test_dir")
-    Try(file).map(_.mkdirs).map(_ => file)
-  }
+  private val destFolder = Files.createTempDirectory("lwm-backup-test-").toFile
 
-  protected override def beforeAll(): Unit = {
-    super.beforeAll()
-
-    destFolder.isSuccess shouldBe true
-  }
-
-  protected override def afterAll(): Unit = {
-    super.afterAll()
-
-    FileUtils.deleteDirectory(destFolder.get)
-  }
+  protected override def afterAll(): Unit =
+    try FileUtils.deleteDirectory(destFolder)
+    finally super.afterAll()
 
   "A BackupService" should {
 
@@ -127,13 +116,13 @@ final class BackupServiceSpec
 
     "write backup items to given location" in {
       async(backupItems) { items =>
-        val result = backupService.persist(items, destFolder.get, shouldOverride = false)
+        val result = backupService.persist(items, destFolder, shouldOverride = false)
         assertBackup(result.success.value)
       }
     }
 
     "backup items from data source and write them to given location" in {
-      async(backupService.backup(destFolder.get, shouldOverride = true))(assertBackup)
+      async(backupService.backup(destFolder, shouldOverride = true))(assertBackup)
     }
 
     "restore backup" in {} // TODO

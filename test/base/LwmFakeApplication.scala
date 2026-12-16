@@ -6,18 +6,10 @@ import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.inject.bind
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.inject.guice.GuiceableModule
-import play.api.Configuration
+import slick.jdbc.PostgresProfile.api.Database
 
 trait LwmFakeApplication {
   self: GuiceOneAppPerSuite =>
-
-  private val port         = sys.env.getOrElse("LWM_TEST_DB_PORT", "5432")
-  private val fakeDbConfig = Configuration(
-    "database.properties.url"          -> s"jdbc:postgresql://localhost:$port/postgres",
-    "database.properties.user"         -> "postgres",
-    "database.properties.databaseName" -> "postgres",
-    "database.properties.password"     -> ""
-  )
 
   implicit lazy val materializer: Materializer = app.materializer
 
@@ -25,8 +17,20 @@ trait LwmFakeApplication {
 
   override def fakeApplication() =
     new GuiceApplicationBuilder()
-      .configure(fakeDbConfig)
-      .overrides(bind(classOf[KeycloakRealm]).toInstance(KeycloakRealm("https://auth.example.org", "test")))
+      .configure(
+        "lwm.backup.path"                    -> "",
+        "lwm.backup.localTime"               -> "",
+        "lwm.blacklist.localTime"            -> "",
+        "lwm.semester.localTime"             -> "",
+        "keycloak.api.baseUrl"               -> "https://auth.example.invalid",
+        "keycloak.api.realm"                 -> "test",
+        "keycloak.api.admin-cli.clientId"    -> "test",
+        "keycloak.api.admin-cli.clintSecret" -> ""
+      )
+      .overrides(
+        bind(classOf[Database]).toInstance(TestPostgres.freshDatabase()),
+        bind(classOf[KeycloakRealm]).toInstance(KeycloakRealm("https://auth.example.invalid", "test"))
+      )
       .overrides(bindings*)
       .build()
 }

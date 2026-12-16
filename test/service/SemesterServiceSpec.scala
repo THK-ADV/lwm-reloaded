@@ -1,13 +1,14 @@
 package service
 
 import base.TestBaseDefinition
+import dao.SemesterDao
 import org.scalatest.wordspec.AnyWordSpec
-import org.scalatestplus.play.guice.GuiceOneAppPerSuite
+import org.scalatestplus.mockito.MockitoSugar.mock
 import service.actor.NaturalDescribableYear
 
-class SemesterServiceSpec extends AnyWordSpec with TestBaseDefinition with GuiceOneAppPerSuite {
+class SemesterServiceSpec extends AnyWordSpec with TestBaseDefinition {
 
-  private val service = app.injector.instanceOf(classOf[SemesterService])
+  private val service = new SemesterService(mock[SemesterDao])
 
   "A SemesterServiceSpec" should {
     "create summer semester by year" in {

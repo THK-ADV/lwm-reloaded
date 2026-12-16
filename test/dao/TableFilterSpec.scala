@@ -60,12 +60,6 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
     )
   }
 
-  protected override def afterAll(): Unit = {
-    runAsyncSequence(schemas.map(_.schema.drop)*)
-
-    super.afterAll()
-  }
-
   "A TableFilterSpec" should {
 
     "filter by course through labwork" in {

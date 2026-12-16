@@ -16,16 +16,7 @@ abstract class PostgresDbSpec extends DatabaseSpec with DatabaseTables {
     createSchemas()
   }
 
-  protected override def afterAll(): Unit = {
-    super.afterAll()
-
-    dropSchemas()
-    db.close()
-  }
-
   protected def createSchemas(): Unit = runAsyncSequence(createAction(), dependencies)
-
-  protected def dropSchemas(): Unit = runAsyncSequence(dropAction())
 
   protected def clearTables(): Unit = runAsyncSequence(tables.reverse.map(_.delete)*)
 }

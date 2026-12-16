@@ -1,11 +1,12 @@
 package service
 
-import java.io.File
 import java.time.format.DateTimeFormatter
 import java.time.LocalDate
 
+import scala.util.Using
+
 import base.TestBaseDefinition
-import org.apache.commons.io.FileUtils
+import org.apache.poi.hssf.usermodel.HSSFWorkbook
 import org.apache.poi.ss.usermodel.IndexedColors
 import org.scalatest.wordspec.AnyWordSpec
 import service.sheet._
@@ -46,14 +47,11 @@ class SheetServiceSpec extends AnyWordSpec with TestBaseDefinition {
       val sheet = Sheet("A", sheetHeader, rowHeader, cols, footer)
       val res   = SheetService.createSheet(sheet)(_ => ())
 
-      val f = new File("foo.xls")
-      FileUtils.writeByteArrayToFile(f, res.success.value.toByteArray)
+      Using.resource(new HSSFWorkbook(res.success.value.toInputStream)) { book =>
+        val data = book.getSheet(sheet.name)
+        data.getLastRowNum shouldBe cols.size
+        data.getRow(data.getLastRowNum).getCell(0).getStringCellValue shouldBe cols.last.head.value
+      }
     }
-  }
-
-  protected override def afterAll(): Unit = {
-    super.afterAll()
-
-    FileUtils.forceDelete(new File("foo.xls"))
   }
 }
