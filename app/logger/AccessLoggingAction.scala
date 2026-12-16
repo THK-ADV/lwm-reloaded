@@ -20,14 +20,6 @@ object AccessLoggingAction extends RequestOps {
       result
     }
 
-  def logSynced(
-      f: Request[AnyContent] => Result
-  )(request: Request[AnyContent]): Result = {
-    val result = f(request)
-    log(request, result)
-    result
-  }
-
   private def log(request: Request[AnyContent], result: Result): Unit =
     logger.info(
       s"""

@@ -68,8 +68,6 @@ object ReportCardEntryDao extends TableFilter[ReportCardEntryTable] {
           rs.end === end &&
           rs.date === date
       )
-      .sorted(using _.lastModified)
-      .take(1)
       .exists
 
   def indexFilter(index: Int): TableFilterPredicate = _.assignmentIndex === index
@@ -113,7 +111,7 @@ trait ReportCardEntryDao
       query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq]
   ): Future[Seq[ReportCardEntryLike]] =
     collectDependencies(query) {
-      case (e, _, _, _) => makeNonAtomicModel(e)
+      case (e, _, _, _) => e.toUniqueEntity
     }
 
   private def baseQuery(query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq]) =
@@ -136,30 +134,15 @@ trait ReportCardEntryDao
       u <- q.userFk
     } yield (q, u)
 
-  def withAnnotations(
-      query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq],
-      atomic: Boolean
-  ): Future[Seq[(ReportCardEntryLike, Set[AnnotationLike])]] = {
-    val action = baseQuery(query)
-      .joinLeft(annotationQuery)
-      .on(_._1.id === _._1.reportCardEntry)
-      .result
-      .map(
-        _.groupBy(_._1._1.id)
-          .map {
-            case (_, dependencies) =>
-              val (e, l, s, r) = makeEntry(dependencies.map(_._1))
-              val as           = dependencies.flatMap(_._2)
+  def annotationCounts(query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq]): Future[Map[(UUID, UUID), Int]] = {
+    // Count notes on all cards for each selected student and labwork, including other appointments.
+    val notes = for {
+      annotation <- TableQuery[AnnotationTable] if annotation.isValid
+      card       <- annotation.reportCardEntryFk
+      if query.filter(q => q.user === card.user && q.labwork === card.labwork).exists
+    } yield (card.user, card.labwork)
 
-              if (atomic)
-                (makeAtomicModel(e, l, s, r), as.map(a => makeAnnotationAtom(a._1, a._2)).toSet)
-              else
-                (makeNonAtomicModel(e), as.map(a => makeAnnotation(a._1)).toSet)
-          }
-          .toSeq
-      )
-
-    db.run(action)
+    db.run(notes.groupBy(identity).map { case (key, rows) => (key, rows.length) }.result).map(_.toMap)
   }
 
   def withReschedules(
@@ -180,7 +163,7 @@ trait ReportCardEntryDao
               if (atomic)
                 (makeAtomicModel(e, l, s, r), rs.map(a => makeRescheduleAtom(a._1, a._2)).toSet)
               else
-                (makeNonAtomicModel(e), rs.map(a => makeReschedule(a._1)).toSet)
+                (e.toUniqueEntity, rs.map(a => a._1.toUniqueEntity).toSet)
           }
           .toSeq
       )
@@ -214,9 +197,9 @@ trait ReportCardEntryDao
                 )
               else
                 (
-                  makeNonAtomicModel(e),
-                  as.map(a => makeAnnotation(a._1)).toSet,
-                  rs.map(a => makeReschedule(a._1)).toSet
+                  e.toUniqueEntity,
+                  as.map(a => a._1.toUniqueEntity).toSet,
+                  rs.map(a => a._1.toUniqueEntity).toSet
                 )
           }
           .toSeq
@@ -224,9 +207,6 @@ trait ReportCardEntryDao
 
     db.run(action)
   }
-
-  private def makeReschedule(rs: ReportCardRescheduledDb): ReportCardRescheduledLike =
-    rs.toUniqueEntity
 
   private def makeRescheduleAtom(rs: ReportCardRescheduledDb, r: RoomDb): ReportCardRescheduledLike =
     ReportCardRescheduledAtom(
@@ -243,9 +223,6 @@ trait ReportCardEntryDao
     val (e, l, u, r, _) = rts.head
     (e.copy(entryTypes = rts.flatMap(_._5).toSet), l, u, r)
   }
-
-  private def makeNonAtomicModel(entry: ReportCardEntryDb) =
-    entry.toUniqueEntity
 
   private def makeAtomicModel(
       entry: ReportCardEntryDb,
@@ -275,9 +252,6 @@ trait ReportCardEntryDao
       a.id
     )
 
-  private def makeAnnotation(a: AnnotationDb): AnnotationLike =
-    a.toUniqueEntity
-
   private def collectDependencies(
       query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq]
   )(build: ((ReportCardEntryDb, LabworkDb, UserDb, RoomDb)) => ReportCardEntryLike) = {
@@ -293,7 +267,6 @@ trait ReportCardEntryDao
     db.run(action)
   }
 
-  // TODO remove?
   def withEntryTypes(
       preds: List[ReportCardEntryTable => Rep[Boolean]]
   ): DBIOAction[Seq[ReportCardEntryDb], NoStream, Effect.Read] =
@@ -304,11 +277,8 @@ trait ReportCardEntryDao
       .map(
         _.groupBy(_._1.id)
           .map {
-            case (id, dep) =>
-              val (entry, _) = dep.find(_._1.id == id).get
-              val entryTypes = dep.flatMap(_._2)
-
-              entry.copy(entryTypes = entryTypes.toSet)
+            case (_, rows) =>
+              rows.head._1.copy(entryTypes = rows.iterator.flatMap(_._2).toSet)
           }
           .toSeq
       )

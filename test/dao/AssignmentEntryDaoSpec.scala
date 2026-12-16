@@ -6,7 +6,6 @@ import scala.util.Random.nextInt
 
 import database._
 import models._
-import play.api.inject.guice.GuiceableModule
 import slick.jdbc.PostgresProfile.api._
 
 final class AssignmentEntryDaoSpec
@@ -93,6 +92,4 @@ final class AssignmentEntryDaoSpec
   }
 
   protected override val dao: AssignmentEntryDao = app.injector.instanceOf(classOf[AssignmentEntryDao])
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

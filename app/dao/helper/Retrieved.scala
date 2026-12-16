@@ -23,14 +23,7 @@ trait Retrieved[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, Lw
       validOnly: Boolean = true,
       sinceLastModified: Option[String] = None
   ): Query[T, DbModel, Seq] = {
-    val query = tableFilter match {
-      case h :: t =>
-        t.foldLeft(tableQuery.filter(h.apply)) { (query, nextFilter) =>
-          query.filter(nextFilter.apply)
-        }
-      case _ => tableQuery
-    }
-
+    val query = tableFilter.foldLeft[Query[T, DbModel, Seq]](tableQuery)((q, predicate) => q.filter(predicate))
     query.filterBy(validOnly, sinceLastModified)
   }
 
@@ -59,20 +52,7 @@ trait Retrieved[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, Lw
       validOnly: Boolean = true,
       sinceLastModified: Option[String] = None
   ): Future[Seq[LwmModel]] =
-    tableQuery
-      .filter(_.id.inSet(ids))
-      .filterBy(validOnly, sinceLastModified)
-      .retrieve(atomic)
-
-  final def getManyQuery(
-      ids: List[UUID],
-      atomic: Boolean = true,
-      validOnly: Boolean = true,
-      sinceLastModified: Option[String] = None
-  ) =
-    tableQuery
-      .filter(_.id.inSet(ids))
-      .filterBy(validOnly, sinceLastModified)
+    filter(_.id.inSet(ids), atomic, validOnly, sinceLastModified)
 
   final def getSingle(
       id: UUID,
@@ -80,12 +60,7 @@ trait Retrieved[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, Lw
       validOnly: Boolean = true,
       sinceLastModified: Option[String] = None
   ): Future[Option[LwmModel]] =
-    tableQuery
-      .filter(_.id === id)
-      .take(1)
-      .filterBy(validOnly, sinceLastModified)
-      .retrieve(atomic)
-      .map(_.headOption)
+    getSingleWhere(_.id === id, atomic, validOnly, sinceLastModified)
 
   final def getSingleWhere(
       where: T => Rep[Boolean],
@@ -93,12 +68,7 @@ trait Retrieved[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, Lw
       validOnly: Boolean = true,
       sinceLastModified: Option[String] = None
   ): Future[Option[LwmModel]] =
-    tableQuery
-      .filter(where)
-      .take(1)
-      .filterBy(validOnly, sinceLastModified)
-      .retrieve(atomic)
-      .map(_.headOption)
+    getByQuery(tableQuery.filter(where).take(1), atomic, validOnly, sinceLastModified).map(_.headOption)
 
   final def filter(
       where: T => Rep[Boolean],
@@ -106,10 +76,7 @@ trait Retrieved[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, Lw
       validOnly: Boolean = true,
       sinceLastModified: Option[String] = None
   ): Future[Seq[LwmModel]] =
-    tableQuery
-      .filter(where)
-      .filterBy(validOnly, sinceLastModified)
-      .retrieve(atomic)
+    getByQuery(tableQuery.filter(where), atomic, validOnly, sinceLastModified)
 
   final def count(
       filter: List[T => Rep[Boolean]],

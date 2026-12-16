@@ -11,7 +11,6 @@ import dao.helper.ModelAlreadyExists
 import database.BlacklistDb
 import database.BlacklistTable
 import models.Blacklist
-import play.api.inject.guice.GuiceableModule
 import slick.jdbc.PostgresProfile.api._
 
 final class BlacklistDaoSpec extends AbstractDaoSpec[BlacklistTable, BlacklistDb, Blacklist] with DateGenerator {
@@ -41,8 +40,6 @@ final class BlacklistDaoSpec extends AbstractDaoSpec[BlacklistTable, BlacklistDb
   protected override val dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq()
 
   protected override val lwmAtom: Blacklist = dbEntity.toUniqueEntity
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
   private def removeAll() =
     for {

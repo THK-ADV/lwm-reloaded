@@ -4,7 +4,6 @@ import java.util.UUID
 
 import database._
 import models._
-import play.api.inject.guice.GuiceableModule
 import slick.dbio.DBIOAction
 import slick.dbio.Effect
 import slick.dbio.NoStream
@@ -112,6 +111,4 @@ final class GroupDaoSpec extends AbstractExpandableDaoSpec[GroupTable, GroupDb, 
     )
 
   protected override val dao: GroupDao = app.injector.instanceOf(classOf[GroupDao])
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

@@ -1,6 +1,5 @@
 package controllers
 
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -49,7 +48,7 @@ final class ReportCardEntryController @Inject() (
     val service: ReportCardEntryService,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
-) extends AbstractCRUDController[ReportCardEntryProtocol, ReportCardEntryTable, ReportCardEntryDb, ReportCardEntryLike](
+) extends AbstractQueryController[ReportCardEntryTable, ReportCardEntryDb, ReportCardEntryLike](
       cc
     )
     with TimeRangeTableFilter[ReportCardEntryTable]
@@ -59,10 +58,6 @@ final class ReportCardEntryController @Inject() (
   import utils.date.DateTimeJsonFormatter._
 
   protected implicit override val writes: Writes[ReportCardEntryLike] = ReportCardEntryLike.writes
-
-  protected implicit override val reads: Reads[ReportCardEntryProtocol] = ReportCardEntryProtocol.reads
-
-  protected override def toDbModel(protocol: ReportCardEntryProtocol, existingId: Option[UUID]): ReportCardEntryDb = ???
 
   def getForStudent(student: String) =
     contextFrom(Get).asyncAction { request =>
@@ -105,7 +100,7 @@ final class ReportCardEntryController @Inject() (
     }
 
   def createFrom(course: String, labwork: String) =
-    restrictedContext(course)(Create).asyncAction { request =>
+    restrictedContext(course)(Create).asyncAction { _ =>
       labwork.uuidF
         .flatMap(service.generate)
         .jsonResult
@@ -120,7 +115,7 @@ final class ReportCardEntryController @Inject() (
     }
 
   def rescheduleCandidates(course: String, semester: String) =
-    restrictedContext(course)(GetAll).asyncAction { request =>
+    restrictedContext(course)(GetAll).asyncAction { _ =>
       (for {
         cid        <- course.uuidF
         sid        <- semester.uuidF
@@ -142,7 +137,7 @@ final class ReportCardEntryController @Inject() (
       implicit val reads: Reads[ReportCardEntryDescription] = Json.reads[ReportCardEntryDescription]
 
       (for {
-        descriptions <- Future.fromTry(parseJsonArray(request)(using listReads(using reads)))
+        descriptions <- Future.fromTry(parseJson[List[ReportCardEntryDescription]](request))
         labworkId    <- labwork.uuidF
         atomic = isAtomic(default = true)
         cards <- service.extendBy(labworkId, descriptions, atomic)

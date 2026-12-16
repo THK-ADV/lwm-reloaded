@@ -22,12 +22,6 @@ case class SemesterProtocol(label: String, abbreviation: String, start: LocalDat
 object Semester {
 
   implicit val writes: Writes[Semester] = Json.writes[Semester]
-
-  def isCurrent(semester: Semester): Boolean = {
-    require(!semester.end.isBefore(semester.start))
-    val today = LocalDate.now
-    !today.isBefore(semester.start) && today.isBefore(semester.end)
-  }
 }
 
 object SemesterProtocol {

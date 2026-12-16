@@ -5,7 +5,6 @@ import java.util.UUID
 import base.DateGenerator
 import base.PostgresDbSpec
 import database._
-import play.api.inject.guice.GuiceableModule
 
 class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
 
@@ -23,10 +22,63 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
   protected override def beforeEach(): Unit = {
     super.beforeEach()
 
-    runAsync(dao.tableQuery.delete)(_ => ())
+    runAsyncSequence(TableQuery[AnnotationTable].delete, dao.rescheduledQuery.delete, dao.tableQuery.delete)
   }
 
   "A ReportCardEntryDaoSpec" should {
+
+    "count valid annotations across all cards of the same student and labwork" in {
+      val entryService = app.injector.instanceOf(classOf[service.ReportCardEntryService])
+
+      def card(student: UserDb, lab: LabworkDb, index: Int) =
+        ReportCardEntryDb(
+          student.id,
+          lab.id,
+          "",
+          randomLocalDate.sqlDate,
+          randomLocalTime.sqlTime,
+          randomLocalTime.sqlTime,
+          randomRoom.id,
+          Set.empty,
+          index
+        )
+
+      val first        = card(students.head, labs.head, 0)
+      val second       = card(students.head, labs.head, 1)
+      val otherLab     = card(students.head, labs(1), 0)
+      val otherStudent = card(students(1), labs.head, 0)
+      val reschedule   = ReportCardRescheduledDb(first.id, first.date, first.start, first.end, first.room)
+      val group        = GroupDb("A", first.labwork, Set.empty)
+      val slot         = ScheduleEntryDb(first.labwork, first.start, first.end, first.date, first.room, Set.empty, group.id)
+      val notes        = List(first, second, otherLab).map(c => AnnotationDb(c.id, employees.head.id, "note"))
+      val invalid      = AnnotationDb(first.id, employees(1).id, "old", invalidated = Some(first.lastModified))
+      runAsyncSequence(
+        dao.tableQuery.forceInsertAll(List(first, second, otherLab, otherStudent)),
+        dao.rescheduledQuery.forceInsert(reschedule),
+        TableQuery[GroupTable].forceInsert(group),
+        TableQuery[ScheduleEntryTable].forceInsert(slot),
+        TableQuery[AnnotationTable].forceInsertAll(invalid :: notes)
+      )
+
+      // No group membership: the entry matches this slot only through its reschedule.
+      val bySlot = List(ReportCardEntryDao.scheduleEntryFilter(slot.id))
+      async(entryService.withAnnotationCountAndReschedulesInLabwork(bySlot, atomic = true, None)) { rows =>
+        rows.map((card, count, _) => card.id -> count) shouldBe Seq(first.id -> 2)
+      }
+
+      for (atomic <- List(true, false)) {
+        async(
+          entryService.withAnnotationCountAndReschedulesInLabwork(List(ReportCardEntryDao.indexFilter(0)), atomic, None)
+        ) { rows =>
+          rows.map((card, count, _) => card.id -> count).toMap shouldBe Map(
+            first.id        -> 2,
+            otherLab.id     -> 1,
+            otherStudent.id -> 0
+          )
+          rows.flatMap(_._3.map(_.id)) shouldBe Seq(reschedule.id)
+        }
+      }
+    }
 
     "return email addresses of attendees in given labwork" in {
       val entries = for {
@@ -83,8 +135,6 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       async(dao.numberOfStudents(ls(1).course, ls(1).id))(_ shouldBe 20)
     }
   }
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
   protected override def dependencies: profile.api.DBIOAction[Unit, profile.api.NoStream, Effect.Write] =
     DBIO.seq(

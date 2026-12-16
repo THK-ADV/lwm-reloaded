@@ -1,159 +1,57 @@
 package utils
 
-import scala.util.Random._
-
-import utils.Gen._
-import utils.TypeClasses._
+import scala.collection.mutable.ArrayBuffer
+import scala.util.Random
 
 object Genesis {
+  final case class Evaluation[E](errors: Vector[E], score: Int)
+  final case class Candidate[A, E](value: A, evaluation: Evaluation[E])
 
-  type GenAcc[A, E, V] = (Vector[Gen[A, E, V]], List[Evaluation[E, V]])
+  def evolve[A, E](population: Vector[A], generations: Int, elite: Int)(
+      evaluate: A => Evaluation[E],
+      mutate: (Candidate[A, E], Boolean) => A,
+      crossover: (Candidate[A, E], Candidate[A, E], Boolean) => (A, A)
+  ): (Candidate[A, E], Int) = {
+    require(population.nonEmpty && generations >= 0, "invalid generation parameters")
 
-  def byVariation[A, E, V: Numeric](pop: Vector[A], span: Int, n: Int = 10)(f: List[Evaluation[E, V]] => Boolean)(
-      implicit e: Eval[A, E, V],
-      z: Zero[V],
-      m: (Mutate[A, E, V], Mutate[A, E, V]),
-      c: (Cross[A, E, V], Cross[A, E, V]),
-      o: Ordering[V]
-  ) = {
+    def scored(value: A) = Candidate(value, evaluate(value))
 
-    lazy val size = pop.size
-    attempt(lift[A, E, V](pop), span)((a, b) => (a, b))(take(n).andThen(replicateWith(size)(f)))
-  }
+    def reproduce(parents: Vector[Candidate[A, E]], destructive: Boolean) = {
+      // Offspring can be selected immediately, but have no recorded conflicts until the next round.
+      val pool                   = ArrayBuffer.from(parents)
+      def pick()                 = pool(Random.nextInt(pool.size))
+      def append(value: A): Unit = pool += Candidate(value, Evaluation(Vector.empty, 0))
 
-  def byTaking[A, E, V: Numeric](
-      pop: Vector[A],
-      span: Int,
-      n: Int = 10
-  )(implicit e: Eval[A, E, V], z: Zero[V], m: Mutate[A, E, V], c: Cross[A, E, V], o: Ordering[V]) = {
-    lazy val size = pop.size
-    attempt(lift[A, E, V](pop), span)((a, b) => (a.elem, b))(take(n).andThen(replicate(size)))
-  }
-
-  def attempt[A, E, V, C](ind: Vector[Gen[A, E, V]], times: Int)(f: (Gen[A, E, V], Int) => C) // what to return
-  (g: GenAcc[A, E, V] => Vector[Gen[A, E, V]])                                                // transformation from one generation to the other
-  (implicit e: Eval[A, E, V], zero: Zero[V], ord: Ordering[V]): C = {
-    @scala.annotation.tailrec
-    def go(vec: Vector[Gen[A, E, V]], history: List[Evaluation[E, V]], rem: Int): C = {
-      val evaluated = evaluate(vec)
-      if (rem == 0) f(best(evaluated), times)
-      else
-        evaluated.find(_.exists(zero.apply)) match {
-          case Some(gen) => f(gen, times - rem)
-          case None      => go(g((evaluated, history)), accumulate(evaluated, history), rem - 1)
+      for (_ <- population.indices) {
+        if (Random.nextBoolean()) append(mutate(pick(), destructive))
+        else {
+          val (left, right) = crossover(pick(), pick(), destructive)
+          append(left)
+          append(right)
         }
+      }
+      parents ++ pool.iterator.drop(parents.size).map(child => scored(child.value))
     }
 
-    go(ind, List.empty, times)
-  }
+    @annotation.tailrec
+    def loop(
+        current: Vector[Candidate[A, E]],
+        round: Int,
+        previous: Option[Evaluation[E]],
+        repeated: Boolean
+    ): (Candidate[A, E], Int) =
+      if (round == generations) (current.minBy(_.evaluation.score), round)
+      else
+        current.find(_.evaluation.score == 0) match {
+          case Some(solution) => (solution, round)
+          case None           =>
+            require(elite > 0, "at least one parent is required")
+            val parents = current.sortBy(_.evaluation.score).take(elite)
+            val best    = parents.head.evaluation
+            val next    = reproduce(parents, destructive = round % 2 == 0 && repeated)
+            loop(next, round + 1, Some(best), previous.contains(best))
+        }
 
-  def accumulate[A, E, V](v: Vector[Gen[A, E, V]], l: List[Evaluation[E, V]])(
-      implicit ord: Ordering[V]
-  ): List[Evaluation[E, V]] = l.+:(best(v).evaluate)
-
-  def best[A, E, V](v: Vector[Gen[A, E, V]])(implicit ord: Ordering[V]): Gen[A, E, V] = v.minBy(_.evaluate.value)
-
-  def evaluate[A, E, V](v: Vector[Gen[A, E, V]])(implicit ef: Eval[A, E, V]): Vector[Gen[A, E, V]] =
-    v.map(_.evaluate(ef.apply))
-
-  def lift[A, E, V: Numeric](v: Vector[A]): Vector[Gen[A, E, V]] = v.map(withValue[A, E, V])
-
-  def take[A, E, V](n: Int)(implicit ord: Ordering[V]): GenAcc[A, E, V] => GenAcc[A, E, V] = {
-    case (v, l) => (v.sortBy(_.evaluate.value).take(n), l)
-  }
-
-  def replicateWith[A, E, V](times: Int)(f: List[Evaluation[E, V]] => Boolean)(
-      implicit num: Numeric[V],
-      mut: (Mutate[A, E, V], Mutate[A, E, V]),
-      cross: (Cross[A, E, V], Cross[A, E, V])
-  ): GenAcc[A, E, V] => Vector[Gen[A, E, V]] = {
-    case (v, l) if f(l) => replicate(times)(using num, mut._2, cross._2)((v, l))
-    case (v, l)         => replicate(times)(using num, mut._1, cross._1)((v, l))
-  }
-
-  def replicate[A, E, V: Numeric](
-      times: Int
-  )(implicit mut: Mutate[A, E, V], cross: Cross[A, E, V]): GenAcc[A, E, V] => Vector[Gen[A, E, V]] = {
-    case (v, _) =>
-      println(v.map(_.evaluate.value))
-
-      (0 until times).foldLeft(v) {
-        case (vec, _) =>
-          val s = vec.size
-
-          if (nextBoolean())
-            vec :+ vec(nextInt(s)).fold((a, e) => withValue[A, E, V](mut(a, e)))
-          else {
-            val (l, r) = cross(vec(nextInt(s)).fold((_, _)), vec(nextInt(s)).fold((_, _)))
-            vec :+ withValue(l) :+ withValue(r)
-          }
-      }
-  }
-}
-
-object Gen {
-  def withValue[A, E, V: Numeric](v: A) = Gen(v, Evaluation.empty[E, V])
-}
-
-case class Gen[A, E, V](elem: A, evaluate: Evaluation[E, V]) {
-
-  def evaluate(f: A => Evaluation[E, V]): Gen[A, E, V] = Gen(elem, f(elem))
-
-  def map[B](f: A => B): Gen[B, E, V] = Gen(f(elem), evaluate)
-
-  def exists(p: V => Boolean): Boolean = evaluate.existsV(p)
-
-  def fold[D](f: (A, Evaluation[E, V]) => D): D = f(elem, evaluate)
-}
-
-object TypeClasses {
-
-  trait Eval[A, E, V] {
-    def apply(a: A): Evaluation[E, V]
-  }
-
-  trait Mutate[A, E, V] {
-    def apply(a: A, ev: Evaluation[E, V]): A
-  }
-
-  trait Cross[A, E, V] {
-    def apply(aev1: (A, Evaluation[E, V]), aev2: (A, Evaluation[E, V])): (A, A)
-  }
-
-  trait Zero[A] {
-    def apply(a: A): Boolean
-  }
-
-  object instances {
-    implicit lazy val zeroInt: Zero[Int] = Zero.instance[Int](_ == 0)
-  }
-
-  object Eval {
-    def instance[A, E, V](f: A => Evaluation[E, V]): Eval[A, E, V] =
-      new Eval[A, E, V] {
-        override def apply(a: A): Evaluation[E, V] = f(a)
-      }
-  }
-
-  object Mutate {
-    def instance[A, E, V](f: (A, Evaluation[E, V]) => A): Mutate[A, E, V] =
-      new Mutate[A, E, V] {
-        override def apply(a: A, ev: Evaluation[E, V]): A = f(a, ev)
-      }
-  }
-
-  object Cross {
-    def instance[A, E, V](f: ((A, Evaluation[E, V]), (A, Evaluation[E, V])) => (A, A)): Cross[A, E, V] =
-      new Cross[A, E, V] {
-        override def apply(aev1: (A, Evaluation[E, V]), aev2: (A, Evaluation[E, V])): (A, A) = f(aev1, aev2)
-      }
-  }
-
-  // Law: coll find zero.apply map (_ == coll.min)
-  object Zero {
-    def instance[A](f: A => Boolean): Zero[A] =
-      new Zero[A] {
-        override def apply(a: A): Boolean = f(a)
-      }
+    loop(population.map(scored), 0, None, false)
   }
 }

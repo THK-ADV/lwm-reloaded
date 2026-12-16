@@ -17,8 +17,6 @@ trait AbstractDao[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, 
     with Updated[T, DbModel]
     with Retrieved[T, DbModel, LwmModel] {
 
-  final def transactions[R](args: DBIO[R]*): Future[Unit] = db.run(DBIO.seq(args*).transactionally)
-
   final def transaction[R](a: DBIO[R]): Future[R] = db.run(a.transactionally)
 
   final def zip[A, B](a: DBIO[A], b: DBIO[B]): Future[(A, B)] = db.run(a.zip(b))
@@ -26,6 +24,4 @@ trait AbstractDao[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, 
   final def createSchema: Future[Unit] = db.run(DBIO.seq(schemas.map(_.create)*).transactionally)
 
   final def dropSchema: Future[Unit] = db.run(DBIO.seq(schemas.reverse.map(_.drop)*).transactionally)
-
-  def close: Future[Unit] = Future.successful(db.close())
 }

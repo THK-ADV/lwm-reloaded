@@ -4,7 +4,6 @@ import java.util.UUID
 
 import database._
 import models.ReportCardEntryType
-import play.api.inject.guice.GuiceableModule
 import slick.dbio.DBIO
 import slick.dbio.Effect
 import slick.jdbc.PostgresProfile.api._
@@ -116,6 +115,4 @@ final class ReportCardEntryTypeDaoSpec
   )
 
   protected override val dao: ReportCardEntryTypeDao = app.injector.instanceOf(classOf[ReportCardEntryTypeDao])
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

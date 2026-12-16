@@ -9,7 +9,6 @@ import dao.helper.TableFilter.labworkFilter
 import dao.helper.TableFilter.userFilter
 import database._
 import database.helper.LdapUserStatus.StudentStatus
-import play.api.inject.guice.GuiceableModule
 import slick.dbio.DBIOAction
 import slick.dbio.Effect
 import slick.dbio.NoStream
@@ -636,8 +635,6 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
           ss.map(s => GroupDb(UUID.randomUUID.toString, l.id, s.map(_.id).toSet))
       }
   }
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
     DBIO.seq(

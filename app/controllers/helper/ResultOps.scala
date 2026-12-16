@@ -25,9 +25,6 @@ trait ResultOps {
 
   private def msgJson(msg: String): JsValue = Json.obj("message" -> msg)
 
-  protected def preconditionFailed(message: String): Result =
-    PreconditionFailed(Json.obj("status" -> "KO", "message" -> message))
-
   protected def badRequest(throwable: Throwable): Result = BadRequest(errorJson(throwable))
 
   protected def ok[A](entity: A)(implicit writes: Writes[A]): Result = Ok(Json.toJson(entity))

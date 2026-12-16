@@ -8,82 +8,52 @@ import scala.concurrent.Future
 
 import dao.BlacklistDao
 import dao.TimetableDao
-import database.BlacklistDb
 import database.TimetableDb
 import models._
-import models.helper
 import models.helper.TimetableDateEntry
-import models.helper.Weekday
 import utils.date.DateTimeOps._
 
-object TimetableService { // TODO DI
+object TimetableService {
 
-  def withoutBlacklists(
-      entries: Vector[TimetableDateEntry],
-      blacklists: Vector[Blacklist]
-  ): Vector[TimetableDateEntry] = {
-    entries.filterNot { e =>
-      val entry = Interval(e.date, e.start, e.end)
-
-      blacklists.exists { b =>
-        val blacklist = Interval(b.date, b.start, b.end)
-
-        entry.overlaps(blacklist)
-      }
-    }
-  }
-
-  @scala.annotation.tailrec
-  def extrapolateTimetableByWeeks(
+  def appointments(
       entries: Vector[TimetableEntry],
       start: LocalDate,
-      weeks: Long,
       blacklists: Vector[Blacklist],
       assignments: Vector[AssignmentEntry],
-      groupSize: Int
+      groupCount: Int
   ): Vector[TimetableDateEntry] = {
-    val appointments = assignments.size * groupSize
-    val schemaWeek   = entries.map { entry =>
-      val weekday = Weekday.toDay(entry.dayIndex)
-      helper.TimetableDateEntry(weekday, weekday.sync(start), entry.start, entry.end, entry.room, entry.supervisor)
-    }
+    require(entries.nonEmpty, "timetable entries must be set")
+    val week = entries
+      .map { entry =>
+        // Preserve the timetable's one-based week cycle and its day-zero fallback.
+        val day  = ((entry.dayIndex - 1) % 7 + 1).max(0)
+        val date = start.plusDays(day - start.getDayOfWeek.getValue)
+        TimetableDateEntry(date, entry.start, entry.end, entry.room, entry.supervisor)
+      }
+      .sortBy(toLocalDateTime)
+    val blocked = blacklists.groupMap(_.date)(b => Interval(b.date, b.start, b.end))
 
-    val extrapolated = (0L until weeks).foldLeft(Vector.empty[TimetableDateEntry]) {
-      case (vec, week) =>
-        val nextWeek = schemaWeek.map(e =>
-          TimetableDateEntry(e.weekday, e.date.plusWeeks(week), e.start, e.end, e.room, e.supervisor)
-        )
-        vec ++ nextWeek
-    }
-
-    val filtered = withoutBlacklists(extrapolated, blacklists)
-
-    takeAppointments(filtered, assignments, groupSize) match {
-      case enough if enough.size >= appointments => enough
-      case _                                     => extrapolateTimetableByWeeks(entries, start, weeks + 1, blacklists, assignments, groupSize)
-    }
-  }
-
-  private def takeAppointments(
-      entries: Vector[TimetableDateEntry],
-      assignments: Vector[AssignmentEntry],
-      groupSize: Int
-  ): Vector[TimetableDateEntry] = {
-    val sorted    = entries.sortBy(toLocalDateTime)
-    val initial   = sorted.take(groupSize)
-    val remaining = sorted.drop(groupSize)
+    // Repeat the sorted week only as far as the assignments require.
+    val available = Iterator
+      .iterate(0L)(_ + 1)
+      .flatMap { offset =>
+        week.iterator.map(e => e.copy(date = e.date.plusWeeks(offset)))
+      }
+      .filterNot { entry =>
+        val slot = Interval(entry.date, entry.start, entry.end)
+        blocked.get(entry.date).exists(_.exists(slot.overlaps))
+      }
 
     assignments
       .sortBy(_.index)
-      .drop(1)
-      .foldLeft((remaining, initial)) {
-        case ((e, vec), ae) =>
-          val skip   = groupSize * (ae.duration - 1)
-          val remain = e.drop(skip)
-
-          (remain.drop(groupSize), vec ++ remain.take(groupSize))
+      .iterator
+      .zipWithIndex
+      .flatMap {
+        case (assignment, index) =>
+          val skip = if (index == 0) 0 else groupCount * (assignment.duration - 1)
+          available.drop(skip).take(groupCount)
       }
-      ._2
+      .toVector
   }
 
   def removeBlacklistFromTimetable(
@@ -92,47 +62,25 @@ object TimetableService { // TODO DI
   )(blacklistId: UUID, timetableId: UUID)(
       implicit executionContext: ExecutionContext
   ): Future[(Timetable, Option[Blacklist])] = {
-    def isLocalBlacklist(blacklist: Blacklist, timetable: Timetable) =
-      if (timetable.localBlacklist.contains(blacklistId))
-        Future.unit
-      else
-        Future.failed(new Throwable(s"blacklist $blacklist is not a local blacklist in $timetable"))
-
-    def remove(blacklist: Blacklist, timetable: Timetable): Future[(TimetableDb, Option[BlacklistDb])] = {
-      def removeRelationShip() = {
-        import utils.date.DateTimeOps.LocalDateConverter
-
-        def toTimetableDb =
-          TimetableDb(
-            timetable.labwork,
-            timetable.entries,
-            timetable.start.sqlDate,
-            timetable.localBlacklist - blacklist.id,
-            id = timetable.id
-          )
-
-        timetableDao.update(toTimetableDb)
-      }
-
-      if (blacklist.global)
-        for {
-          r <- removeRelationShip()
-        } yield (r, None)
-      else
-        for {
-          r <- removeRelationShip()
-          b <- blacklistDao.invalidate(blacklistId)
-        } yield (r, Some(b))
-    }
-
     for {
       maybeBlacklist <- blacklistDao.getSingle(blacklistId, atomic = false) if maybeBlacklist.isDefined
       maybeTimetable <- timetableDao.getSingle(timetableId, atomic = false) if maybeTimetable.isDefined
       blacklist = maybeBlacklist.get
       timetable = maybeTimetable.get.asInstanceOf[Timetable]
-
-      _      <- isLocalBlacklist(blacklist, timetable)
-      (t, b) <- remove(blacklist, timetable)
-    } yield (t.toUniqueEntity, b.map(_.toUniqueEntity))
+      _         = if (!timetable.localBlacklist.contains(blacklistId))
+        throw new Throwable(s"blacklist $blacklist is not a local blacklist in $timetable")
+      updated <- timetableDao.update(
+        TimetableDb(
+          timetable.labwork,
+          timetable.entries,
+          timetable.start.sqlDate,
+          timetable.localBlacklist - blacklist.id,
+          id = timetable.id
+        )
+      )
+      removed <-
+        if (blacklist.global) Future.successful(None)
+        else blacklistDao.invalidate(blacklistId).map(b => Some(b.toUniqueEntity))
+    } yield (updated.toUniqueEntity, removed)
   }
 }

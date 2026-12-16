@@ -1,6 +1,5 @@
 package controllers
 
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -14,9 +13,10 @@ import database.AssignmentEntryDb
 import database.AssignmentEntryTable
 import models.AssignmentEntryLike
 import models.AssignmentEntryProtocol
-import play.api.libs.json.Reads
 import play.api.libs.json.Writes
+import play.api.mvc.AnyContent
 import play.api.mvc.ControllerComponents
+import play.api.mvc.Request
 import security.LWMRole.CourseEmployee
 import security.LWMRole.CourseManager
 import security.SecurityActionChain
@@ -34,7 +34,7 @@ final class AssignmentEntryController @Inject() (
     val service: AssignmentEntryService,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
-) extends AbstractCRUDController[AssignmentEntryProtocol, AssignmentEntryTable, AssignmentEntryDb, AssignmentEntryLike](
+) extends AbstractQueryController[AssignmentEntryTable, AssignmentEntryDb, AssignmentEntryLike](
       cc
     ) {
 
@@ -43,16 +43,9 @@ final class AssignmentEntryController @Inject() (
 
   protected implicit override val writes: Writes[AssignmentEntryLike] = AssignmentEntryLike.writes
 
-  protected implicit override val reads: Reads[AssignmentEntryProtocol] = AssignmentEntryProtocol.reads
-
-  protected override def toDbModel(protocol: AssignmentEntryProtocol, existingId: Option[UUID]): AssignmentEntryDb = ???
-
   protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
-    case Create => SecureBlock(restrictionId, List(CourseManager))
-    case Update => SecureBlock(restrictionId, List(CourseManager))
-    case Delete => SecureBlock(restrictionId, List(CourseManager))
-    case Get    => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
-    case GetAll => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
+    case Create | Update | Delete => SecureBlock(restrictionId, List(CourseManager))
+    case Get | GetAll             => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
   }
 
   def takeover(course: String) =
@@ -62,10 +55,10 @@ final class AssignmentEntryController @Inject() (
         srcId   <- Future.fromTry(asTry(uuid(json.\("srcLabwork"))))
         destId  <- Future.fromTry(asTry(uuid(json.\("destLabwork"))))
         created <- service.takeover(srcId, destId)
-        atomic = extractAttributes(request.queryString, defaultAtomic = false)._2.atomic
+        atomic = isAtomic(default = false)(using request)
         entries <-
           if (atomic)
-            service.getManyAtomic(created.map(_.id).toList)
+            abstractDao.getMany(created.iterator.map(_.id).toList)
           else
             Future.successful(created)
       } yield entries
@@ -73,49 +66,28 @@ final class AssignmentEntryController @Inject() (
       result.created
     }
 
+  private def writeEntry(request: Request[AnyContent])(
+      action: AssignmentEntryProtocol => Future[AssignmentEntryLike]
+  ): Future[AssignmentEntryLike] =
+    for {
+      protocol <- Future.fromTry(parseJson[AssignmentEntryProtocol](request))
+      entry    <- action(protocol)
+      result   <- responseModel(entry.id, entry)(using request)
+    } yield result
+
   def createFrom(course: String) =
     restrictedContext(course)(Create).asyncAction { request =>
-      val result: Future[AssignmentEntryLike] = for {
-        protocol <- Future.fromTry(parseJson(request))
-        created  <- service.create(protocol)
-        atomic = extractAttributes(request.queryString, defaultAtomic = false)._2.atomic
-        lwmModel <-
-          if (atomic)
-            service.getAtomic(created.id)
-          else
-            Future.successful(Some(created))
-        if lwmModel.isDefined
-      } yield lwmModel.get
-
-      result.created
+      writeEntry(request)(service.create).created
     }
 
   def updateFrom(course: String, id: String) =
     restrictedContext(course)(Update).asyncAction { request =>
-      val result = for {
-        uuid     <- id.uuidF
-        protocol <- Future.fromTry(parseJson(request))
-        updated  <- service.update(uuid, protocol)
-        atomic = extractAttributes(request.queryString, defaultAtomic = false)._2.atomic
-        lwmModel <-
-          if (atomic)
-            service.getAtomic(updated.id)
-          else
-            Future.successful(Some(updated))
-        if lwmModel.isDefined
-      } yield lwmModel.get
-
-      result.jsonResult
+      id.uuidF.flatMap(uuid => writeEntry(request)(service.update(uuid, _))).jsonResult
     }
 
   def invalidateFrom(course: String, id: String) =
     restrictedContext(course)(Delete).asyncAction { _ =>
-      val result = for {
-        uuid        <- id.uuidF
-        invalidated <- service.invalidate(uuid)
-      } yield invalidated
-
-      result.jsonResult
+      id.uuidF.flatMap(service.invalidate).jsonResult
     }
 
   def allFrom(course: String) =
@@ -133,7 +105,7 @@ final class AssignmentEntryController @Inject() (
   def insert(course: String, index: String) =
     restrictedContext(course)(Update).asyncAction { request =>
       (for {
-        protocol <- Future.fromTry(parseJson(request))
+        protocol <- Future.fromTry(parseJson[AssignmentEntryProtocol](request))
         idx      <- Future.fromTry(Try(index.toInt))
         entries  <- service.insert(protocol, idx)
       } yield entries).jsonResult

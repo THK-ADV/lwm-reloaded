@@ -13,7 +13,7 @@ trait LwmFakeApplication {
 
   implicit lazy val materializer: Materializer = app.materializer
 
-  protected def bindings: Seq[GuiceableModule]
+  protected def bindings: Seq[GuiceableModule] = Seq.empty
 
   override def fakeApplication() =
     new GuiceApplicationBuilder()

@@ -11,7 +11,6 @@ import dao.AssignmentEntryDao
 import database.AssignmentEntryDb
 import database.AssignmentEntryTypeDb
 import models.AssignmentEntry
-import models.AssignmentEntryAtom
 import models.AssignmentEntryLike
 import models.AssignmentEntryProtocol
 
@@ -21,32 +20,20 @@ trait AssignmentEntryService {
   def dao: AssignmentEntryDao
 
   def takeover(srcLabwork: UUID, destLabwork: UUID): Future[Seq[AssignmentEntry]] = {
-    def toDbModel(e: AssignmentEntry): AssignmentEntryDb = {
-      val id = UUID.randomUUID
-
-      AssignmentEntryDb(
-        destLabwork,
-        e.index,
-        e.label,
-        e.types.map(t => AssignmentEntryTypeDb(id, t.entryType)),
-        e.duration,
-        id = id
-      )
-    }
-
-    def toAssignmentEntry(e: AssignmentEntryLike): AssignmentEntry = e.asInstanceOf[AssignmentEntry]
-
     for {
-      current  <- dao.count(List(AssignmentEntryDao.labworkFilter(destLabwork))) if current == 0
-      template <- dao.get(List(AssignmentEntryDao.labworkFilter(srcLabwork)), atomic = false) if template.nonEmpty
-      entries = template.map(toAssignmentEntry.andThen(toDbModel))
+      current  <- dao.count(List(labworkFilter(destLabwork))) if current == 0
+      template <- dao.get(List(labworkFilter(srcLabwork)), atomic = false) if template.nonEmpty
+      entries = template.map { entry =>
+        val source = entry.asInstanceOf[AssignmentEntry]
+        dbModel(AssignmentEntryProtocol(destLabwork, source.label, source.types, source.duration), source.index, None)
+      }
       result <- dao.createMany(entries.toList)
     } yield result.map(_.toUniqueEntity)
   }
 
   def create(p: AssignmentEntryProtocol): Future[AssignmentEntry] = {
     for {
-      i <- dao.count(List(AssignmentEntryDao.labworkFilter(p.labwork)))
+      i <- dao.count(List(labworkFilter(p.labwork)))
       m = dbModel(p, i, None)
       c <- dao.create(m)
     } yield c.toUniqueEntity
@@ -61,16 +48,13 @@ trait AssignmentEntryService {
 
   // TODO care: reportCardEntries are not changed along assignment entries
   def insert(p: AssignmentEntryProtocol, index: Int): Future[Seq[AssignmentEntryLike]] = {
-    def insert[A](list: List[A], i: Int, value: A): List[A] =
-      list match { // TODO move to ops
-        case head :: tail if i > 0 => head :: insert(tail, i - 1, value)
-        case _                     => value :: list
-      }
-
     for {
       xs           <- dao.get(List(labworkFilter(p.labwork)), atomic = false).map(_.map(_.asInstanceOf[AssignmentEntry]).toList)
       freshCreated <- create(p)
-      reorderedIndices = insert(xs.sortBy(_.index), index, freshCreated).zipWithIndex
+      reorderedIndices = xs
+        .sortBy(_.index)
+        .patch(index, List(freshCreated), 0)
+        .zipWithIndex
         .map(t => (t._1.id, t._2))
       _       <- dao.db.run(dao.updateIndices(reorderedIndices))
       updated <- dao.get(List(labworkFilter(p.labwork)), atomic = false)
@@ -94,13 +78,6 @@ trait AssignmentEntryService {
       .filterNot(_.id == without)
       .zipWithIndex
       .map(t => (t._1.id, t._2))
-  }
-
-  def getAtomic(id: UUID): Future[Option[AssignmentEntryAtom]] =
-    dao.getSingle(id).map(_.map(_.asInstanceOf[AssignmentEntryAtom]))
-
-  def getManyAtomic(ids: List[UUID]): Future[Seq[AssignmentEntryAtom]] = {
-    dao.getMany(ids).map(_.map(_.asInstanceOf[AssignmentEntryAtom]))
   }
 
   def get(id: UUID): Future[Option[AssignmentEntry]] =
