@@ -8,6 +8,7 @@ import scala.concurrent.Future
 
 import dao.helper.CrossInvalidated
 import dao.helper.DatabaseExpander
+import dao.helper.JsonSql
 import dao.helper.TableFilter
 import database._
 import models._
@@ -29,6 +30,32 @@ trait ScheduleEntryDao
   val scheduleEntrySupervisorQuery: TableQuery[ScheduleEntrySupervisorTable] = TableQuery[ScheduleEntrySupervisorTable]
   protected val groupQuery: TableQuery[GroupTable]                           = TableQuery[GroupTable]
   protected val groupMembershipQuery: TableQuery[GroupMembershipTable]       = TableQuery[GroupMembershipTable]
+
+  /** Header data of the appointment page. */
+  def details(course: UUID, scheduleEntry: UUID): Future[Option[RawJson]] = {
+    import database.LwmPostgresProfile.api._
+    import JsonSql._
+
+    db.run(sql"""
+      select json_build_object(
+        'id', s."ID",
+        #${slot("s")},
+        'labwork', json_build_object('label', l."LABEL"),
+        'group', json_build_object('label', g."LABEL"),
+        'room', #${roomLabel("r")},
+        'supervisor', (
+          select coalesce(json_agg(#${person("u")}), '[]') from "SCHEDULE_ENTRY_SUPERVISOR" v
+          join "USERS" u on u."ID" = v."SUPERVISOR"
+          where v."SCHEDULE_ENTRY" = s."ID"
+        )
+      )
+      from "SCHEDULE_ENTRY" s
+      join "LABWORK" l on l."ID" = s."LABWORK"
+      join "GROUP" g on g."ID" = s."GROUP"
+      join "ROOMS" r on r."ID" = s."ROOM"
+      where s."ID" = $scheduleEntry and l."COURSE" = $course and s."INVALIDATED" is null
+    """.as[RawJson].headOption)
+  }
 
   protected override def toAtomic(
       query: Query[ScheduleEntryTable, ScheduleEntryDb, Seq]

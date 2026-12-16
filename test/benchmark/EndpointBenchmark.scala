@@ -67,9 +67,8 @@ object EndpointBenchmark {
     val only = args.headOption.map(_.r.unanchored)
 
     val plain     = dataSource(url)
-    val scenarios = Await
-      .result(selectScenarios(Database.forDataSource(plain, Some(10))), 1.minute)
-      .filter(s => only.forall(_.matches(s.name)))
+    val all       = Await.result(selectScenarios(Database.forDataSource(plain, Some(10))), 1.minute)
+    val scenarios = all.filter(s => only.forall(_.matches(s.name)))
 
     val counting = dataSource(url)
     val counted  = run(application(url, countingProxy(counting)))(app =>
@@ -78,20 +77,26 @@ object EndpointBenchmark {
         statements.set(0)
         rows.set(0)
         val bytes = call(app, s)
-        (bytes, statements.get, rows.get)
+        val count = (bytes, statements.get, rows.get)
+        sys.env.get("BENCH_CAPTURE").foreach(capture(app, s, _))
+        count
       }
     )
 
-    val results = run(application(url, plain)) { app =>
-      val timed = scenarios.zip(counted).map {
-        case (s, (bytes, sql, read)) =>
-          val sample = measure(app, s, bytes, sql, read)
-          println(format(sample))
-          sample
-      }
-      if (only.isEmpty) println(f"mixed load, 16 clients: ${throughput(app, scenarios)}%.1f requests/s")
-      timed
-    }
+    val results =
+      if (sys.env.contains("BENCH_CAPTURE")) Nil
+      else
+        run(application(url, plain)) { app =>
+          val timed = scenarios.zip(counted).map {
+            case (s, (bytes, sql, read)) =>
+              val sample = measure(app, s, bytes, sql, read)
+              println(format(sample))
+              sample
+          }
+          if (only.forall(_.matches("mixed load")))
+            println(f"mixed load, 16 clients: ${throughput(app, all)}%.1f requests/s")
+          timed
+        }
     plain.close()
     counting.close()
 
@@ -105,6 +110,16 @@ object EndpointBenchmark {
   private def run[A](app: Application)(f: Application => A): A =
     try f(app)
     finally Await.ready(app.stop(), 1.minute): Unit
+
+  /** Saves the bodies of a read for comparison with another revision. They contain the data as is, so keep them local. */
+  private def capture(app: Application, s: Scenario, directory: String): Unit =
+    s.requests.zipWithIndex.foreach {
+      case ((method, uri, None), i) if method == GET =>
+        val fake = FakeRequest(method, uri).withHeaders("X-Bench-User" -> s.user)
+        val body = contentAsBytes(Helpers.route(app, fake).get)(using 2.minutes, app.materializer)
+        Files.write(Path.of(directory, s"${s.name.replaceAll("\\W+", "-")}-$i.json"), body.toArray)
+      case _ =>
+    }
 
   private def measure(app: Application, s: Scenario, bytes: Long, sql: Long, read: Long): Sample = {
     val warmUp = 4.seconds.fromNow
@@ -277,9 +292,15 @@ object EndpointBenchmark {
               group by l."ID" order by count(*) desc, 1 limit 1"""
           .as[(UUID, UUID, UUID)](using GetResult(r => (uuid(r), uuid(r), uuid(r))))
           .head
-      scheduleEntry <- sql"""select s."ID" from "SCHEDULE_ENTRY" s join "GROUP_MEMBERSHIP" m on m."GROUP" = s."GROUP"
-                             where s."LABWORK" = $bigLabwork and s."INVALIDATED" is null
-                             group by 1 order by count(*) desc, 1 limit 1""".as[UUID].head
+      (scheduleEntry, entryCourse) <-
+        sql"""select s."ID", l."COURSE" from "SCHEDULE_ENTRY" s join "LABWORK" l on l."ID" = s."LABWORK"
+              join "GROUP_MEMBERSHIP" m on m."GROUP" = s."GROUP"
+              join "REPORT_CARD_ENTRY" r on r."STUDENT" = m."STUDENT" and r."LABWORK" = s."LABWORK"
+              and (r."DATE", r."START", r."END", r."ROOM") = (s."DATE", s."START", s."END", s."ROOM")
+              where s."INVALIDATED" is null and r."INVALIDATED" is null
+              group by 1, 2 order by count(*) desc, 1 limit 1"""
+          .as[(UUID, UUID)](using GetResult(r => (uuid(r), uuid(r))))
+          .head
       student <- sql"""select u."ID"::text, u."SYSTEM_ID" from "USERS" u
                        join "REPORT_CARD_ENTRY" r on r."STUDENT" = u."ID" and r."INVALIDATED" is null
                        join "LABWORK" l on l."ID" = r."LABWORK" and l."SEMESTER" = $semester
@@ -330,8 +351,8 @@ object EndpointBenchmark {
           "schedule entry page",
           admin,
           get(
-            s"/courses/$bigCourse/scheduleEntries/$scheduleEntry?atomic=true",
-            s"/courses/$bigCourse/reportCardEntries/scheduleEntry/$scheduleEntry?atomic=true"
+            s"/courses/$entryCourse/scheduleEntries/$scheduleEntry?atomic=true",
+            s"/courses/$entryCourse/reportCardEntries/scheduleEntry/$scheduleEntry?atomic=true"
           )
         ),
         Scenario("courses", admin, get("/courses")),

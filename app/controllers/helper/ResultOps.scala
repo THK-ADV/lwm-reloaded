@@ -4,6 +4,7 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.util.control.NonFatal
 
+import models.RawJson
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
 import play.api.libs.json.Json.JsValueWrapper
@@ -73,6 +74,16 @@ trait ResultOps {
       future
         .map(f)
         .recover(recoverBadRequest())
+  }
+
+  implicit class RawResult(val future: Future[RawJson]) {
+    def rawResult(implicit executor: ExecutionContext): Future[Result] =
+      future.map(Ok(_)).recover(recoverBadRequest())
+  }
+
+  implicit class OptionalRawResult(val future: Future[Option[RawJson]]) {
+    def rawResult(idForMessage: String)(implicit executor: ExecutionContext): Future[Result] =
+      future.map(_.fold(notFound(idForMessage))(Ok(_))).recover(recoverBadRequest())
   }
 
   implicit class PartialResult[A](val future: Future[(Seq[A], Seq[A], List[Throwable])]) {

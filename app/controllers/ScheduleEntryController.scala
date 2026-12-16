@@ -187,8 +187,12 @@ final class ScheduleEntryController @Inject() (
     }
 
   def getFrom(course: String, id: String) =
-    restrictedContext(course)(Get).asyncAction { request =>
-      get(id, NonSecureBlock)(request)
+    restrictedContext(course)(Get).asyncAction { _ =>
+      (for {
+        courseId <- course.uuidF
+        entryId  <- id.uuidF
+        details  <- abstractDao.details(courseId, entryId)
+      } yield details).rawResult(id)
     }
 
   def updateFrom(course: String, id: String) =

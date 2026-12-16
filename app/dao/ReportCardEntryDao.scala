@@ -10,6 +10,7 @@ import scala.concurrent.Future
 
 import dao.helper.CrossInvalidated
 import dao.helper.DatabaseExpander
+import dao.helper.JsonSql
 import dao.helper.TableFilter
 import database._
 import database.LabworkDb
@@ -25,17 +26,6 @@ import slick.lifted.TableQuery
 import utils.date.DateTimeOps._
 
 object ReportCardEntryDao extends TableFilter[ReportCardEntryTable] {
-
-  def scheduleEntryFilter(scheduleEntry: UUID): TableFilterPredicate =
-    r =>
-      TableQuery[ScheduleEntryTable].filter { s =>
-        val schedule    = s.id === scheduleEntry
-        val inGrp       = TableQuery[GroupMembershipTable].filter(g => g.group === s.group && g.user === r.user).exists
-        val ordinary    = inGrp && s.room === r.room && s.start === r.start && s.end === r.end && s.date === r.date
-        val rescheduled = isRescheduled(r, s.date, s.start, s.end, s.room) // TODO use latest once
-
-        schedule && (ordinary || rescheduled)
-      }.exists
 
   def precisedAppointmentFilter(
       course: UUID,
@@ -134,15 +124,59 @@ trait ReportCardEntryDao
       u <- q.userFk
     } yield (q, u)
 
-  def annotationCounts(query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq]): Future[Map[(UUID, UUID), Int]] = {
-    // Count notes on all cards for each selected student and labwork, including other appointments.
-    val notes = for {
-      annotation <- TableQuery[AnnotationTable] if annotation.isValid
-      card       <- annotation.reportCardEntryFk
-      if query.filter(q => q.user === card.user && q.labwork === card.labwork).exists
-    } yield (card.user, card.labwork)
+  /**
+   * Participants of an appointment: cards of the group at this slot and cards that were moved into it. `moved` compares
+   * the latest reschedule of a card with the slot.
+   */
+  def participantsOf(course: UUID, scheduleEntry: UUID): Future[RawJson] = {
+    import database.LwmPostgresProfile.api._
+    import JsonSql._
 
-    db.run(notes.groupBy(identity).map { case (key, rows) => (key, rows.length) }.result).map(_.toMap)
+    db.run(sql"""
+      with slot as materialized (
+        select s.* from "SCHEDULE_ENTRY" s
+        join "LABWORK" l on l."ID" = s."LABWORK"
+        where s."ID" = $scheduleEntry and l."COURSE" = $course
+      ), cards as materialized (
+        select r.* from slot
+        join "GROUP_MEMBERSHIP" m on m."GROUP" = slot."GROUP"
+        join "REPORT_CARD_ENTRY" r on r."STUDENT" = m."STUDENT"
+          and (r."DATE", r."START", r."END", r."ROOM") = (slot."DATE", slot."START", slot."END", slot."ROOM")
+        where r."INVALIDATED" is null
+        union
+        select r.* from slot
+        join "REPORT_CARD_RESCHEDULED" m
+          on (m."DATE", m."START", m."END", m."ROOM") = (slot."DATE", slot."START", slot."END", slot."ROOM")
+        join "REPORT_CARD_ENTRY" r on r."ID" = m."REPORT_CARD_ENTRY"
+        where r."INVALIDATED" is null
+      )
+      select coalesce(json_agg(json_build_object(
+        'entry', json_build_object(
+          'id', r."ID",
+          'label', r."LABEL",
+          'assignmentIndex', r."ASSIGNMENT_INDEX",
+          'labwork', json_build_object('course', l."COURSE"),
+          'student', #${person("u")},
+          'entryTypes', #${entryTypes("r")}
+        ),
+        'annotations', (
+          select count(*) from "REPORT_CARD_ENTRY" c
+          join "ANNOTATIONS" a on a."REPORT_CARD_ENTRY" = c."ID"
+          where c."STUDENT" = r."STUDENT" and c."LABWORK" = r."LABWORK" and a."INVALIDATED" is null
+        ),
+        'moved', (
+          select case when (m."DATE", m."START", m."END", m."ROOM")
+            = (slot."DATE", slot."START", slot."END", slot."ROOM") then 'in' else 'out' end
+          from "REPORT_CARD_RESCHEDULED" m
+          where m."REPORT_CARD_ENTRY" = r."ID" and m."INVALIDATED" is null
+          order by m."LAST_MODIFIED" desc limit 1
+        )
+      )), '[]')
+      from cards r
+      cross join slot
+      join "LABWORK" l on l."ID" = r."LABWORK"
+      join "USERS" u on u."ID" = r."STUDENT"
+    """.as[RawJson].head)
   }
 
   def withReschedules(

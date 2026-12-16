@@ -5,6 +5,8 @@ import java.util.UUID
 import base.DateGenerator
 import base.PostgresDbSpec
 import database._
+import play.api.libs.json.JsObject
+import play.api.libs.json.Json
 
 class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
 
@@ -22,62 +24,107 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
   protected override def beforeEach(): Unit = {
     super.beforeEach()
 
-    runAsyncSequence(TableQuery[AnnotationTable].delete, dao.rescheduledQuery.delete, dao.tableQuery.delete)
+    runAsyncSequence(
+      TableQuery[AnnotationTable].delete,
+      dao.rescheduledQuery.delete,
+      dao.entryTypeQuery.delete,
+      dao.tableQuery.delete
+    )
   }
 
   "A ReportCardEntryDaoSpec" should {
 
-    "count valid annotations across all cards of the same student and labwork" in {
-      val entryService = app.injector.instanceOf(classOf[service.ReportCardEntryService])
-
-      def card(student: UserDb, lab: LabworkDb, index: Int) =
+    "return the participants of an appointment with their annotations and moves" in {
+      def card(student: UserDb, lab: LabworkDb, index: Int, slot: ScheduleEntryDb) =
         ReportCardEntryDb(
           student.id,
           lab.id,
-          "",
-          randomLocalDate.sqlDate,
-          randomLocalTime.sqlTime,
-          randomLocalTime.sqlTime,
-          randomRoom.id,
+          s"$index",
+          slot.date,
+          slot.start,
+          slot.end,
+          slot.room,
           Set.empty,
           index
         )
 
-      val first        = card(students.head, labs.head, 0)
-      val second       = card(students.head, labs.head, 1)
-      val otherLab     = card(students.head, labs(1), 0)
-      val otherStudent = card(students(1), labs.head, 0)
-      val reschedule   = ReportCardRescheduledDb(first.id, first.date, first.start, first.end, first.room)
-      val group        = GroupDb("A", first.labwork, Set.empty)
-      val slot         = ScheduleEntryDb(first.labwork, first.start, first.end, first.date, first.room, Set.empty, group.id)
-      val notes        = List(first, second, otherLab).map(c => AnnotationDb(c.id, employees.head.id, "note"))
-      val invalid      = AnnotationDb(first.id, employees(1).id, "old", invalidated = Some(first.lastModified))
+      val lab   = labs.head
+      val date  = localDate(2026, 10, 1)
+      val group = GroupDb("A", lab.id, Set.empty)
+      val slot  = ScheduleEntryDb(
+        lab.id,
+        localTime(8).sqlTime,
+        localTime(9, 30).sqlTime,
+        date.sqlDate,
+        rooms.head.id,
+        Set(employees.head.id),
+        group.id
+      )
+      val otherDay = slot.copy(date = date.plusDays(7).sqlDate, id = UUID.randomUUID)
+
+      val ordinary  = card(students.head, lab, 0, slot)
+      val second    = card(students.head, lab, 1, otherDay)
+      val movedOut  = card(students(1), lab, 0, slot)
+      val movedIn   = card(students(2), lab, 1, otherDay)
+      val stranger  = card(students(3), lab, 0, slot)
+      val removed   = card(students(4), lab, 0, slot).copy(invalidated = Some(slot.lastModified))
+      val entryType = ReportCardEntryTypeDb(ordinary.id, "Testat", Some(true), 3)
+
+      def move(card: ReportCardEntryDb, to: ScheduleEntryDb, minute: Int) =
+        ReportCardRescheduledDb(
+          card.id,
+          to.date,
+          to.start,
+          to.end,
+          to.room,
+          lastModified = java.sql.Timestamp.valueOf(date.atTime(12, minute))
+        )
+
+      val notes = List(ordinary, second).map(c => AnnotationDb(c.id, employees.head.id, "note")) :+
+        AnnotationDb(ordinary.id, employees(1).id, "old", invalidated = Some(slot.lastModified))
+
       runAsyncSequence(
-        dao.tableQuery.forceInsertAll(List(first, second, otherLab, otherStudent)),
-        dao.rescheduledQuery.forceInsert(reschedule),
+        dao.tableQuery.forceInsertAll(List(ordinary, second, movedOut, movedIn, stranger, removed)),
+        dao.entryTypeQuery.forceInsert(entryType),
+        // The latest move decides: the last card was first moved away and then into this slot.
+        dao.rescheduledQuery.forceInsertAll(
+          List(move(movedOut, otherDay, 1), move(movedIn, slot, 3), move(movedIn, otherDay, 2))
+        ),
         TableQuery[GroupTable].forceInsert(group),
-        TableQuery[ScheduleEntryTable].forceInsert(slot),
-        TableQuery[AnnotationTable].forceInsertAll(invalid :: notes)
+        TableQuery[GroupMembershipTable]
+          .forceInsertAll(List(ordinary, movedOut, removed).map(c => GroupMembership(group.id, c.student))),
+        TableQuery[ScheduleEntryTable].forceInsertAll(List(slot, otherDay)),
+        TableQuery[AnnotationTable].forceInsertAll(notes)
       )
 
-      // No group membership: the entry matches this slot only through its reschedule.
-      val bySlot = List(ReportCardEntryDao.scheduleEntryFilter(slot.id))
-      async(entryService.withAnnotationCountAndReschedulesInLabwork(bySlot, atomic = true, None)) { rows =>
-        rows.map((card, count, _) => card.id -> count) shouldBe Seq(first.id -> 2)
+      async(dao.participantsOf(lab.course, slot.id)) { json =>
+        val rows = Json.parse(json.value).as[List[JsObject]].map(r => (r \ "entry" \ "id").as[UUID] -> r).toMap
+        rows.view
+          .mapValues(r => ((r \ "annotations").as[Int], (r \ "moved").asOpt[String]))
+          .toMap shouldBe Map(
+          ordinary.id -> (2, None),
+          movedOut.id -> (0, Some("out")),
+          movedIn.id  -> (0, Some("in"))
+        )
+        (rows(ordinary.id) \ "entry").get shouldBe Json.obj(
+          "id"              -> ordinary.id,
+          "label"           -> "0",
+          "assignmentIndex" -> 0,
+          "labwork"         -> Json.obj("course" -> lab.course),
+          "student"         -> Json.obj(
+            "id"        -> students.head.id,
+            "systemId"  -> students.head.systemId,
+            "lastname"  -> students.head.lastname,
+            "firstname" -> students.head.firstname
+          ),
+          "entryTypes" -> Json.arr(
+            Json.obj("id" -> entryType.id, "entryType" -> "Testat", "bool" -> true, "int" -> 3)
+          )
+        )
       }
 
-      for (atomic <- List(true, false)) {
-        async(
-          entryService.withAnnotationCountAndReschedulesInLabwork(List(ReportCardEntryDao.indexFilter(0)), atomic, None)
-        ) { rows =>
-          rows.map((card, count, _) => card.id -> count).toMap shouldBe Map(
-            first.id        -> 2,
-            otherLab.id     -> 1,
-            otherStudent.id -> 0
-          )
-          rows.flatMap(_._3.map(_.id)) shouldBe Seq(reschedule.id)
-        }
-      }
+      val otherCourse = courses.find(_.id != lab.course).get.id
+      async(dao.participantsOf(otherCourse, slot.id))(_.value shouldBe "[]")
     }
 
     "return email addresses of attendees in given labwork" in {

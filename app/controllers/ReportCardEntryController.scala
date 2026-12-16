@@ -27,12 +27,11 @@ import service.sheet.ReportCardEntryExport
 import service.ReportCardEntryService.ReportCardEntryDescription
 
 object ReportCardEntryController {
-  lazy val studentAttribute       = "student"
-  lazy val courseAttribute        = "course"
-  lazy val labworkAttribute       = "labwork"
-  lazy val roomAttribute          = "room"
-  lazy val scheduleEntryAttribute = "scheduleEntry"
-  lazy val semesterAttribute      = "semester"
+  lazy val studentAttribute  = "student"
+  lazy val courseAttribute   = "course"
+  lazy val labworkAttribute  = "labwork"
+  lazy val roomAttribute     = "room"
+  lazy val semesterAttribute = "semester"
 
   implicit val writes2: Writes[(ReportCardEntryLike, Set[ReportCardRescheduledLike])] =
     (o: (ReportCardEntryLike, Set[ReportCardRescheduledLike])) => {
@@ -70,14 +69,12 @@ final class ReportCardEntryController @Inject() (
     }
 
   def fromScheduleEntry(course: String, scheduleEntry: String) =
-    restrictedContext(course)(GetAll).asyncAction { request =>
-      val requestWithScheduleEntry = request.appending(scheduleEntryAttribute -> Seq(scheduleEntry))
-
-      allWithFilter { (filter, defaults) =>
-        service
-          .withAnnotationCountAndReschedulesInLabwork(filter, defaults.atomic, defaults.lastModified)
-          .jsonResult
-      }(using requestWithScheduleEntry)
+    restrictedContext(course)(GetAll).asyncAction { _ =>
+      (for {
+        courseId        <- course.uuidF
+        scheduleEntryId <- scheduleEntry.uuidF
+        participants    <- service.dao.participantsOf(courseId, scheduleEntryId)
+      } yield participants).rawResult
     }
 
   def withReschedules(course: String) =
@@ -159,17 +156,15 @@ final class ReportCardEntryController @Inject() (
 
   protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] = {
     import ReportCardEntryController._
-    import ReportCardEntryDao._
     import dao.helper.TableFilter.semesterFilter
 
     (attribute, value) match {
-      case (`studentAttribute`, s)       => s.makeUserFilter
-      case (`courseAttribute`, c)        => c.makeCourseFilter
-      case (`labworkAttribute`, l)       => l.makeLabworkFilter
-      case (`roomAttribute`, r)          => r.makeRoomFilter
-      case (`scheduleEntryAttribute`, s) => s.uuid.map(scheduleEntryFilter)
-      case (`semesterAttribute`, s)      => s.uuid.map(semesterFilter)
-      case _                             => makeTimeRangeFilter(attribute, value)
+      case (`studentAttribute`, s)  => s.makeUserFilter
+      case (`courseAttribute`, c)   => c.makeCourseFilter
+      case (`labworkAttribute`, l)  => l.makeLabworkFilter
+      case (`roomAttribute`, r)     => r.makeRoomFilter
+      case (`semesterAttribute`, s) => s.uuid.map(semesterFilter)
+      case _                        => makeTimeRangeFilter(attribute, value)
     }
   }
 

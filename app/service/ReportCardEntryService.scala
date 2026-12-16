@@ -113,21 +113,6 @@ trait ReportCardEntryService {
 
   def assignmentEntryService: AssignmentEntryService
 
-  def withAnnotationCountAndReschedulesInLabwork(
-      filter: List[ReportCardEntryTable => Rep[Boolean]],
-      atomic: Boolean,
-      lastModified: Option[String]
-  ): Future[Seq[(ReportCardEntryLike, Int, Set[ReportCardRescheduledLike])]] = {
-    val query = dao.filterBy(filter, sinceLastModified = lastModified)
-    for {
-      entries <- dao.withReschedules(query, atomic)
-      counts  <- if (entries.isEmpty) Future.successful(Map.empty[(UUID, UUID), Int]) else dao.annotationCounts(query)
-    } yield entries.map {
-      case (entry, reschedules) =>
-        (entry, counts.getOrElse((entry.studentId, entry.labworkId), 0), reschedules)
-    }
-  }
-
   def withReschedules(
       filter: List[ReportCardEntryTable => Rep[Boolean]],
       atomic: Boolean,
