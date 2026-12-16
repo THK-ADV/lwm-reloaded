@@ -71,6 +71,7 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
         _       <- LabworkScope.lock(course, plan.labwork)
         planned <- validGroups(plan.labwork).exists.result
         _       <- ensure(!planned, "labwork already has groups")
+        _       <- ensure(entries.forall(e => groups.exists(_.id == e.group)), "every entry needs a group of the plan")
         _       <- groupQuery ++= groups
         _       <- groupMembershipQuery ++= groups.flatMap(g => g.members.map(GroupMembership(g.id, _)))
         _       <- tableQuery ++= entries
@@ -106,8 +107,9 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
     import database.LwmPostgresProfile.api._
     import JsonSql._
 
-    implicit val getRival: GetResult[RivalEntry] = GetResult(using r =>
-      RivalEntry(r.nextDate().localDate, r.nextTime().localTime, r.nextTime().localTime, r.<<[Seq[UUID]].toSet)
+    implicit val getRival: GetResult[RivalEntry] = GetResult(
+      using
+      r => RivalEntry(r.nextDate().localDate, r.nextTime().localTime, r.nextTime().localTime, r.<<[Seq[UUID]].toSet)
     )
 
     db.run(sql"""

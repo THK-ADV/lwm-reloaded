@@ -17,8 +17,8 @@ import models.helper.Applicant
 import models.helper.GroupMember
 import play.api.libs.json.JsArray
 import play.api.libs.json.JsObject
-import play.api.libs.json.Json
 import play.api.libs.json.JsValue
+import play.api.libs.json.Json
 import utils.date.DateTimeOps._
 
 /** The statements behind the labwork chain: applications, assignments, timetable, groups and schedule. */
@@ -41,14 +41,15 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
   private val day      = localDate(2026, 3, 29) // summer time starts
   private val lecturer = employees.head
 
-  protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq(
-    TableQuery[DegreeTable].forceInsertAll(degrees),
-    TableQuery[UserTable].forceInsertAll(employees ++ students),
-    TableQuery[SemesterTable].forceInsertAll(semesters),
-    TableQuery[CourseTable].forceInsertAll(courses),
-    TableQuery[RoomTable].forceInsertAll(rooms),
-    TableQuery[LabworkTable].forceInsertAll(List(lab, sibling, foreign))
-  )
+  protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
+    DBIO.seq(
+      TableQuery[DegreeTable].forceInsertAll(degrees),
+      TableQuery[UserTable].forceInsertAll(employees ++ students),
+      TableQuery[SemesterTable].forceInsertAll(semesters),
+      TableQuery[CourseTable].forceInsertAll(courses),
+      TableQuery[RoomTable].forceInsertAll(rooms),
+      TableQuery[LabworkTable].forceInsertAll(List(lab, sibling, foreign))
+    )
 
   protected override def beforeEach(): Unit = {
     super.beforeEach()
@@ -134,6 +135,15 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       failing("labwork already has groups")(scheduleDao.createSchedule(course.id, again))
     }
 
+    "not attach entries to the groups of another labwork" in {
+      val c     = PlannedGroup("C", a.members)
+      val other = SchedulePlan(sibling.id, Vector(c), Vector(one.copy(group = c.id)))
+      async(scheduleDao.createSchedule(course.id, other))(_ => ())
+
+      val foreign = plan.copy(entries = plan.entries :+ one.copy(group = c.id))
+      failing("every entry needs a group of the plan")(scheduleDao.createSchedule(course.id, foreign))
+    }
+
     "be deleted with its groups, but only within the course" in {
       val c     = PlannedGroup("C", a.members)
       val other = SchedulePlan(sibling.id, Vector(c), Vector(one.copy(group = c.id)))
@@ -156,8 +166,8 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
 
   "The groups of a labwork" should {
     "contain their members" in {
-      val people                                    = students.take(3)
-      val List(b, a, old, other)                    = List(
+      val people                 = students.take(3)
+      val List(b, a, old, other) = List(
         GroupDb("B", lab.id, Set(people(2).id)),
         GroupDb("A", lab.id, people.take(2).map(_.id).toSet),
         GroupDb("C", lab.id, Set(people.head.id), invalidated = Some(LocalDateTime.now.timestamp)),
@@ -359,8 +369,10 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       }
       async(applicationDao.ofLabwork(otherCourse.id, lab.id))(_.value shouldBe "[]")
       async(applicationDao.preferences(lab.id))(_ shouldBe Vector(anna.id -> Set(ben.id, carl.id)))
-      runAsync(applicationDao.applicants(lab.id))(_.map(_.copy(lastModified = null)) shouldBe
-        Seq(Applicant(anna.systemId, anna.lastname, anna.firstname, null)))
+      runAsync(applicationDao.applicants(lab.id))(
+        _.map(_.copy(lastModified = null)) shouldBe
+          Seq(Applicant(anna.systemId, anna.lastname, anna.firstname, null))
+      )
       async(applicationDao.submit(application.copy(id = UUID.randomUUID), None).failed)(
         _ shouldBe a[ModelAlreadyExists[?]]
       )
