@@ -36,8 +36,8 @@ final class ReportCardEntryController @Inject() (
     contextFrom(Get).asyncAction { request =>
       (for {
         labworkId <- labwork.uuidF
-        systemId  <- Future.fromTry(request.systemId.toTry("No User ID found in request"))
-        cards     <- abstractDao.ofStudent(systemId, labworkId)
+        user      <- request.currentUser.toFuture
+        cards     <- abstractDao.ofStudent(user.id, labworkId)
       } yield cards).rawResult
     }
 

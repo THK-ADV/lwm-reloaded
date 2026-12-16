@@ -236,7 +236,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
           .forceInsertAll(List(note, note.copy(id = UUID.randomUUID, invalidated = Some(note.lastModified))))
       )
 
-      async(dao.ofStudent(student.systemId, lab.id)) { json =>
+      async(dao.ofStudent(student.id, lab.id)) { json =>
         val rows = Json.parse(json.value).as[List[JsObject]]
         rows.map(r => (r \ "entry" \ "id").as[UUID]) shouldBe List(first.id, second.id)
         (rows.head \ "entry").get shouldBe Json.obj(
@@ -270,7 +270,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
         (rows(1) \ "reschedules").get shouldBe Json.arr()
         (rows(1) \ "annotations").get shouldBe Json.arr()
       }
-      async(dao.ofStudent(students(3).systemId, lab.id))(_.value shouldBe "[]")
+      async(dao.ofStudent(students(3).id, lab.id))(_.value shouldBe "[]")
     }
 
     "return the students who have a report card in the labwork" in {
@@ -418,7 +418,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       rejected(lab.course, "can't generate")
       schedule(assignments = 3)
       rejected(lab.course, "can't distribute 3 assignment entries over 4 schedule entries")
-      rejected(otherCourse, "labwork not found")
+      rejected(otherCourse, "no entity found")
       async(validCards)(_ shouldBe empty)
 
       insertCards(cardOn(day, 8)(students(3)))()
@@ -448,7 +448,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
         ReportCardEntryDescription(label, day, localTime(14, 15), localTime(15, 45), rooms(1).id, types.toSet)
       val descriptions = List(description("Nachtestat", "Testat", "Bonus"), description("Gespräch"))
 
-      async(dao.extend(otherCourse, lab.id, descriptions).failed)(_.getMessage should include("labwork not found"))
+      async(dao.extend(otherCourse, lab.id, descriptions).failed)(_.getMessage should include("no entity found"))
       async(dao.extend(lab.course, lab.id, descriptions))(_ shouldBe 4)
       async(validCards) { cards =>
         val added = cards.filter(_.room == rooms(1).id)

@@ -7,8 +7,7 @@ import java.util.UUID
 import scala.concurrent.Future
 
 import auth.OAuthAuthorization
-import auth.UserToken
-import auth.VerifiedToken
+import base.HeaderAuthorization
 import base.PostgresDbSpec
 import dao.AbstractDaoSpec._
 import database._
@@ -16,7 +15,6 @@ import play.api.inject.bind
 import play.api.inject.guice.GuiceableModule
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
-import play.api.mvc.Request
 import play.api.mvc.Result
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
@@ -32,8 +30,8 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
   private val foreign = labworks.find(_.course != mine.course).get
 
   private val manager  = employees(1)
-  private val owner    = students.head
-  private val stranger = students(1)
+  private val owner    = students.head.copy(systemId = "owner")
+  private val stranger = students(1).copy(systemId = "stranger")
 
   private val myCard      = card(mine)
   private val foreignCard = card(foreign)
@@ -134,7 +132,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
     DBIO.seq(
       TableQuery[DegreeTable].forceInsertAll(degrees),
-      TableQuery[UserTable].forceInsertAll(employees ++ students),
+      TableQuery[UserTable].forceInsertAll(employees ++ List(owner, stranger)),
       TableQuery[SemesterTable].forceInsertAll(semesters),
       TableQuery[RoomTable].forceInsertAll(rooms),
       TableQuery[CourseTable].forceInsertAll(courses),
@@ -149,11 +147,4 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
       TableQuery[AnnotationTable].forceInsertAll(List(myRemark, remark)),
       TableQuery[ReportCardEvaluationPatternTable].forceInsert(pattern)
     )
-}
-
-private class HeaderAuthorization extends OAuthAuthorization {
-  def authorized[R](request: Request[R]): Future[VerifiedToken] = {
-    val id = request.headers("X-User")
-    Future.successful(UserToken("", "", "", id, id, "", "", None, None))
-  }
 }

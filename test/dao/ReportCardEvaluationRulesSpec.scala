@@ -186,7 +186,7 @@ final class ReportCardEvaluationRulesSpec extends PostgresDbSpec {
       reportCard(student)(Set(passed(cert)))
       async(dao.evaluate(labwork.course, labwork.id).failed)(_.getMessage shouldBe "no eval pattern defined")
       insertPatterns(pattern(cert, 1))
-      async(dao.evaluate(otherCourse, labwork.id).failed)(_.getMessage should include("labwork not found"))
+      async(dao.evaluate(otherCourse, labwork.id).failed)(_.getMessage should include("no entity found"))
       runAsync(evaluations.length.result)(_ shouldBe 0)
     }
   }

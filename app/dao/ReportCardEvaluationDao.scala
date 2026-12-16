@@ -69,7 +69,7 @@ trait ReportCardEvaluationDao
     """
 
     transaction(for {
-      _       <- ReportCardEntryDao.lockLabwork(course, labwork)
+      _       <- LabworkScope.lock(course, labwork)
       defined <- hasPatterns
       _       <- if (defined) merge else DBIO.failed(new Throwable("no eval pattern defined"))
       results <- resultsQuery(course, labwork)
@@ -98,8 +98,8 @@ trait ReportCardEvaluationDao
 
   /** The labwork next to every student who passed all evaluations, sorted by name. */
   def graduates(course: UUID, labwork: UUID): Future[Seq[(GraduatesLabwork, Graduate)]] = {
-    implicit val getGraduate: GetResult[(GraduatesLabwork, Graduate)] = GetResult(r =>
-      (GraduatesLabwork(r.<<, r.<<, r.<<), Graduate(r.<<, r.<<, r.<<, r.nextTimestamp().toLocalDateTime))
+    implicit val getGraduate: GetResult[(GraduatesLabwork, Graduate)] = GetResult(
+      using r => (GraduatesLabwork(r.<<, r.<<, r.<<), Graduate(r.<<, r.<<, r.<<, r.nextTimestamp().toLocalDateTime))
     )
 
     db.run(sql"""

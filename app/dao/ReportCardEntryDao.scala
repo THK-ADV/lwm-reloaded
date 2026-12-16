@@ -21,6 +21,7 @@ import slick.jdbc.PostgresProfile.api._
 import slick.lifted.Rep
 import slick.lifted.TableQuery
 import utils.date.DateTimeOps._
+import utils.Ops.ensure
 
 object ReportCardEntryDao {
 
@@ -34,19 +35,6 @@ object ReportCardEntryDao {
       |    sum("INT") as points
       |  from "REPORT_CARD_ENTRY_TYPE" where "REPORT_CARD_ENTRY" = r."ID"
       |) marks""".stripMargin
-
-  /** Serialises writes that depend on what a labwork already holds. Fails if the course has no such labwork. */
-  def lockLabwork(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] = {
-    import JsonSql._
-
-    sql"""select "ID" from "LABWORK" where "ID" = $labwork and "COURSE" = $course for no key update"""
-      .as[UUID]
-      .headOption
-      .flatMap(l => ensure(l.isDefined, "labwork not found in course"))
-  }
-
-  private def ensure(condition: Boolean, message: => String): DBIO[Unit] =
-    if (condition) DBIO.successful(()) else DBIO.failed(new Throwable(message))
 }
 
 trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEntryDb, ReportCardEntryLike] {
@@ -153,8 +141,8 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
     """.as[RawJson].head)
   }
 
-  /** The report card of the student the token belongs to, with the moves and annotations of every entry. */
-  def ofStudent(systemId: String, labwork: UUID): Future[RawJson] = {
+  /** The report card of a student, with the moves and annotations of every entry. */
+  def ofStudent(student: UUID, labwork: UUID): Future[RawJson] = {
     import database.LwmPostgresProfile.api._
     import JsonSql._
 
@@ -183,10 +171,9 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
         'annotations', #${AnnotationDao.annotations("r")}
       ) order by r."ASSIGNMENT_INDEX"), '[]')
       from "REPORT_CARD_ENTRY" r
-      join "USERS" u on u."ID" = r."STUDENT"
       join "LABWORK" l on l."ID" = r."LABWORK"
       join "ROOMS" o on o."ID" = r."ROOM"
-      where lower(u."SYSTEM_ID") = lower($systemId) and r."LABWORK" = $labwork and r."INVALIDATED" is null
+      where r."STUDENT" = $student and r."LABWORK" = $labwork and r."INVALIDATED" is null
     """.as[RawJson].head)
   }
 
@@ -277,7 +264,7 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
     import JsonSql._
 
     implicit val getSummary: GetResult[(String, ReportCardSummary)] =
-      GetResult(r => (r.<<, ReportCardSummary(r.<<, r.<<, r.<<, r.<<, r.<<, r.<<, r.<<)))
+      GetResult(using r => (r.<<, ReportCardSummary(r.<<, r.<<, r.<<, r.<<, r.<<, r.<<, r.<<)))
 
     db.run(sql"""
       select l."LABEL", u."SYSTEM_ID", u."LASTNAME", u."FIRSTNAME", coalesce(u."REGISTRATION_ID", ''),
@@ -333,7 +320,7 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
     """.as[Int].head
 
     transaction(for {
-      _                               <- lockLabwork(course, labwork)
+      _                               <- LabworkScope.lock(course, labwork)
       (schedules, assignments, exist) <- preconditions
       _                               <- ensure(!exist, "the labwork already has report cards")
       _                               <- ensure(
@@ -371,7 +358,7 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
       select count(*) from cards
     """.as[Int].head
 
-    transaction(lockLabwork(course, labwork).andThen(DBIO.sequence(entries.map(append))).map(_.sum))
+    transaction(LabworkScope.lock(course, labwork).andThen(DBIO.sequence(entries.map(append))).map(_.sum))
   }
 
   /** Invalidates all report cards of the labwork and drops their entry types. Returns the number of cards. */
