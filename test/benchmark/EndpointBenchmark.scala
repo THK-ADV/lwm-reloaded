@@ -30,6 +30,7 @@ import org.postgresql.ds.PGSimpleDataSource
 import play.api.inject.bind
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.JsObject
+import play.api.libs.json.JsString
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
 import play.api.mvc.Request
@@ -183,7 +184,11 @@ object EndpointBenchmark {
     implicit val mat: Materializer = app.materializer
     val (method, uri, body)        = r
     val fake                       = FakeRequest(method, uri).withHeaders("X-Bench-User" -> user)
-    val result                     = body.fold(Helpers.route(app, fake).get)(b => Helpers.route(app, fake.withJsonBody(b)).get)
+    val result                     = body match {
+      case None                 => Helpers.route(app, fake).get
+      case Some(JsString(text)) => Helpers.route(app, fake.withTextBody(text)).get
+      case Some(json)           => Helpers.route(app, fake.withJsonBody(json)).get
+    }
     result.flatMap { res =>
       res.body.consumeData.map { data =>
         if (res.header.status >= 300) sys.error(s"$method ${uri.take(60)} answered ${res.header.status}")
@@ -324,6 +329,10 @@ object EndpointBenchmark {
                          where r."LABWORK" = $bigLabwork and t."INVALIDATED" is null order by 1 limit 1"""
         .as[(UUID, String, UUID)](using GetResult(r => (uuid(r), r.nextString(), uuid(r))))
         .head
+      siblings <- sql"""select "ID" from "LABWORK" where "COURSE" = $bigCourse and "SEMESTER" = $bigSemester
+                        and "INVALIDATED" is null order by 1""".as[UUID]
+      people <- sql"""select "LASTNAME" || ',' || "FIRSTNAME", "CAMPUS_ID" from "USERS" where "STATUS" = 'student'
+                      order by "ID" limit 500""".as[(String, String)]
     } yield {
       def get(uris: String*)    = uris.map((GET, _, None))
       def lab(c: UUID, l: UUID) = s"/courses/$c/labworks/$l"
@@ -383,6 +392,43 @@ object EndpointBenchmark {
         Scenario("students", admin, get("/users?atomic=false&status=student")),
         Scenario("students of course", employee, get(s"/courses/$course/users/students?atomic=false")),
         Scenario("buddies", student._2, get(s"/users/buddies/$degree?atomic=false")),
+        Scenario(
+          "labworks page",
+          admin,
+          get(
+            (Seq(s"/courses/$bigCourse", "/semesters?select=current", s"/courses/$bigCourse/labworks") ++
+              siblings.map(l => s"${lab(bigCourse, l)}/labworkApplications/count"))*
+          )
+        ),
+        Scenario(
+          "course authority dialog",
+          admin,
+          get(
+            s"/authorities?atomic=true&course=$bigCourse",
+            s"/courses/$bigCourse/users?atomic=false",
+            s"/courses/$bigCourse/roles?atomic=false&select=courseRelated"
+          )
+        ),
+        Scenario(
+          "lecturers of course form",
+          admin,
+          get("/users?atomic=false&status=employee", "/users?atomic=false&status=lecturer")
+        ),
+        Scenario(
+          "duplicate students",
+          admin,
+          get("/service/duplicateUsers", "/service/usersWithoutRegistrationId")
+        ),
+        Scenario(
+          "resolve 500 students by name",
+          admin,
+          Seq((POST, "/users/resolveByName", Some(JsString(people.map(_._1).mkString("\n")))))
+        ),
+        Scenario(
+          "find 500 users by campus id",
+          admin,
+          Seq((POST, "/users/byCampusIds", Some(JsString(people.map(_._2).mkString("\n")))))
+        ),
         Scenario("course annotations", admin, get(s"/courses/$bigCourse/annotations?atomic=true")),
         Scenario("report card sheet", admin, get(s"${lab(bigCourse, bigLabwork)}/reportCardEntries/sheet")),
         Scenario(
