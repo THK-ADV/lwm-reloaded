@@ -595,6 +595,103 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         error.getMessage shouldBe "could not copy reportCardEntries because this operation is only supported on cards with a valid assignmentIndex"
       }
     }
+
+    "merge a dropped student into the origin" in {
+      def student(id: String) = UserDb(id, "", "", "", "", StudentStatus, Some(id), Some(degrees.head.id))
+
+      // The system ids differ in case only, as they do for the same person registered twice.
+      val origin       = student("merge")
+      val drop         = student("MERGE")
+      val friend       = student("friend")
+      val role         = RoleDb("merge")
+      val lab          = labworks.head.id
+      val shared       = GroupDb("shared", lab, Set(origin.id, drop.id))
+      val own          = GroupDb("own", labworks(1).id, Set(drop.id, friend.id))
+      val dropped      = LabworkApplicationDb(lab, drop.id, Set(origin.id, friend.id))
+      val invalidated  = LabworkApplicationDb(lab, drop.id, Set.empty, invalidated = Some(drop.lastModified))
+      val friendOfBoth = LabworkApplicationDb(lab, friend.id, Set(origin.id, drop.id))
+      val card         = createReportCardEntries(List(own)).find(_.student == drop.id).get
+      val eval         = ReportCardEvaluationDb(drop.id, lab, "Testat", bool = true, 0)
+
+      runAsyncSequence(
+        TableQuery[UserTable].forceInsertAll(List(origin, drop, friend)),
+        TableQuery[RoleTable].forceInsert(role),
+        TableQuery[AuthorityTable].forceInsert(AuthorityDb(drop.id, role.id)),
+        groupDap.createManyQuery(List(shared, own)),
+        TableQuery[LabworkApplicationTable].forceInsertAll(List(dropped, invalidated, friendOfBoth)),
+        TableQuery[LabworkApplicationFriendTable].forceInsertAll(
+          List(dropped, friendOfBoth).flatMap(a => a.friends.map(LabworkApplicationFriend(a.id, _)))
+        ),
+        reportCardEntryDao.createQuery(card),
+        TableQuery[ReportCardEvaluationTable].forceInsert(eval)
+      )
+
+      async(dao.mergeUser(origin.systemId, drop.systemId))(
+        _ shouldBe List(
+          "mergeApps 2",
+          "mergeFriends 0",
+          "mergeGroups 1",
+          "mergeReportCards 1",
+          "mergeEvals 1",
+          "deleteAuths 1",
+          "deleteStudents 1"
+        )
+      )
+
+      def friendsOf(app: LabworkApplicationDb) =
+        TableQuery[LabworkApplicationFriendTable].filter(_.labworkApplication === app.id).map(_.user).result
+      def membersOf(group: GroupDb) =
+        TableQuery[GroupMembershipTable].filter(_.group === group.id).map(_.user).result
+
+      runAsync(friendsOf(dropped))(_ shouldBe Seq(friend.id))
+      runAsync(friendsOf(friendOfBoth))(_ shouldBe Seq(origin.id))
+      runAsync(membersOf(shared))(_ shouldBe Seq(origin.id))
+      runAsync(membersOf(own))(_ should contain theSameElementsAs Seq(origin.id, friend.id))
+      runAsync(TableQuery[ReportCardEntryTable].filter(_.id === card.id).map(_.user).result)(_ shouldBe Seq(origin.id))
+      runAsync(TableQuery[UserTable].filter(_.id === drop.id).exists.result)(_ shouldBe false)
+    }
+
+    "change nothing if a student can't be dropped" in {
+      val origin      = UserDb("origin", "", "", "", "", StudentStatus, Some("1"), Some(degrees.head.id))
+      val drop        = origin.copy(systemId = "drop", id = UUID.randomUUID)
+      val role        = RoleDb("drop")
+      val authority   = AuthorityDb(drop.id, role.id, Some(courses.head.id))
+      val application = LabworkApplicationDb(labworks.head.id, drop.id, Set.empty)
+
+      runAsyncSequence(
+        TableQuery[UserTable].forceInsertAll(List(origin, drop)),
+        TableQuery[RoleTable].forceInsert(role),
+        TableQuery[AuthorityTable].forceInsert(authority),
+        TableQuery[LabworkApplicationTable].forceInsert(application)
+      )
+
+      async(dao.mergeUser(origin.systemId, drop.systemId).failed)(_.getMessage should include("related to a course"))
+      async(dao.mergeUser(origin.systemId, origin.systemId).failed)(_.getMessage should include("different users"))
+      runAsync(TableQuery[LabworkApplicationTable].filter(_.id === application.id).map(_.user).result)(
+        _ shouldBe Seq(drop.id)
+      )
+    }
+
+    "find students with the same or without a registration id" in {
+      def student(id: String, registrationId: String) =
+        UserDb(id, "", "", "", "", StudentStatus, Some(registrationId), Some(degrees.head.id))
+
+      val duplicates  = List(student("dup1", "4711"), student("dup2", "4711"))
+      val invalidated = student("dup3", "4711").copy(invalidated = Some(duplicates.head.lastModified))
+      val without     = List(student("none1", "0000000000"), student("none2", "0000000000"))
+
+      runAsyncSequence(TableQuery[UserTable].forceInsertAll(invalidated :: duplicates ++ without))
+
+      async(dao.duplicateStudents()) { found =>
+        found.keySet should not contain "0000000000"
+        found("4711").map(_.id) should contain theSameElementsAs duplicates.map(_.id)
+        found.values.forall(_.size > 1) shouldBe true
+      }
+      async(dao.usersWithoutRegistrationId()) { found =>
+        found.map(_.id) should contain allElementsOf without.map(_.id)
+        found.map(_.registrationId).toSet should contain noneOf ("4711", "1")
+      }
+    }
   }
 
   private def createReportCardEntries(groups: List[GroupDb]) = {
