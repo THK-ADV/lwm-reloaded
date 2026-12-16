@@ -9,7 +9,7 @@ import models._
 import slick.jdbc.PostgresProfile.api._
 
 final class AssignmentEntryDaoSpec
-    extends AbstractExpandableDaoSpec[AssignmentEntryTable, AssignmentEntryDb, AssignmentEntryLike] {
+    extends AbstractExpandableDaoSpec[AssignmentEntryTable, AssignmentEntryDb, AssignmentEntry] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
@@ -43,7 +43,7 @@ final class AssignmentEntryDaoSpec
     case (labwork, i) => AssignmentEntryDb(labwork.id, i, i.toString, Set.empty, i)
   }
 
-  protected override val lwmAtom: AssignmentEntryLike = atom(dbEntity)
+  protected override val lwmAtom: AssignmentEntry = atom(dbEntity)
 
   protected override val dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq(
     TableQuery[UserTable].forceInsertAll(employees),
@@ -72,15 +72,7 @@ final class AssignmentEntryDaoSpec
     }
   }
 
-  protected override def atom(dbModel: AssignmentEntryDb): AssignmentEntryLike =
-    AssignmentEntryAtom(
-      labworks.find(_.id == dbModel.labwork).get.toUniqueEntity,
-      dbModel.index,
-      dbModel.label,
-      dbModel.types.map(t => AssignmentEntryType(t.entryType)),
-      dbModel.duration,
-      dbModel.id
-    )
+  protected override def atom(dbModel: AssignmentEntryDb): AssignmentEntry = dbModel.toUniqueEntity
 
   protected override def expanderSpecs(
       dbModel: AssignmentEntryDb,

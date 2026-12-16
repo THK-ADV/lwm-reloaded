@@ -8,7 +8,7 @@ import dao.AbstractDaoSpec._
 import database._
 import models._
 
-final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, TimetableDb, TimetableLike] {
+final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, TimetableDb, Timetable] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
@@ -18,25 +18,6 @@ final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, T
   private lazy val privateLabs       = populateLabworks(10)(semesters, courses, degrees)
   private lazy val privateBlacklists = populateBlacklists(50)
   private lazy val privateEmployees  = populateEmployees(30)
-
-  def timetableEntryAtom(
-      timetable: TimetableDb
-  )(users: List[UserDb], labworks: List[LabworkDb], blacklists: List[BlacklistDb], rooms: List[RoomDb]) = {
-    val entryAtoms = timetable.entries.map { e =>
-      val supervisors = users.filter(u => e.supervisor.contains(u.id)).map(_.toUniqueEntity).toSet
-      val room        = rooms.find(_.id == e.room).get.toUniqueEntity
-
-      TimetableEntryAtom(supervisors, room, e.dayIndex, e.start, e.end)
-    }
-
-    TimetableAtom(
-      labworks.find(_.id == timetable.labwork).get.toUniqueEntity,
-      entryAtoms,
-      timetable.start.localDate,
-      blacklists.filter(b => timetable.localBlacklist.contains(b.id)).map(_.toUniqueEntity).toSet,
-      timetable.id
-    )
-  }
 
   protected override def name: String = "timetable"
 
@@ -54,7 +35,7 @@ final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, T
 
   protected override val dbEntities: List[TimetableDb] = timetables
 
-  protected override val lwmAtom: TimetableLike = timetableEntryAtom(dbEntity)(employees, labworks, blacklists, rooms)
+  protected override val lwmAtom: Timetable = atom(dbEntity)
 
   protected override val dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq(
     TableQuery[UserTable].forceInsertAll(employees ++ privateEmployees),
@@ -91,8 +72,7 @@ final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, T
     )
   }
 
-  protected override def atom(dbModel: TimetableDb): TimetableLike =
-    timetableEntryAtom(dbModel)(privateEmployees, privateLabs, privateBlacklists, rooms)
+  protected override def atom(dbModel: TimetableDb): Timetable = dbModel.toUniqueEntity
 
   protected override def expanderSpecs(
       dbModel: TimetableDb,

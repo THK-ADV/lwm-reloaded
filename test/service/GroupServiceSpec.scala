@@ -1,12 +1,10 @@
 package service
 
-import java.time.LocalDateTime
 import java.util.UUID
 
 import scala.util.Random
 
 import base.TestBaseDefinition
-import models.LabworkApplication
 import org.scalatest.wordspec.AnyWordSpec
 
 class GroupServiceSpec extends AnyWordSpec with TestBaseDefinition {
@@ -48,10 +46,8 @@ class GroupServiceSpec extends AnyWordSpec with TestBaseDefinition {
       alph ++ suffixed1 ++ suffixed2 should contain theSameElementsAs alphabetically
     }
 
-    "sort a list of applicants for a given labwork" in {
+    "keep mutual friends next to each other" in {
       import utils.PreferenceSort._
-
-      val labwork = UUID.randomUUID
 
       val users = Vector(
         UUID.randomUUID,
@@ -64,31 +60,31 @@ class GroupServiceSpec extends AnyWordSpec with TestBaseDefinition {
       )
 
       val applications = Vector(
-        LabworkApplication(labwork, users(0), Set(users(1)), LocalDateTime.now),
-        LabworkApplication(labwork, users(1), Set(users(0), users(3)), LocalDateTime.now),
-        LabworkApplication(labwork, users(2), Set(users(3)), LocalDateTime.now),
-        LabworkApplication(labwork, users(3), Set(users(2), users(1)), LocalDateTime.now),
-        LabworkApplication(labwork, users(4), Set(users(5)), LocalDateTime.now),
-        LabworkApplication(labwork, users(5), Set(users(4)), LocalDateTime.now),
-        LabworkApplication(labwork, users(6), Set.empty, LocalDateTime.now)
+        (users(0), Set(users(1))),
+        (users(1), Set(users(0), users(3))),
+        (users(2), Set(users(3))),
+        (users(3), Set(users(2), users(1))),
+        (users(4), Set(users(5))),
+        (users(5), Set(users(4))),
+        (users(6), Set.empty[UUID])
       )
 
-      val sorted         = GroupService.sort(applications)
-      val directlySorted = sort(Random.shuffle(applications).map(z => (z.applicant, z.friends)))
-
-      sorted should contain theSameElementsAs directlySorted // hopefully, this is always true
+      (1 to 100).foreach { _ =>
+        val sorted = sort(Random.shuffle(applications))
+        sorted should contain theSameElementsAs users
+        (sorted.indexOf(users(4)) - sorted.indexOf(users(5))).abs shouldBe 1
+      }
     }
 
     "generate groups by both strategies" in {
       import service.GroupingStrategy._
 
-      val labwork = UUID.randomUUID
       val users   = (0 until 100).map(_ => UUID.randomUUID).toVector
-      val apps    = users.map(id => LabworkApplication(labwork, id, Set.empty, LocalDateTime.now))
+      val apps    = users.map(id => (id, Set.empty[UUID]))
 
       def testCount(value: Int): Unit = {
         val count  = Count(value)
-        val groups = GroupService.groupApplicantsBy(count)(apps, labwork)
+        val groups = GroupService.groupApplicantsBy(count)(apps)
         groups.size shouldBe count.value
         groups.map(_.label) shouldBe ('A' to 'Z').take(count.value).map(_.toString)
         groups.flatMap(_.members) should contain theSameElementsAs users
@@ -96,7 +92,7 @@ class GroupServiceSpec extends AnyWordSpec with TestBaseDefinition {
 
       def testRange(min: Int, max: Int): Unit = {
         val range   = Range(min, max)
-        val groups2 = GroupService.groupApplicantsBy(range)(apps, labwork)
+        val groups2 = GroupService.groupApplicantsBy(range)(apps)
         val size    = Math.round(users.size.toFloat / range.max.toFloat)
         groups2.size shouldBe size
         groups2.map(_.label) shouldBe ('A' to 'Z').take(size).map(_.toString)

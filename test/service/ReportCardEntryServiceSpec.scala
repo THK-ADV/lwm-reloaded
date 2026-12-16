@@ -7,7 +7,6 @@ import java.util.UUID
 import base.DateGenerator
 import base.TestBaseDefinition
 import models._
-import models.genesis.ScheduleEntryGen
 import org.scalatest.wordspec.AnyWordSpec
 
 final class ReportCardEntryServiceSpec extends AnyWordSpec with TestBaseDefinition with DateGenerator {
@@ -159,6 +158,8 @@ final class ReportCardEntryServiceSpec extends AnyWordSpec with TestBaseDefiniti
     }
   }
 
+  private case class Slot(start: LocalTime, end: LocalTime, date: LocalDate, room: UUID, group: Group)
+
   private def scheduleEntry(
       start: Int,
       end: Int,
@@ -166,18 +167,17 @@ final class ReportCardEntryServiceSpec extends AnyWordSpec with TestBaseDefiniti
       month: Int,
       day: Int,
       grp: Group
-  ): ScheduleEntryGen =
-    ScheduleEntryGen(
+  ): Slot =
+    Slot(
       localTime(start),
       localTime(end),
       localDate(year, month, day),
       UUID.randomUUID,
-      Set.empty,
       grp
     )
 
   private def toAtom(
-      xs: List[ScheduleEntryGen],
+      xs: List[Slot],
       labwork: UUID
   ): List[ScheduleEntryAtom] = {
     val semester = Semester(

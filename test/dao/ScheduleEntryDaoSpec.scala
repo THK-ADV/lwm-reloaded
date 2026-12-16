@@ -3,19 +3,18 @@ package dao
 import java.sql.Date
 import java.sql.Time
 import java.sql.Timestamp
+import java.time.LocalDate
 import java.util.UUID
 
-import scala.collection.immutable
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import base.PostgresDbSpec
 import base.TestBaseDefinition
 import database._
 import database.helper.LdapUserStatus
-import models.LabworkAtom
-import models.ScheduleEntryLike
+import models.genesis.RivalEntry
 import slick.dbio.Effect.Write
+import utils.date.DateTimeOps._
 
 final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition {
 
@@ -30,15 +29,31 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
   protected override def beforeEach(): Unit = {
     super.beforeEach()
     clearTables()
+    runAsyncSequence(TableQuery[UserTable].forceInsertAll(List(student, stranger)))
   }
+
+  private def user(status: LdapUserStatus) = UserDb("", "", "", "", "", status, None, None)
+
+  private val student  = user(LdapUserStatus.StudentStatus)
+  private val stranger = user(LdapUserStatus.StudentStatus)
 
   "A ScheduleEntryDaoSpec" should {
 
+    "return only the applicants of the labwork" in {
+      val labwork = populateLabwork
+      val rival   = populateScheduleEntry(createCopy(labwork).id, Set(student.id, stranger.id))
+      populateScheduleEntry(createCopy(labwork).id, Set(stranger.id))
+
+      async(dao.rivalsOf(labwork.id, sameSemesterIndex = true))(
+        _ shouldBe Vector(asRival(rival).copy(members = Set(student.id)))
+      )
+    }
+
     "return empty competitive entries if given labwork is the only one" in {
       val labwork = populateLabwork
-      populateScheduleEntries(1, labwork.id)
+      populateScheduleEntry(labwork.id)
 
-      val result = competitive(labwork.id, considerSemesterIndex = true)
+      val result = dao.rivalsOf(labwork.id, sameSemesterIndex = true)
 
       async(result)(_ shouldBe empty)
     }
@@ -46,12 +61,12 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
     "return empty competitive entries if given labwork is the only valid one" in {
       val labwork1 = populateLabwork
       val labwork2 = populateLabwork
-      populateScheduleEntries(1, labwork1.id)
-      populateScheduleEntries(1, labwork2.id)
+      populateScheduleEntry(labwork1.id)
+      populateScheduleEntry(labwork2.id)
 
       val result = for {
         _     <- labworkDao.invalidate(labwork2)
-        comps <- competitive(labwork1.id, considerSemesterIndex = true)
+        comps <- dao.rivalsOf(labwork1.id, sameSemesterIndex = true)
       } yield comps
 
       async(result)(_ shouldBe empty)
@@ -60,12 +75,12 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
     "return empty competitive entries if those are invalid ones" in {
       val labwork1 = populateLabwork
       val labwork2 = populateLabwork
-      populateScheduleEntries(1, labwork1.id)
-      val scheduleEntries = populateScheduleEntries(1, labwork2.id)
+      populateScheduleEntry(labwork1.id)
+      val scheduleEntries = populateScheduleEntry(labwork2.id)
 
       val result = for {
-        _     <- dao.invalidateMany(scheduleEntries.map(_.id).toList)
-        comps <- competitive(labwork1.id, considerSemesterIndex = true)
+        _     <- dao.invalidate(scheduleEntries.id)
+        comps <- dao.rivalsOf(labwork1.id, sameSemesterIndex = true)
       } yield comps
 
       async(result)(_ shouldBe empty)
@@ -75,16 +90,14 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       val labwork1 = populateLabwork
       val labwork2 = createCopy(labwork1)
       val labwork3 = createCopy(labwork1)
-      populateScheduleEntries(1, labwork1.id)
-      val comp1 = populateScheduleEntries(1, labwork2.id).toList
-      val comp2 = populateScheduleEntries(1, labwork3.id).toList
+      populateScheduleEntry(labwork1.id)
+      val comp1 = List(populateScheduleEntry(labwork2.id))
+      val comp2 = List(populateScheduleEntry(labwork3.id))
 
-      val result = competitive(labwork1.id, considerSemesterIndex = true)
+      val result = dao.rivalsOf(labwork1.id, sameSemesterIndex = true)
 
       async(result)(
-        _ should contain theSameElementsAs (comp1 ::: comp2).map(
-          _.toUniqueEntity
-        )
+        _ should contain theSameElementsAs (comp1 ::: comp2).map(asRival)
       )
     }
 
@@ -92,17 +105,17 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       val labwork1 = populateLabwork
       val labwork2 = createCopy(labwork1)
       val labwork3 = createCopy(labwork1)
-      populateScheduleEntries(1, labwork1.id)
-      val comp1 = populateScheduleEntries(1, labwork2.id).toList
-      val comp2 = populateScheduleEntries(1, labwork3.id).toList
+      populateScheduleEntry(labwork1.id)
+      val comp1 = List(populateScheduleEntry(labwork2.id))
+      val comp2 = List(populateScheduleEntry(labwork3.id))
 
       val result = for {
         _     <- labworkDao.invalidate(labwork2)
-        comps <- competitive(labwork1.id, considerSemesterIndex = true)
+        comps <- dao.rivalsOf(labwork1.id, sameSemesterIndex = true)
       } yield comps
 
       async(result)(
-        _ should contain theSameElementsAs comp2.map(_.toUniqueEntity)
+        _ should contain theSameElementsAs comp2.map(asRival)
       )
     }
 
@@ -110,13 +123,13 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       val labwork1 = populateLabwork
 
       val user1 =
-        UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
+        user(LdapUserStatus.EmployeeStatus)
       val course1 = CourseDb("", "", "", user1.id, 2)
       val user2   =
-        UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
+        user(LdapUserStatus.EmployeeStatus)
       val course2 = CourseDb("", "", "", user2.id, 1)
       val user3   =
-        UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
+        user(LdapUserStatus.EmployeeStatus)
       val course3 = CourseDb("", "", "", user3.id, 1)
 
       val labwork2 = labwork1.copy(id = UUID.randomUUID, course = course1.id)
@@ -135,15 +148,15 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
         )
       )
 
-      populateScheduleEntries(1, labwork1.id)
-      populateScheduleEntries(1, labwork2.id)
-      val comp = populateScheduleEntries(1, labwork3.id).toList
-      populateScheduleEntries(1, labwork4.id)
+      populateScheduleEntry(labwork1.id)
+      populateScheduleEntry(labwork2.id)
+      val comp = List(populateScheduleEntry(labwork3.id))
+      populateScheduleEntry(labwork4.id)
 
-      val result = competitive(labwork1.id, considerSemesterIndex = true)
+      val result = dao.rivalsOf(labwork1.id, sameSemesterIndex = true)
 
       async(result)(
-        _ should contain theSameElementsAs comp.map(_.toUniqueEntity)
+        _ should contain theSameElementsAs comp.map(asRival)
       )
     }
 
@@ -151,16 +164,16 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       val labwork1 = populateLabwork
 
       val user1 =
-        UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
+        user(LdapUserStatus.EmployeeStatus)
       val course1 = CourseDb("", "", "", user1.id, 2)
       val user2   =
-        UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
+        user(LdapUserStatus.EmployeeStatus)
       val course2 = CourseDb("", "", "", user2.id, 5)
       val user3   =
-        UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
+        user(LdapUserStatus.EmployeeStatus)
       val course3 = CourseDb("", "", "", user3.id, 8)
       val user4   =
-        UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
+        user(LdapUserStatus.EmployeeStatus)
       val course4 = CourseDb("", "", "", user4.id, 8)
 
       val labwork2 = labwork1.copy(id = UUID.randomUUID, course = course1.id)
@@ -182,18 +195,16 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
         )
       )
 
-      populateScheduleEntries(1, labwork1.id)
-      val comp1 = populateScheduleEntries(1, labwork2.id).toList
-      val comp2 = populateScheduleEntries(1, labwork3.id).toList
-      populateScheduleEntries(1, labwork4.id)
-      val comp3 = populateScheduleEntries(1, labwork5.id).toList
+      populateScheduleEntry(labwork1.id)
+      val comp1 = List(populateScheduleEntry(labwork2.id))
+      val comp2 = List(populateScheduleEntry(labwork3.id))
+      populateScheduleEntry(labwork4.id)
+      val comp3 = List(populateScheduleEntry(labwork5.id))
 
-      val result = competitive(labwork1.id, considerSemesterIndex = false)
+      val result = dao.rivalsOf(labwork1.id, sameSemesterIndex = false)
 
       async(result)(
-        _ should contain theSameElementsAs (comp1 ::: comp2 ::: comp3).map(
-          _.toUniqueEntity
-        )
+        _ should contain theSameElementsAs (comp1 ::: comp2 ::: comp3).map(asRival)
       )
     }
   }
@@ -204,65 +215,47 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
     labwork2
   }
 
-  private def competitive(
-      labwork: UUID,
-      considerSemesterIndex: Boolean
-  ): Future[Seq[ScheduleEntryLike]] = {
-    for {
-      labworkAtom <- labworkDao.getSingle(labwork)
-      comps       <- dao.competitive(
-        labworkAtom.get.asInstanceOf[LabworkAtom],
-        atomic = false,
-        considerSemesterIndex = considerSemesterIndex
-      )
-    } yield comps
-  }
+  private def asRival(entry: ScheduleEntryDb) =
+    RivalEntry(entry.date.localDate, entry.start.localTime, entry.end.localTime, Set(student.id))
 
   private def populateLabwork: LabworkDb = {
     val semester = SemesterDb("", "", fakeDate, fakeDate, fakeDate)
-    val user     =
-      UserDb("", "", "", "", "", LdapUserStatus.EmployeeStatus, None, None)
-    val course  = CourseDb("", "", "", user.id, 1)
+    val lecturer = user(LdapUserStatus.EmployeeStatus)
+    val course   = CourseDb("", "", "", lecturer.id, 1)
     val degree  = DegreeDb("", "")
     val labwork = LabworkDb("", "", semester.id, course.id, degree.id)
 
     runAsyncSequence(
       TableQuery[SemesterTable].forceInsert(semester),
-      TableQuery[UserTable].forceInsert(user),
+      TableQuery[UserTable].forceInsert(lecturer),
       TableQuery[CourseTable].forceInsert(course),
       TableQuery[DegreeTable].forceInsert(degree),
-      TableQuery[LabworkTable].forceInsert(labwork)
+      TableQuery[LabworkTable].forceInsert(labwork),
+      TableQuery[LabworkApplicationTable].forceInsert(LabworkApplicationDb(labwork.id, student.id, Set.empty))
     )
 
     labwork
   }
 
-  private def populateScheduleEntries(
-      n: Int,
-      labwork: UUID
-  ): immutable.Seq[ScheduleEntryDb] = {
-    val room            = RoomDb("", "", 1)
-    val grp             = GroupDb("", labwork, Set.empty)
-    val scheduleEntries = (0 until n).map { _ =>
-      ScheduleEntryDb(
-        labwork,
-        fakeTime,
-        fakeTime,
-        fakeDate,
-        room.id,
-        Set.empty,
-        grp.id
-      )
-    }
+  /** Every entry has its own date. */
+  private def populateScheduleEntry(labwork: UUID, members: Set[UUID] = Set(student.id)): ScheduleEntryDb = {
+    days += 1
+    val room  = RoomDb("", "", 1)
+    val group = GroupDb("", labwork, members)
+    val date  = LocalDate.of(2026, 3, 28).plusDays(days).sqlDate
+    val entry = ScheduleEntryDb(labwork, fakeTime, fakeTime, date, room.id, Set.empty, group.id)
 
     runAsyncSequence(
       TableQuery[RoomTable].forceInsert(room),
-      TableQuery[GroupTable].forceInsert(grp),
-      TableQuery[ScheduleEntryTable].forceInsertAll(scheduleEntries)
+      TableQuery[GroupTable].forceInsert(group),
+      TableQuery[GroupMembershipTable].forceInsertAll(members.map(GroupMembership(group.id, _))),
+      TableQuery[ScheduleEntryTable].forceInsert(entry)
     )
 
-    scheduleEntries
+    entry
   }
+
+  private var days = 0L
 
   private def fakeTime: Time = new Time(0)
 

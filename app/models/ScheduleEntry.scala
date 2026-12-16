@@ -52,24 +52,8 @@ case class ScheduleEntryAtom(
   override def roomId = room.id
 }
 
-case class ScheduleEntryProtocol(
-    labwork: UUID,
-    start: LocalTime,
-    end: LocalTime,
-    date: LocalDate,
-    room: UUID,
-    supervisor: Set[UUID],
-    group: UUID
-)
-
 object ScheduleEntry {
   implicit val writes: Writes[ScheduleEntry] = Json.writes[ScheduleEntry]
-  implicit val reads: Reads[ScheduleEntry]   = Json.reads[ScheduleEntry]
-}
-
-object ScheduleEntryProtocol {
-  implicit val reads: Reads[ScheduleEntryProtocol]   = Json.reads[ScheduleEntryProtocol]
-  implicit val writes: Writes[ScheduleEntryProtocol] = Json.writes[ScheduleEntryProtocol]
 }
 
 object ScheduleEntryAtom {
