@@ -4,20 +4,28 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-import scala.collection.immutable.Seq
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import scala.util.Failure
-import scala.util.Try
 
-import dao._
+import controllers.helper.JsonParser
+import controllers.helper.RequestOps
+import controllers.helper.ResultOps
+import controllers.helper.SecureControllerContext
+import controllers.helper.Secured
+import dao.helper.TableFilter.courseFilter
+import dao.helper.TableFilter.idFilter
 import dao.helper.TableFilter.labworkFilter
+import dao.helper.TableFilter.userFilter
+import dao.AuthorityDao
+import dao.LabworkApplicationDao
+import dao.LabworkScope
+import dao.UserDao
 import database.LabworkApplicationDb
 import database.LabworkApplicationTable
-import models._
+import models.LabworkApplicationProtocol
+import models.RawJson
 import play.api.libs.json.Json
-import play.api.libs.json.Reads
-import play.api.libs.json.Writes
+import play.api.mvc.AbstractController
 import play.api.mvc.AnyContent
 import play.api.mvc.ControllerComponents
 import play.api.mvc.Request
@@ -26,175 +34,126 @@ import security.LWMRole._
 import security.SecurityActionChain
 import service.sheet.ApplicantExport
 import service.sheet.FileStreamResult
+import slick.jdbc.PostgresProfile.api._
+import utils.Ops.ensure
 import utils.Ops.OptionOps
-
-object LabworkApplicationController {
-  lazy val labworkAttribute   = "labwork"
-  lazy val courseAttribute    = "course"
-  lazy val applicantAttribute = "applicant"
-}
 
 @Singleton
 final class LabworkApplicationController @Inject() (
     cc: ControllerComponents,
     val authorityDao: AuthorityDao,
-    val abstractDao: LabworkApplicationDao,
-    val userDao: UserDao,
+    applicationDao: LabworkApplicationDao,
+    userDao: UserDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
-) extends AbstractCRUDController[
-      LabworkApplicationProtocol,
-      LabworkApplicationTable,
-      LabworkApplicationDb,
-      LabworkApplicationLike
-    ](cc)
+) extends AbstractController(cc)
+    with Secured
+    with SecureControllerContext
+    with ResultOps
+    with RequestOps
+    with JsonParser
     with FileStreamResult {
 
-  import LabworkApplicationController._
+  // Students manage their own application only
 
-  protected implicit override val writes: Writes[LabworkApplicationLike] =
-    LabworkApplicationLike.writes
+  def create() =
+    contextFrom(Create).asyncAction { request =>
+      asApplicant(request, UUID.randomUUID)(applicationDao.submit(_, course = None).rawCreated)
+    }
 
-  protected implicit override val reads: Reads[LabworkApplicationProtocol] =
-    LabworkApplicationProtocol.reads
+  def update(id: UUID) =
+    contextFrom(Update).asyncAction { request =>
+      asApplicant(request, id)(applicationDao.revise(_, course = None).rawResult)
+    }
 
-  private def ensureIsStudent(checkInJson: Boolean)(
-      k: () => Future[Result]
-  )(implicit request: Request[AnyContent]): Future[Result] =
+  def invalidate(id: UUID) =
+    contextFrom(Delete).asyncAction { request =>
+      userId(request).flatMap(student => withdraw(id, userFilter(student))).rawResult
+    }
+
+  /** `revise` makes sure that the applicant of the request is the one of the stored application. */
+  private def asApplicant(request: Request[AnyContent], id: UUID)(
+      f: LabworkApplicationDb => Future[Result]
+  ): Future[Result] =
+    (for {
+      student <- userId(request)
+      entry   <- application(request, id)
+    } yield student -> entry).flatMap {
+      case (student, entry) if entry.applicant == student => f(entry)
+      case _                                              =>
+        Future.successful(
+          Unauthorized(
+            Json.obj(
+              "status"  -> "KO",
+              "message" -> s"${request.systemId.getOrElse("")} is unauthorized for the current action"
+            )
+          )
+        )
+    }
+
+  private def userId(request: Request[AnyContent]): Future[UUID] =
     for {
-      systemId <- Future.fromTry(
-        request.systemId.toTry("No User ID found in request")
-      )
-      student  <- userDao.getBySystemId(systemId, atomic = false)
-      protocol <-
-        if (checkInJson)
-          Future.fromTry(parseJson(request)(using reads)).map(Some.apply)
-        else Future.successful(None)
-      res <- student match {
-        case Some(student) =>
-          protocol match {
-            case Some(p) if student.id == p.applicant => k()
-            case Some(_)                              =>
-              Future.successful(
-                Unauthorized(
-                  Json.obj(
-                    "status"  -> "KO",
-                    "message" -> s"${student.systemId} is unauthorized for the current action"
-                  )
-                )
-              )
-            case None => k()
-          }
-        case None =>
-          Future.failed(new Throwable("No Student ID found in request"))
-      }
-    } yield res
+      systemId <- Future.fromTry(request.systemId.toTry("No User ID found in request"))
+      student  <- userDao.db.run(userDao.userId(systemId))
+      id       <- Future.fromTry(student.toTry("No Student ID found in request"))
+    } yield id
 
-  override def create(secureContext: SecureContext) =
-    secureContext.asyncAction { implicit request =>
-      ensureIsStudent(checkInJson = true)(() => super.create(NonSecureBlock)(request))
+  // Course members
+
+  def allFrom(course: String, labwork: UUID) =
+    restrictedContext(course)(GetAll).asyncAction { _ =>
+      applicationDao.ofLabwork(UUID.fromString(course), labwork).rawResult
+    }
+
+  def countFrom(course: String, labwork: UUID) =
+    restrictedContext(course)(GetAll).asyncAction { _ =>
+      applicationDao.count(List(labworkFilter(labwork), courseFilter(UUID.fromString(course)))).jsonResult
     }
 
   def createFrom(course: String) =
     restrictedContext(course)(Create).asyncAction { request =>
-      super.create(NonSecureBlock)(request)
+      application(request, UUID.randomUUID)
+        .flatMap(applicationDao.submit(_, Some(UUID.fromString(course))))
+        .rawCreated
     }
 
-  override def update(id: String, secureContext: SecureContext) =
-    secureContext.asyncAction { implicit request =>
-      ensureIsStudent(checkInJson = true)(() => super.update(id, NonSecureBlock)(request))
-    }
-
-  def updateFrom(course: String, id: String) =
+  def updateFrom(course: String, id: UUID) =
     restrictedContext(course)(Update).asyncAction { request =>
-      super.update(id, NonSecureBlock)(request)
+      application(request, id).flatMap(applicationDao.revise(_, Some(UUID.fromString(course)))).rawResult
     }
 
-  override def invalidate(id: String, secureContext: SecureContext) =
-    secureContext.asyncAction { implicit request =>
-      ensureIsStudent(checkInJson = false)(() => super.invalidate(id, secureContext)(request))
+  def invalidateFrom(course: String, id: UUID) =
+    restrictedContext(course)(Delete).asyncAction { _ =>
+      withdraw(id, courseFilter(UUID.fromString(course))).rawResult
     }
 
-  def invalidateFrom(course: String, id: String) =
-    restrictedContext(course)(Delete).asyncAction { request =>
-      super.invalidate(id, NonSecureBlock)(request)
+  def renderApplicantSheet(course: String, labwork: UUID) =
+    restrictedContext(course)(Get).asyncAction { _ =>
+      applicationDao
+        .transaction(for {
+          header     <- LabworkScope.header(UUID.fromString(course), labwork)
+          applicants <- applicationDao.applicants(labwork)
+          _          <- ensure(applicants.nonEmpty, "no applications found")
+        } yield ApplicantExport.createSheet(applicants, header))
+        .jsonResult(toResult)
     }
 
-  override def get(id: String, secureContext: SecureContext) =
-    secureContext.asyncAction { implicit request =>
-      ensureIsStudent(checkInJson = false)(() => super.get(id, secureContext)(request))
-    }
+  private def application(request: Request[AnyContent], id: UUID): Future[LabworkApplicationDb] =
+    Future
+      .fromTry(parseJson[LabworkApplicationProtocol](request))
+      .map(p => LabworkApplicationDb(p.labwork, p.applicant, p.friends, id = id))
 
-  def allFrom(course: String, labwork: String) =
-    restrictedContext(course)(GetAll).asyncAction { implicit request =>
-      super.all(NonSecureBlock)(
-        request.appending(
-          courseAttribute  -> Seq(course),
-          labworkAttribute -> Seq(labwork)
-        )
-      )
-    }
-
-  def countFrom(course: String, labwork: String) =
-    restrictedContext(course)(GetAll).asyncAction { implicit request =>
-      count(NonSecureBlock)(
-        request.appending(
-          courseAttribute  -> Seq(course),
-          labworkAttribute -> Seq(labwork)
-        )
-      )
-    }
-
-  def renderApplicantSheet(course: String, labwork: String) =
-    restrictedContext(course)(Get).asyncAction { implicit request =>
-      import utils.Ops.whenNonEmpty
-
-      for {
-        labworkId <- labwork.uuidF
-        apps      <- whenNonEmpty(abstractDao.get(List(labworkFilter(labworkId))))(() => "no applications found")
-        atoms = apps.map(_.asInstanceOf[LabworkApplicationAtom]).toList
-        sheet = ApplicantExport.createSheet(atoms, atoms.head.labwork)
-      } yield toResult(sheet)
-    }
-
-  protected override def makeTableFilter(
-      attribute: String,
-      value: String
-  ): Try[TableFilterPredicate] =
-    (attribute, value) match {
-      case (`labworkAttribute`, l)   => l.makeLabworkFilter
-      case (`courseAttribute`, c)    => c.makeCourseFilter
-      case (`applicantAttribute`, a) => a.makeUserFilter
-      case _                         => Failure(new Throwable(s"Unknown attribute $attribute"))
-    }
-
-  protected override def toDbModel(
-      protocol: LabworkApplicationProtocol,
-      existingId: Option[UUID]
-  ): LabworkApplicationDb =
-    LabworkApplicationDb(
-      protocol.labwork,
-      protocol.applicant,
-      protocol.friends,
-      id = existingId.getOrElse(UUID.randomUUID)
-    )
+  private def withdraw(id: UUID, allowed: LabworkApplicationTable => Rep[Boolean]): Future[RawJson] =
+    applicationDao
+      .transaction(applicationDao.invalidateSingleQuery(applicationDao.filterBy(List(idFilter(id), allowed))))
+      .map(_ => RawJson(Json.stringify(Json.obj("id" -> id))))
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
-    case Create => PartialSecureBlock(List(StudentRole))
-    case Update => PartialSecureBlock(List(StudentRole))
-    case Delete => PartialSecureBlock(List(StudentRole))
-    case Get    => PartialSecureBlock(List(StudentRole))
-    case GetAll => PartialSecureBlock(List(Admin))
+    case Create | Update | Delete => PartialSecureBlock(List(StudentRole))
   }
 
-  protected override def restrictedContext(
-      restrictionId: String
-  ): PartialFunction[Rule, SecureContext] = {
-    case GetAll =>
-      SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
-    case Get    => SecureBlock(restrictionId, List(CourseManager))
-    case Create => SecureBlock(restrictionId, List(CourseManager))
-    case Update => SecureBlock(restrictionId, List(CourseManager))
-    case Delete => SecureBlock(restrictionId, List(CourseManager))
+  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+    case GetAll                         => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
+    case Get | Create | Update | Delete => SecureBlock(restrictionId, List(CourseManager))
   }
 }

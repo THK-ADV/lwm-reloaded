@@ -1,21 +1,31 @@
 package dao
 
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.util.UUID
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import dao.helper.DatabaseExpander
+import dao.helper.JsonSql
+import dao.helper.NoEntityFound
 import dao.helper.TableFilter
 import database._
 import models._
+import models.helper.TimetablePlan
 import slick.jdbc
+import slick.jdbc.GetResult
 import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
+import utils.Ops.ensure
 
-trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, TimetableLike] with TableFilter[TimetableTable] {
+trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
 
+  import TableFilter.courseFilter
+  import TableFilter.idFilter
   import TableFilter.labworkFilter
 
   override val tableQuery = TableQuery[TimetableTable]
@@ -25,97 +35,138 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, TimetableLik
   val timetableEntrySupervisorQuery: TableQuery[TimetableEntrySupervisorTable] =
     TableQuery[TimetableEntrySupervisorTable]
 
-  protected override def toAtomic(query: Query[TimetableTable, TimetableDb, Seq]): Future[Seq[TimetableLike]] =
-    collectDependencies(query) {
-      case (timetable, labwork, blacklists, entries) =>
-        val timetableEntries = entries.map {
-          case ((e, r), s) =>
-            TimetableEntryAtom(
-              s.map(_.toUniqueEntity).toSet,
-              r.toUniqueEntity,
-              e.dayIndex,
-              e.start.localTime,
-              e.end.localTime
+  private val blacklistQuery = TableQuery[BlacklistTable]
+
+  /** The timetable of a labwork, `null` if there is none. */
+  def ofLabwork(course: UUID, labwork: UUID): Future[RawJson] =
+    db.run(filterBy(List(labworkFilter(labwork), courseFilter(course))).map(_.id).result.headOption.flatMap {
+      case Some(id) => json(id)
+      case None     => DBIO.successful(RawJson("null"))
+    })
+
+  def createIn(course: UUID, timetable: TimetableDb): Future[RawJson] =
+    write(course, timetable)(createQuery)
+
+  def updateIn(course: UUID, timetable: TimetableDb): Future[RawJson] =
+    write(course, timetable)(updateQuery)
+
+  private def write(course: UUID, timetable: TimetableDb)(action: TimetableDb => DBIO[TimetableDb]): Future[RawJson] =
+    transaction(LabworkScope.lock(course, timetable.labwork) >> action(timetable) >> json(timetable.id))
+
+  /** Takes a blacklist off the timetable. A blacklist that is not global belongs to the timetable and is invalidated. */
+  def removeBlacklist(course: UUID, timetable: UUID, blacklist: UUID): Future[RawJson] = {
+    val now      = LocalDateTime.now.timestamp
+    val existing = filterBy(List(idFilter(timetable), courseFilter(course)))
+
+    transaction(for {
+      _       <- existing.map(_.id).result.headOption.flatMap(_.fold[DBIO[UUID]](DBIO.failed(NoEntityFound))(DBIO.successful))
+      removed <- timetableBlacklistQuery.filter(b => b.timetable === timetable && b.blacklist === blacklist).delete
+      _       <- ensure(removed > 0, "blacklist is not a local blacklist of the timetable")
+      _       <- existing.map(_.lastModified).update(now)
+      _       <- blacklistQuery
+        .filter(b => b.id === blacklist && !b.global && b.isValid)
+        .map(b => (b.lastModified, b.invalidated))
+        .update((now, Some(now)))
+      result <- json(timetable)
+    } yield result)
+  }
+
+  private def json(timetable: UUID): DBIO[RawJson] = {
+    import database.LwmPostgresProfile.api._
+    import JsonSql._
+
+    sql"""
+      select json_build_object(
+        'id', t."ID",
+        'start', t."START",
+        'labwork', json_build_object('id', l."ID", 'course', l."COURSE"),
+        'entries', (
+          select coalesce(json_agg(json_build_object(
+            'dayIndex', e."DAY_INDEX",
+            #${time("e")},
+            'room', #${roomLabel("r")},
+            'supervisor', (
+              select coalesce(json_agg(#${person("u")}), '[]') from "TIMETABLE_ENTRY_SUPERVISOR" s
+              join "USERS" u on u."ID" = s."SUPERVISOR"
+              where s."TIMETABLE_ENTRY" = e."ID"
             )
-        }
-
-        TimetableAtom(
-          labwork.toUniqueEntity,
-          timetableEntries.toSet,
-          timetable.start.localDate,
-          blacklists.map(_.toUniqueEntity).toSet,
-          timetable.id
+          ) order by e."DAY_INDEX", e."START"), '[]')
+          from "TIMETABLE_ENTRY" e
+          join "ROOMS" r on r."ID" = e."ROOM"
+          where e."TIMETABLE" = t."ID"
+        ),
+        'localBlacklist', (
+          select coalesce(json_agg(json_build_object(
+            'id', b."ID", 'label', b."LABEL", 'global', b."GLOBAL", #${slot("b")}
+          ) order by b."DATE", b."START"), '[]')
+          from "TIMETABLE_BLACKLIST" x
+          join "BLACKLIST" b on b."ID" = x."BLACKLIST"
+          where x."TIMETABLE" = t."ID"
         )
-    }
-
-  protected override def toUniqueEntity(query: Query[TimetableTable, TimetableDb, Seq]): Future[Seq[TimetableLike]] =
-    collectDependencies(query) {
-      case (timetable, labwork, blacklists, entries) => buildLwmEntity(timetable, labwork, blacklists, entries)
-    }
-
-  def withBlacklists(tableFilter: List[TableFilterPredicate]) = {
-    for {
-      maybeTimetable <- collectDependencies(filterBy(tableFilter)) {
-        case (timetable, labwork, blacklists, entries) =>
-          (buildLwmEntity(timetable, labwork, blacklists, entries), blacklists.map(_.toUniqueEntity))
-      }
-    } yield maybeTimetable.size match {
-      case 1 => maybeTimetable.head
-      case _ => throw new Throwable("more than one timetable found")
-    }
-  }
-
-  private def buildLwmEntity(
-      timetable: TimetableDb,
-      labwork: LabworkDb,
-      blacklists: Seq[BlacklistDb],
-      entries: Map[(TimetableEntryDb, RoomDb), Seq[UserDb]]
-  ) = {
-    val timetableEntries = entries.map {
-      case ((e, _), s) => TimetableEntry(s.map(_.id).toSet, e.room, e.dayIndex, e.start.localTime, e.end.localTime)
-    }
-
-    Timetable(labwork.id, timetableEntries.toSet, timetable.start.localDate, blacklists.map(_.id).toSet, timetable.id)
-  }
-
-  private final def collectDependencies[A](
-      query: Query[TimetableTable, TimetableDb, Seq]
-  )(build: (TimetableDb, LabworkDb, Seq[BlacklistDb], Map[(TimetableEntryDb, RoomDb), Seq[UserDb]]) => A) = {
-    val mandatory = for {
-      q <- query
-      l <- q.labworkFk
-    } yield (q, l)
-
-    val innerBlacklist      = timetableBlacklistQuery.join(TableQuery[BlacklistTable]).on(_.blacklist === _.id)
-    val innerSupervisor     = timetableEntrySupervisorQuery.join(TableQuery[UserTable]).on(_.user === _.id)
-    val innerTimetableEntry = timetableEntryQuery
-      .join(TableQuery[RoomTable])
-      .on(_.room === _.id)
-      .joinLeft(innerSupervisor)
-      .on(_._1.id === _._1.timetableEntry)
-
-    val action = mandatory
-      .joinLeft(innerBlacklist)
-      .on(_._1.id === _._1.timetable)
-      .joinLeft(innerTimetableEntry)
-      .on(_._1._1.id === _._1._1.timetable)
-      .map {
-        case ((t, bl), x) => (t, bl.map(_._2), x.map(y => (y._1, y._2.map(_._2))))
-      }
-      .result
-      .map(
-        _.groupBy(_._1)
-          .map {
-            case ((timetable, labwork), dependencies) =>
-              val blacklists = dependencies.flatMap(_._2)
-              val entries    = dependencies.flatMap(_._3).groupBy(_._1).view.mapValues(_.flatMap(_._2)).toMap
-
-              build(timetable, labwork, blacklists, entries)
-          }
-          .toSeq
       )
+      from "TIMETABLE" t
+      join "LABWORK" l on l."ID" = t."LABWORK"
+      where t."ID" = $timetable
+    """.as[RawJson].head
+  }
 
-    db.run(action)
+  /** What a schedule is generated from. */
+  def planOf(labwork: UUID): Future[TimetablePlan] = {
+    import database.LwmPostgresProfile.api._
+    import JsonSql._
+
+    implicit val getEntry: GetResult[(LocalDate, TimetableEntry)] = GetResult(using r =>
+      (
+        r.nextDate().localDate,
+        TimetableEntry(r.<<[Seq[UUID]].toSet, r.<<, r.<<, r.nextTime().localTime, r.nextTime().localTime)
+      )
+    )
+    implicit val getInterval: GetResult[Interval] =
+      GetResult(using r => Interval(r.nextDate().localDate, r.nextTime().localTime, r.nextTime().localTime))
+
+    db.run(for {
+      entries <- sql"""
+        select t."START", array(
+          select s."SUPERVISOR" from "TIMETABLE_ENTRY_SUPERVISOR" s where s."TIMETABLE_ENTRY" = e."ID"
+        ), e."ROOM", e."DAY_INDEX", e."START", e."END"
+        from "TIMETABLE" t
+        join "TIMETABLE_ENTRY" e on e."TIMETABLE" = t."ID"
+        where t."LABWORK" = $labwork and t."INVALIDATED" is null
+      """.as[(LocalDate, TimetableEntry)]
+      _       <- ensure(entries.nonEmpty, "timetable entries must be set")
+      blocked <- sql"""
+        select b."DATE", b."START", b."END" from "TIMETABLE" t
+        join "TIMETABLE_BLACKLIST" x on x."TIMETABLE" = t."ID"
+        join "BLACKLIST" b on b."ID" = x."BLACKLIST"
+        where t."LABWORK" = $labwork and t."INVALIDATED" is null
+      """.as[Interval]
+    } yield TimetablePlan(entries.head._1, entries.map(_._2), blocked))
+  }
+
+  protected override def toAtomic(query: Query[TimetableTable, TimetableDb, Seq]): Future[Seq[Timetable]] =
+    toUniqueEntity(query)
+
+  protected override def toUniqueEntity(query: Query[TimetableTable, TimetableDb, Seq]): Future[Seq[Timetable]] = {
+    val entries = timetableEntryQuery.joinLeft(timetableEntrySupervisorQuery).on(_.id === _.timetableEntry)
+
+    db.run(for {
+      timetables <- query.result
+      blacklists <- timetableBlacklistQuery.filter(_.timetable in query.map(_.id)).result
+      entries    <- entries.filter(_._1.timetable in query.map(_.id)).result
+    } yield {
+      val blacklistsOf = blacklists.groupMap(_.timetable)(_.blacklist)
+      val entriesOf    = entries.groupBy(_._1.timetable)
+      timetables.map { t =>
+        val rows = entriesOf.getOrElse(t.id, Seq.empty).groupMap(_._1)(_._2.map(_.supervisor))
+        t.copy(
+          entries = rows.map {
+            case (e, supervisors) =>
+              TimetableEntry(supervisors.flatten.toSet, e.room, e.dayIndex, e.start.localTime, e.end.localTime)
+          }.toSet,
+          localBlacklist = blacklistsOf.getOrElse(t.id, Seq.empty).toSet
+        ).toUniqueEntity
+      }
+    })
   }
 
   protected override def existsQuery(entity: TimetableDb): Query[TimetableTable, TimetableDb, Seq] = {

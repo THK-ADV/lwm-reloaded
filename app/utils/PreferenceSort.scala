@@ -25,10 +25,10 @@ object PreferenceSort {
     def go(acc: Vector[A], rem: List[(A, Set[A])]): Vector[A] =
       rem match {
         case (value, prefs) :: tail =>
-          val sorted = tail.sortWith {
-            case ((leftv, leftRefs), _) => (prefs contains leftv) && (leftRefs contains value)
+          val (mutual, others) = tail.partition {
+            case (other, otherPrefs) => prefs.contains(other) && otherPrefs.contains(value)
           }
-          go(acc :+ value, sorted)
+          go(acc :+ value, mutual ++ others)
         case Nil => acc ++ withoutPrefs.toVector
       }
 

@@ -9,6 +9,7 @@ import scala.util.Try
 import play.api.libs.json.JsPath
 import play.api.libs.json.OWrites
 import play.api.libs.json.Writes
+import slick.dbio.DBIO
 
 object Ops {
 
@@ -57,4 +58,8 @@ object Ops {
 
   def unwrap[A](f: Future[Option[A]], elseMsg: () => String)(implicit ctx: ExecutionContext): Future[A] =
     whenDefined(f, elseMsg).map(_.get)
+
+  /** Aborts the surrounding transaction unless the predicate holds. */
+  def ensure(predicate: Boolean, message: => String): DBIO[Unit] =
+    if (predicate) DBIO.successful(()) else DBIO.failed(new Throwable(message))
 }

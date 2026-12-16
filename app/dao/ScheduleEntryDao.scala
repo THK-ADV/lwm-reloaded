@@ -1,35 +1,136 @@
 package dao
 
+import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import dao.helper.CrossInvalidated
 import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
-import dao.helper.TableFilter
 import database._
 import models._
+import models.genesis.RivalEntry
+import models.genesis.SchedulePlan
+import slick.jdbc.GetResult
 import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
+import utils.Ops.ensure
 
-object ScheduleEntryDao extends TableFilter[ScheduleEntryTable] {
-  def supervisorFilter(supervisor: UUID): TableFilterPredicate =
-    e => TableQuery[ScheduleEntrySupervisorTable].filter(s => s.scheduleEntry === e.id && s.user === supervisor).exists
-}
-
-trait ScheduleEntryDao
-    extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, ScheduleEntryLike]
-    with CrossInvalidated[ScheduleEntryTable, ScheduleEntryDb] {
+trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, ScheduleEntryLike] {
 
   override val tableQuery = TableQuery[ScheduleEntryTable]
 
   val scheduleEntrySupervisorQuery: TableQuery[ScheduleEntrySupervisorTable] = TableQuery[ScheduleEntrySupervisorTable]
   protected val groupQuery: TableQuery[GroupTable]                           = TableQuery[GroupTable]
   protected val groupMembershipQuery: TableQuery[GroupMembershipTable]       = TableQuery[GroupMembershipTable]
+
+  /** The schedule of a labwork, without the labwork itself. `size` is the number of group members. */
+  def ofLabwork(course: UUID, labwork: UUID): Future[RawJson] = db.run(scheduleOf(course, labwork))
+
+  private def scheduleOf(course: UUID, labwork: UUID): DBIO[RawJson] = {
+    import database.LwmPostgresProfile.api._
+    import JsonSql._
+
+    sql"""
+      select coalesce(json_agg(json_build_object(
+        'id', s."ID",
+        #${slot("s")},
+        'room', #${roomLabel("r")},
+        'supervisor', (
+          select coalesce(json_agg(#${person("u")}), '[]') from "SCHEDULE_ENTRY_SUPERVISOR" v
+          join "USERS" u on u."ID" = v."SUPERVISOR"
+          where v."SCHEDULE_ENTRY" = s."ID"
+        ),
+        'group', json_build_object('id', g."ID", 'label', g."LABEL", 'size', g.size)
+      ) order by s."DATE", s."START", g."LABEL"), '[]')
+      from "SCHEDULE_ENTRY" s
+      join "LABWORK" l on l."ID" = s."LABWORK"
+      join "ROOMS" r on r."ID" = s."ROOM"
+      join (
+        select g."ID", g."LABEL", count(m."ID") as size from "GROUP" g
+        left join "GROUP_MEMBERSHIP" m on m."GROUP" = g."ID"
+        where g."LABWORK" = $labwork
+        group by g."ID"
+      ) g on g."ID" = s."GROUP"
+      where s."LABWORK" = $labwork and l."COURSE" = $course and s."INVALIDATED" is null
+    """.as[RawJson].head
+  }
+
+  /** Creates the groups and appointments of a labwork that has none yet. */
+  def createSchedule(course: UUID, plan: SchedulePlan): Future[RawJson] = {
+    val groups  = plan.groups.map(g => GroupDb(g.label, plan.labwork, g.members, id = g.id))
+    val entries = plan.entries.map { e =>
+      ScheduleEntryDb(plan.labwork, e.start.sqlTime, e.end.sqlTime, e.date.sqlDate, e.room, e.supervisor, e.group)
+    }
+
+    transaction(
+      for {
+        _       <- LabworkScope.lock(course, plan.labwork)
+        planned <- validGroups(plan.labwork).exists.result
+        _       <- ensure(!planned, "labwork already has groups")
+        _       <- groupQuery ++= groups
+        _       <- groupMembershipQuery ++= groups.flatMap(g => g.members.map(GroupMembership(g.id, _)))
+        _       <- tableQuery ++= entries
+        _       <- scheduleEntrySupervisorQuery ++= entries
+          .flatMap(e => e.supervisor.map(ScheduleEntrySupervisor(e.id, _)))
+        schedule <- scheduleOf(course, plan.labwork)
+      } yield schedule
+    )
+  }
+
+  /** Invalidates the appointments and groups of a labwork. Returns the number of appointments. */
+  def deleteSchedule(course: UUID, labwork: UUID): Future[Int] = {
+    val now     = LocalDateTime.now.timestamp
+    val entries = tableQuery.filter(e => e.labwork === labwork && e.isValid)
+    val groups  = validGroups(labwork)
+
+    transaction(
+      for {
+        _       <- LabworkScope.lock(course, labwork)
+        _       <- scheduleEntrySupervisorQuery.filter(_.scheduleEntry in entries.map(_.id)).delete
+        deleted <- entries.map(e => (e.lastModified, e.invalidated)).update((now, Some(now)))
+        _       <- groupMembershipQuery.filter(_.group in groups.map(_.id)).delete
+        _       <- groups.map(g => (g.lastModified, g.invalidated)).update((now, Some(now)))
+      } yield deleted
+    )
+  }
+
+  /**
+   * Appointments that applicants of the labwork attend in other labworks of the same semester and degree, each with
+   * those applicants only. `sameSemesterIndex` limits them to courses of the same semester index.
+   */
+  def rivalsOf(labwork: UUID, sameSemesterIndex: Boolean): Future[Vector[RivalEntry]] = {
+    import database.LwmPostgresProfile.api._
+    import JsonSql._
+
+    implicit val getRival: GetResult[RivalEntry] = GetResult(using r =>
+      RivalEntry(r.nextDate().localDate, r.nextTime().localTime, r.nextTime().localTime, r.<<[Seq[UUID]].toSet)
+    )
+
+    db.run(sql"""
+      select s."DATE", s."START", s."END", array_agg(m."STUDENT")
+      from "LABWORK" l
+      join "SEMESTERS" t on t."ID" = l."SEMESTER" and t."INVALIDATED" is null
+      join "DEGREES" d on d."ID" = l."DEGREE" and d."INVALIDATED" is null
+      join "COURSES" c on c."ID" = l."COURSE"
+      join "LABWORK" o on o."SEMESTER" = l."SEMESTER" and o."DEGREE" = l."DEGREE" and o."ID" <> l."ID"
+        and o."INVALIDATED" is null
+      join "COURSES" oc on oc."ID" = o."COURSE"
+        and (not $sameSemesterIndex or oc."SEMESTER_INDEX" = c."SEMESTER_INDEX" and oc."INVALIDATED" is null)
+      join "SCHEDULE_ENTRY" s on s."LABWORK" = o."ID" and s."INVALIDATED" is null
+      join "GROUP_MEMBERSHIP" m on m."GROUP" = s."GROUP"
+      where l."ID" = $labwork and exists (
+        select from "LABWORKAPPLICATIONS" a
+        where a."LABWORK" = l."ID" and a."APPLICANT" = m."STUDENT" and a."INVALIDATED" is null
+      )
+      group by s."ID"
+    """.as[RivalEntry])
+  }
+
+  private def validGroups(labwork: UUID) = groupQuery.filter(g => g.labwork === labwork && g.isValid)
 
   /** Header data of the appointment page. */
   def details(course: UUID, scheduleEntry: UUID): Future[Option[RawJson]] = {
@@ -106,7 +207,7 @@ trait ScheduleEntryDao
     }
 
   protected override def existsQuery(entity: ScheduleEntryDb): Query[ScheduleEntryTable, ScheduleEntryDb, Seq] = {
-    filterBy(List(TableFilter.idFilter(entity.id)))
+    filterValidOnly(_.id === entity.id)
   }
 
   protected override def shouldUpdate(existing: ScheduleEntryDb, toUpdate: ScheduleEntryDb): Boolean = {
@@ -181,34 +282,6 @@ trait ScheduleEntryDao
         } yield c.head
     }
   )
-
-  def competitive(
-      labwork: LabworkAtom,
-      atomic: Boolean,
-      considerSemesterIndex: Boolean = true
-  ): Future[Seq[ScheduleEntryLike]] = {
-    val comps = tableQuery
-      .flatMap(t =>
-        t.labworkFk
-          .withFilter(l => l.isValid && l.id =!= labwork.id)
-          .flatMap(l =>
-            (if (considerSemesterIndex)
-               l.courseFk.withFilter(c => c.isValid && c.semesterIndex === labwork.course.semesterIndex)
-             else l.courseFk)
-              .flatMap(_ =>
-                l.semesterFk
-                  .withFilter(s => s.isValid && s.id === labwork.semester.id)
-                  .flatMap(_ =>
-                    l.degreeFk
-                      .withFilter(d => d.isValid && d.id === labwork.degree.id)
-                      .map(_ => t)
-                  )
-              )
-          )
-      )
-
-    filterValidOnly(comps).retrieve(atomic)
-  }
 
   protected override val schemas: List[PostgresProfile.DDL] = List(
     tableQuery.schema,

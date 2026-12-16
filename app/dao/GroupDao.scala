@@ -6,100 +6,70 @@ import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import dao.helper.CrossInvalidated
 import dao.helper.DatabaseExpander
+import dao.helper.JsonSql
 import dao.helper.TableFilter
 import database._
 import models._
+import models.helper.GroupMember
 import slick.dbio.Effect
 import slick.jdbc
 import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
-import slick.sql.FixedSqlAction
-import slick.sql.SqlAction
 
-object GroupDao extends TableFilter[GroupTable] {
-  def studentFilter(student: UUID): TableFilterPredicate = _.contains(student)
-}
+trait GroupDao extends AbstractDao[GroupTable, GroupDb, Group] {
 
-trait GroupDao extends AbstractDao[GroupTable, GroupDb, GroupLike] with CrossInvalidated[GroupTable, GroupDb] {
-
-  import TableFilter.groupFilter
   import TableFilter.labelFilterEquals
   import TableFilter.labworkFilter
-  import TableFilter.userFilter
 
   override val tableQuery = TableQuery[GroupTable]
 
   val groupMembershipQuery: TableQuery[GroupMembershipTable] = TableQuery[GroupMembershipTable]
 
-  def firstStudentIn(group: UUID): SqlAction[Option[UUID], NoStream, Effect.Read] =
-    groupMembershipQuery.filter(_.group === group).map(_.user).result.headOption
+  /** The groups of a labwork with their members. */
+  def ofLabwork(course: UUID, labwork: UUID): Future[RawJson] = {
+    import database.LwmPostgresProfile.api._
+    import JsonSql._
 
-  def groupHasAtLeastTwoMembers(group: UUID): FixedSqlAction[Boolean, NoStream, Effect.Read] =
-    (groupMembershipQuery.filter(groupFilter(group)).size > 1).result
-
-  def add(student: UUID, group: UUID): DBIOAction[GroupMembership, NoStream, Effect.Read & Effect.Write] =
-    for {
-      exists     <- isInGroup(student, group)
-      membership <-
-        if (exists)
-          DBIO.failed(new Throwable(s"student $student is already in group $group"))
-        else
-          (groupMembershipQuery.returning(groupMembershipQuery)) += GroupMembership(group, student)
-    } yield membership
-
-  def remove(student: UUID, group: UUID): DBIOAction[Int, NoStream, Effect.Read & Effect.Write] =
-    for {
-      exists     <- isInGroup(student, group)
-      membership <-
-        if (exists)
-          groupMembershipQuery.filter(g => g.group === group && g.user === student).delete
-        else
-          DBIO.failed(new Throwable(s"student $student is not a member of group $group"))
-    } yield membership
-
-  def isInGroup(student: UUID, group: UUID): FixedSqlAction[Boolean, NoStream, Effect.Read] =
-    groupMembershipQuery.filter(t => groupFilter(group).apply(t) && userFilter(student).apply(t)).exists.result
-
-  protected override def toAtomic(query: Query[GroupTable, GroupDb, Seq]): Future[Seq[GroupLike]] =
-    collectDependencies(query) {
-      case (g, l, m) => GroupAtom(g.label, l.toUniqueEntity, m.map(_.toUniqueEntity).toSet, g.id)
-    }
-
-  protected override def toUniqueEntity(query: Query[GroupTable, GroupDb, Seq]): Future[Seq[GroupLike]] =
-    collectDependencies(query) {
-      case (g, _, m) => Group(g.label, g.labwork, m.map(_.id).toSet, g.id)
-    }
-
-  private def collectDependencies(
-      query: Query[GroupTable, GroupDb, Seq]
-  )(build: (GroupDb, LabworkDb, Seq[UserDb]) => GroupLike) = {
-    val mandatory = for {
-      q <- query
-      l <- q.labworkFk
-    } yield (q, l)
-
-    db.run(
-      mandatory
-        .joinLeft(groupMembershipQuery)
-        .on(_._1.id === _.group)
-        .joinLeft(TableQuery[UserTable])
-        .on((l, r) => l._2.map(_.user === r.id).getOrElse(false))
-        .result
-        .map(
-          _.groupBy(_._1._1._1)
-            .map {
-              case (group, dependencies) =>
-                val members = dependencies.flatMap(_._2)
-                val labwork = dependencies.find(_._1._1._1.labwork == group.labwork).head._1._1._2
-
-                build(group, labwork, members)
-            }
-            .toSeq
+    db.run(sql"""
+      select coalesce(json_agg(json_build_object(
+        'id', g."ID",
+        'label', g."LABEL",
+        'members', (
+          select coalesce(json_agg(#${person("u")}), '[]') from "GROUP_MEMBERSHIP" m
+          join "USERS" u on u."ID" = m."STUDENT"
+          where m."GROUP" = g."ID"
         )
-    )
+      ) order by g."LABEL"), '[]')
+      from "GROUP" g
+      join "LABWORK" l on l."ID" = g."LABWORK"
+      where g."LABWORK" = $labwork and l."COURSE" = $course and g."INVALIDATED" is null
+    """.as[RawJson].head)
   }
+
+  /** Rows of the group sheet. */
+  def members(labwork: UUID): DBIO[Seq[GroupMember]] =
+    (for {
+      g <- filterBy(List(labworkFilter(labwork)))
+      m <- groupMembershipQuery if m.group === g.id
+      u <- m.userFk
+    } yield (g.label, u))
+      .sortBy { case (label, u) => (label, u.lastname, u.firstname) }
+      .map { case (label, u) => (label, u.systemId, u.lastname, u.firstname, u.email) }
+      .result
+      .map(_.map(GroupMember.apply.tupled))
+
+  protected override def toAtomic(query: Query[GroupTable, GroupDb, Seq]): Future[Seq[Group]] = toUniqueEntity(query)
+
+  protected override def toUniqueEntity(query: Query[GroupTable, GroupDb, Seq]): Future[Seq[Group]] =
+    db.run(
+      query
+        .joinLeft(groupMembershipQuery)
+        .on(_.id === _.group)
+        .map { case (g, m) => (g, m.map(_.user)) }
+        .result
+        .map(_.groupMap(_._1)(_._2).map { case (g, members) => g.copy(members = members.flatten.toSet).toUniqueEntity }.toSeq)
+    )
 
   protected override def existsQuery(entity: GroupDb): Query[GroupTable, GroupDb, Seq] =
     filterBy(List(labworkFilter(entity.labwork), labelFilterEquals(entity.label)))

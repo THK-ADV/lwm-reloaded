@@ -5,15 +5,14 @@ import java.time.LocalDate
 
 import scala.util.Try
 
-import models.GroupAtom
-import models.Labwork
+import models.helper.GroupMember
 import org.apache.commons.io.output.ByteArrayOutputStream
 import org.apache.poi.ss.usermodel.IndexedColors
 
 object GroupMemberExport extends DefaultExportTemplate {
 
-  def createSheet(groups: List[GroupAtom], labwork: Labwork): Try[ByteArrayOutputStream] = {
-    val sheet = Sheet(s"Gruppen für ${labwork.label}", header(), rowHeader(), content(groups), defaultFooter())
+  def createSheet(members: Seq[GroupMember], labwork: String): Try[ByteArrayOutputStream] = {
+    val sheet = Sheet(s"Gruppen für $labwork", header(), rowHeader(), content(members), defaultFooter())
     SheetService.createSheet(sheet)(_ => ())
   }
 
@@ -40,15 +39,8 @@ object GroupMemberExport extends DefaultExportTemplate {
     )
   }
 
-  private def content(groups: List[GroupAtom]): List[List[Row]] =
-    for {
-      g <- groups.sortBy(_.label)
-      s <- g.members
-    } yield List(
-      Row(g.label),
-      Row(s.systemId),
-      Row(s.lastname),
-      Row(s.firstname),
-      Row(s.email)
-    )
+  private def content(members: Seq[GroupMember]): List[List[Row]] =
+    members.iterator
+      .map(m => List(Row(m.group), Row(m.systemId), Row(m.lastname), Row(m.firstname), Row(m.email)))
+      .toList
 }

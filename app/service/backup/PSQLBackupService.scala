@@ -39,7 +39,7 @@ final class PSQLBackupService @Inject() (
 
   private implicit val uniqueEntityWrites: Writes[UniqueEntity] = {
     case u: User                     => User.writes.writes(u)
-    case a: AssignmentEntryLike      => AssignmentEntryLike.writes.writes(a)
+    case a: AssignmentEntry => AssignmentEntry.writes.writes(a)
     case c: CourseLike               => CourseLike.writes.writes(c)
     case d: Degree                   => Degree.writes.writes(d)
     case l: LabworkApplicationLike   => LabworkApplicationLike.writes.writes(l)
@@ -47,12 +47,12 @@ final class PSQLBackupService @Inject() (
     case r: Role                     => Role.writes.writes(r)
     case r: Room                     => Room.writes.writes(r)
     case s: Semester                 => Semester.writes.writes(s)
-    case t: TimetableLike            => TimetableLike.writes.writes(t)
+    case t: Timetable => Timetable.writes.writes(t)
     case b: Blacklist                => Blacklist.writes.writes(b)
     case r: ReportCardEntry          => ReportCardEntry.writes.writes(r)
     case a: AuthorityLike            => AuthorityLike.writes.writes(a)
     case s: ScheduleEntryLike        => ScheduleEntryLike.writes.writes(s)
-    case g: GroupLike                => GroupLike.writes.writes(g)
+    case g: Group => Group.writes.writes(g)
     case r: ReportCardEvaluationLike => ReportCardEvaluationLike.writes.writes(r)
     //      case p: ReportCardEvaluationPattern => ReportCardEvaluationPattern.writes.writes(p) // TODO
   }

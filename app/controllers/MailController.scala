@@ -6,16 +6,14 @@ import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import scala.util.Try
 
 import controllers.helper.JsonParser
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
 import controllers.helper.Secured
 import dao.AuthorityDao
-import dao.LabworkDao
+import dao.LabworkScope
 import dao.ReportCardEntryDao
-import models.LabworkAtom
 import play.api.libs.json.Json
 import play.api.libs.json.Reads
 import play.api.mvc.AbstractController
@@ -29,8 +27,7 @@ import service.MailerService
 class MailController @Inject() (
     cc: ControllerComponents,
     mailerService: MailerService,
-    val reportCardEntryDao: ReportCardEntryDao,
-    val labworkDao: LabworkDao,
+    reportCardEntryDao: ReportCardEntryDao,
     val authorityDao: AuthorityDao,
     val securedAction: SecurityActionChain,
     implicit val context: ExecutionContext
@@ -54,17 +51,15 @@ class MailController @Inject() (
       result.jsonResult(t => makeOk(t._1, t._2))
     }
 
-  def sendMailToAttendeesOf(course: String, labwork: String) =
+  def sendMailToAttendeesOf(course: String, labwork: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       val result = for {
         protocol     <- Future.fromTry(parseJson(request)(using reads))
-        labworkId    <- Future.fromTry(Try(UUID.fromString(labwork)))
-        maybeLabwork <- labworkDao.getSingle(labworkId) if maybeLabwork.isDefined
-        lab = maybeLabwork.get.asInstanceOf[LabworkAtom]
-        studentMails <- reportCardEntryDao.attendeeEmailAddressesOf(labworkId)
+        header       <- reportCardEntryDao.db.run(LabworkScope.header(UUID.fromString(course), labwork))
+        studentMails <- reportCardEntryDao.attendeeEmailAddressesOf(labwork)
         recipients = studentMails ++ protocol.bcc
         ids <- mailerService.sendEmail(
-          s"[${lab.label} ${lab.semester.abbreviation}] ${protocol.subject}",
+          s"[${header.label} ${header.semester}] ${protocol.subject}",
           protocol.body,
           recipients
         )

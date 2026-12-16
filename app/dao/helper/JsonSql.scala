@@ -30,8 +30,11 @@ object JsonSql {
     s"""json_build_object('id', $room."ID", 'label', $room."LABEL")"""
 
   /** `date`, `start` and `end` as key/value arguments. Matches `DateTimeJsonFormatter`. */
-  def slot(table: String): String =
-    s"""'date', $table."DATE", 'start', to_char($table."START", 'HH24:MI:SS'), 'end', to_char($table."END", 'HH24:MI:SS')"""
+  def slot(table: String): String = s"""'date', $table."DATE", ${time(table)}"""
+
+  /** `start` and `end` of a table without a date. */
+  def time(table: String): String =
+    s"""'start', to_char($table."START", 'HH24:MI:SS'), 'end', to_char($table."END", 'HH24:MI:SS')"""
 
   /** Minute precision. Matches `DateTimeJsonFormatter`. */
   def lastModified(table: String): String =
