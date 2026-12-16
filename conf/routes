@@ -20,15 +20,11 @@ GET           /courses/:c/labworks/:l/groups                                   c
 GET           /courses/:c/labworks/:l/groups/preview                           controllers.GroupController.preview(c, l)
 GET           /courses/:c/labworks/:l/groups/sheet                             controllers.GroupController.renderGroupSheet(c, l)
 
-# Labwork 
-GET           /labworks/degrees/:degree                                        controllers.LabworkController.allWithDegree(degree)
-GET           /labworks/:id                                                    controllers.LabworkController.get(id)
-
 # Labwork restricted
-POST          /courses/:course/labworks                                        controllers.LabworkController.createFrom(course)
-PUT           /courses/:course/labworks/:id                                    controllers.LabworkController.updateFrom(course, id)
-GET           /courses/:course/labworks                                        controllers.LabworkController.allFrom(course)
-GET           /courses/:course/labworks/:id                                    controllers.LabworkController.getFrom(course, id)
+POST          /courses/:course/labworks                                        controllers.LabworkController.createFrom(course: java.util.UUID)
+PUT           /courses/:course/labworks/:id                                    controllers.LabworkController.updateFrom(course: java.util.UUID, id: java.util.UUID)
+GET           /courses/:course/labworks                                        controllers.LabworkController.allFrom(course: java.util.UUID, semester: Option[java.util.UUID])
+GET           /courses/:course/labworks/:id                                    controllers.LabworkController.getFrom(course: java.util.UUID, id: java.util.UUID)
 DELETE        /courses/:course/labworks/:id                                    controllers.LabworkController.invalidateFrom(course, id)
 
 # Room

@@ -6,6 +6,7 @@ import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
+import dao.helper.JsonSql
 import dao.helper.TableFilter
 import database.LabworkDb
 import database.LabworkTable
@@ -13,25 +14,59 @@ import models._
 import slick.jdbc.PostgresProfile.api._
 
 object LabworkDao extends TableFilter[LabworkTable] {
-  def publishedFilter(published: Boolean): TableFilterPredicate = _.published === published
-
-  def subscribableFilter(subscribable: Boolean): TableFilterPredicate = _.subscribable === subscribable
-
   def courseFilter(course: UUID): TableFilterPredicate = _.course === course
 
   def semesterFilter(semester: UUID): TableFilterPredicate = _.semester === semester
 
   def degreeFilter(degree: UUID): TableFilterPredicate = _.degree === degree
+
+  /** Key/value arguments of the labwork `l` as every page of lwm-ui uses it. */
+  private val attributes =
+    """'id', l."ID", 'label', l."LABEL", 'description', l."DESCRIPTION", 'subscribable', l."SUBSCRIBABLE",
+      |'published', l."PUBLISHED",
+      |'semester', json_build_object('id', s."ID", 'label', s."LABEL", 'abbreviation', s."ABBREVIATION",
+      |  'start', s."START", 'end', s."END", 'examStart', s."EXAM_START"),
+      |'course', json_build_object('id', c."ID", 'abbreviation', c."ABBREVIATION"),
+      |'degree', json_build_object('id', d."ID", 'label', d."LABEL", 'abbreviation', d."ABBREVIATION")""".stripMargin
+
+  private val validLabworks =
+    """from "LABWORK" l
+      |join "SEMESTERS" s on s."ID" = l."SEMESTER"
+      |join "COURSES" c on c."ID" = l."COURSE"
+      |join "DEGREES" d on d."ID" = l."DEGREE"
+      |where l."INVALIDATED" is null""".stripMargin
 }
 
 trait LabworkDao extends AbstractDao[LabworkTable, LabworkDb, LabworkLike] {
 
+  import LabworkDao.attributes
   import LabworkDao.courseFilter
   import LabworkDao.degreeFilter
   import LabworkDao.semesterFilter
+  import LabworkDao.validLabworks
   import TableFilter.labelFilterEquals
 
   override val tableQuery: TableQuery[LabworkTable] = TableQuery[LabworkTable]
+
+  def details(course: UUID, labwork: UUID): Future[Option[RawJson]] = {
+    import JsonSql._
+
+    db.run(sql"""
+      select json_build_object(#$attributes) #$validLabworks and l."ID" = $labwork and l."COURSE" = $course
+    """.as[RawJson].headOption)
+  }
+
+  /** `applications` is the number of valid applications, or `null` unless `withApplications`. */
+  def ofCourse(course: UUID, semester: Option[UUID], withApplications: Boolean): Future[RawJson] = {
+    import JsonSql._
+
+    db.run(sql"""
+      select coalesce(json_agg(json_build_object(#$attributes, 'applications', case when $withApplications then (
+        select count(*) from "LABWORKAPPLICATIONS" a where a."LABWORK" = l."ID" and a."INVALIDATED" is null
+      ) end)), '[]')
+      #$validLabworks and l."COURSE" = $course and ($semester::uuid is null or l."SEMESTER" = $semester)
+    """.as[RawJson].head)
+  }
 
   protected override def shouldUpdate(existing: LabworkDb, toUpdate: LabworkDb): Boolean = {
     existing.semester == toUpdate.semester &&

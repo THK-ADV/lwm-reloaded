@@ -329,8 +329,6 @@ object EndpointBenchmark {
                          where r."LABWORK" = $bigLabwork and t."INVALIDATED" is null order by 1 limit 1"""
         .as[(UUID, String, UUID)](using GetResult(r => (uuid(r), r.nextString(), uuid(r))))
         .head
-      siblings <- sql"""select "ID" from "LABWORK" where "COURSE" = $bigCourse and "SEMESTER" = $bigSemester
-                        and "INVALIDATED" is null order by 1""".as[UUID]
       people <- sql"""select "LASTNAME" || ',' || "FIRSTNAME", "CAMPUS_ID" from "USERS" where "STATUS" = 'student'
                       order by "ID" limit 500""".as[(String, String)]
     } yield {
@@ -341,7 +339,7 @@ object EndpointBenchmark {
         Scenario("student dashboard", student._2, get("/dashboard")),
         Scenario("employee dashboard, own", employee, get("/dashboard?ownEntriesOnly=true")),
         Scenario("employee dashboard, all", employee, get("/dashboard?ownEntriesOnly=false")),
-        Scenario("login authorities", employee, get(s"/authorities?atomic=true&systemId=$employee")),
+        Scenario("login authorities", employee, get("/authorities")),
         Scenario(
           "student report card",
           student._2,
@@ -362,7 +360,7 @@ object EndpointBenchmark {
           "labwork chain",
           admin,
           get(
-            s"${lab(course, labwork)}?atomic=true",
+            lab(course, labwork),
             s"/courses/$course/timetables?labwork=$labwork&atomic=true",
             s"/courses/$course/assignmentEntries?atomic=false&labwork=$labwork",
             s"${lab(course, labwork)}/labworkApplications/count",
@@ -388,31 +386,28 @@ object EndpointBenchmark {
           admin,
           get(s"/courses/$bigCourse/rescheduleCandidates/semesters/$bigSemester")
         ),
-        Scenario("users", admin, get("/users?atomic=true")),
-        Scenario("students", admin, get("/users?atomic=false&status=student")),
-        Scenario("students of course", employee, get(s"/courses/$course/users/students?atomic=false")),
-        Scenario("buddies", student._2, get(s"/users/buddies/$degree?atomic=false")),
+        Scenario("users", admin, get("/users")),
+        Scenario("students", admin, get(s"/courses/$bigCourse/users?status=student")),
+        Scenario("students of course", employee, get(s"/courses/$course/users/students")),
+        Scenario("buddies", student._2, get(s"/users/buddies/$degree")),
         Scenario(
           "labworks page",
           admin,
-          get(
-            (Seq(s"/courses/$bigCourse", "/semesters?select=current", s"/courses/$bigCourse/labworks") ++
-              siblings.map(l => s"${lab(bigCourse, l)}/labworkApplications/count"))*
-          )
+          get(s"/courses/$bigCourse", s"/courses/$bigCourse/labworks")
         ),
         Scenario(
           "course authority dialog",
           admin,
           get(
-            s"/authorities?atomic=true&course=$bigCourse",
-            s"/courses/$bigCourse/users?atomic=false",
+            s"/courses/$bigCourse/authorities",
+            s"/courses/$bigCourse/users",
             s"/courses/$bigCourse/roles?atomic=false&select=courseRelated"
           )
         ),
         Scenario(
           "lecturers of course form",
           admin,
-          get("/users?atomic=false&status=employee", "/users?atomic=false&status=lecturer")
+          get(s"/courses/$bigCourse/users?status=employee&status=lecturer")
         ),
         Scenario(
           "duplicate students",
