@@ -108,7 +108,6 @@ POST          /courses/:c/labworks/:l/reportCardEntries/extend                 c
 GET           /courses/:c/labworks/:l/reportCardEntries/sheet                  controllers.ReportCardEntryController.renderStatSheet(c, l)
 GET           /courses/:c/reportCardEntries                                    controllers.ReportCardEntryController.allFrom(c)
 GET           /courses/:c/reportCardEntries/scheduleEntry/:sid                 controllers.ReportCardEntryController.fromScheduleEntry(c, sid)
-GET           /courses/:c/reportCardEntries/withReschedules                    controllers.ReportCardEntryController.withReschedules(c)
 GET           /courses/:c/rescheduleCandidates/semesters/:sid                  controllers.ReportCardEntryController.rescheduleCandidates(c, sid)
 GET           /courses/:c/labworks/:l/reportCardEntries/count                  controllers.ReportCardEntryController.countFrom(c, l)
 DELETE        /courses/:c/labworks/:l/reportCardEntries                        controllers.ReportCardEntryController.invalidateFrom(c, l)

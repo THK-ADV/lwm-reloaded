@@ -113,16 +113,6 @@ trait ReportCardEntryService {
 
   def assignmentEntryService: AssignmentEntryService
 
-  def withReschedules(
-      filter: List[ReportCardEntryTable => Rep[Boolean]],
-      atomic: Boolean,
-      validOnly: Boolean,
-      lastModified: Option[String]
-  ): Future[Seq[(ReportCardEntryLike, Set[ReportCardRescheduledLike])]] = {
-    val baseQuery = dao.filterBy(filter, validOnly, lastModified)
-    dao.withReschedules(baseQuery, atomic)
-  }
-
   def rescheduleCandidates(course: UUID, semester: UUID) = {
     import ReportCardEntryDao.precisedAppointmentFilter
     import utils.date.DateTimeOps.{ SqlDateConverter, SqlTimeConverter }

@@ -329,24 +329,16 @@ object EndpointBenchmark {
       def lab(c: UUID, l: UUID) = s"/courses/$c/labworks/$l"
 
       Seq(
-        Scenario("student dashboard", student._2, get("/dashboard?atomic=true&entriesSinceNow=false")),
-        Scenario(
-          "employee dashboard, own",
-          employee,
-          get("/dashboard?atomic=true&ownEntriesOnly=true&entriesSinceNow=false")
-        ),
-        Scenario(
-          "employee dashboard, all",
-          employee,
-          get("/dashboard?atomic=true&ownEntriesOnly=false&entriesSinceNow=false")
-        ),
+        Scenario("student dashboard", student._2, get("/dashboard")),
+        Scenario("employee dashboard, own", employee, get("/dashboard?ownEntriesOnly=true")),
+        Scenario("employee dashboard, all", employee, get("/dashboard?ownEntriesOnly=false")),
         Scenario("login authorities", employee, get(s"/authorities?atomic=true&systemId=$employee")),
         Scenario(
           "student report card",
           student._2,
           get(s"/reportCardEntries/student/${student._1}?labwork=$studentLabwork")
         ),
-        Scenario("student search", admin, get(s"/studentSearch/$veteran?atomic=true")),
+        Scenario("student search", admin, get(s"/studentSearch/$veteran")),
         Scenario(
           "schedule entry page",
           admin,

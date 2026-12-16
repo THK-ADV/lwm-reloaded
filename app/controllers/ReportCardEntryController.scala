@@ -77,17 +77,6 @@ final class ReportCardEntryController @Inject() (
       } yield participants).rawResult
     }
 
-  def withReschedules(course: String) =
-    restrictedContext(course)(GetAll).asyncAction { request =>
-      val newRequest = request.appending(courseAttribute -> Seq(course))
-
-      allWithFilter { (filter, defaults) =>
-        service
-          .withReschedules(filter, defaults.atomic, defaults.valid, defaults.lastModified)
-          .jsonResult
-      }(using newRequest)
-    }
-
   def invalidateFrom(course: String, labwork: String) =
     restrictedContext(course)(Delete).asyncAction { _ =>
       labwork.uuidF

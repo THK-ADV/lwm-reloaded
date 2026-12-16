@@ -18,7 +18,6 @@ import database.ReportCardEntryDb
 import database.RoomDb
 import database.UserDb
 import models._
-import models.AnnotationLike.AnnotationAtom
 import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
 import slick.lifted.Rep
@@ -112,18 +111,6 @@ trait ReportCardEntryDao
       r       <- q.roomFk
     } yield (q, l, s, r, ts)
 
-  private def reschedulesQuery =
-    for {
-      rs <- rescheduledQuery if rs.isValid
-      r  <- rs.roomFk
-    } yield (rs, r)
-
-  private def annotationQuery =
-    for {
-      q <- TableQuery[AnnotationTable] if q.isValid
-      u <- q.userFk
-    } yield (q, u)
-
   /**
    * Participants of an appointment: cards of the group at this slot and cards that were moved into it. `moved` compares
    * the latest reschedule of a card with the slot.
@@ -179,80 +166,6 @@ trait ReportCardEntryDao
     """.as[RawJson].head)
   }
 
-  def withReschedules(
-      query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq],
-      atomic: Boolean
-  ): Future[Seq[(ReportCardEntryLike, Set[ReportCardRescheduledLike])]] = {
-    val action = baseQuery(query)
-      .joinLeft(reschedulesQuery)
-      .on(_._1.id === _._1.reportCardEntry)
-      .result
-      .map(
-        _.groupBy(_._1._1.id)
-          .map {
-            case (_, dependencies) =>
-              val (e, l, s, r) = makeEntry(dependencies.map(_._1))
-              val rs           = dependencies.flatMap(_._2)
-
-              if (atomic)
-                (makeAtomicModel(e, l, s, r), rs.map(a => makeRescheduleAtom(a._1, a._2)).toSet)
-              else
-                (e.toUniqueEntity, rs.map(a => a._1.toUniqueEntity).toSet)
-          }
-          .toSeq
-      )
-
-    db.run(action)
-  }
-
-  def withAnnotationsAndReschedules(
-      query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq],
-      atomic: Boolean
-  ): Future[Seq[(ReportCardEntryLike, Set[AnnotationLike], Set[ReportCardRescheduledLike])]] = {
-    val action = baseQuery(query)
-      .joinLeft(annotationQuery)
-      .on(_._1.id === _._1.reportCardEntry)
-      .joinLeft(reschedulesQuery)
-      .on(_._1._1.id === _._1.reportCardEntry)
-      .result
-      .map(
-        _.groupBy(_._1._1._1.id)
-          .map {
-            case (_, dependencies) =>
-              val (e, l, s, r) = makeEntry(dependencies.map(_._1._1))
-              val as           = dependencies.flatMap(_._1._2)
-              val rs           = dependencies.flatMap(_._2)
-
-              if (atomic)
-                (
-                  makeAtomicModel(e, l, s, r),
-                  as.map(a => makeAnnotationAtom(a._1, a._2)).toSet,
-                  rs.map(a => makeRescheduleAtom(a._1, a._2)).toSet
-                )
-              else
-                (
-                  e.toUniqueEntity,
-                  as.map(a => a._1.toUniqueEntity).toSet,
-                  rs.map(a => a._1.toUniqueEntity).toSet
-                )
-          }
-          .toSeq
-      )
-
-    db.run(action)
-  }
-
-  private def makeRescheduleAtom(rs: ReportCardRescheduledDb, r: RoomDb): ReportCardRescheduledLike =
-    ReportCardRescheduledAtom(
-      rs.date.localDate,
-      rs.start.localTime,
-      rs.end.localTime,
-      r.toUniqueEntity,
-      rs.reason,
-      rs.lastModified.dateTime,
-      rs.id
-    )
-
   private def makeEntry(rts: Seq[(ReportCardEntryDb, LabworkDb, UserDb, RoomDb, Option[ReportCardEntryTypeDb])]) = {
     val (e, l, u, r, _) = rts.head
     (e.copy(entryTypes = rts.flatMap(_._5).toSet), l, u, r)
@@ -275,15 +188,6 @@ trait ReportCardEntryDao
       entry.entryTypes.map(_.toUniqueEntity),
       entry.assignmentIndex,
       entry.id
-    )
-
-  private def makeAnnotationAtom(a: AnnotationDb, u: UserDb): AnnotationLike =
-    AnnotationAtom(
-      a.reportCardEntry,
-      u.toUniqueEntity,
-      a.message,
-      a.lastModified.dateTime,
-      a.id
     )
 
   private def collectDependencies(

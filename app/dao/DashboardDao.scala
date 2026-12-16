@@ -1,159 +1,168 @@
 package dao
 
+import java.sql.Date
 import java.time.LocalDate
-import java.util.UUID
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import dao.helper.TableFilter.sinceFilter
-import dao.helper.TableFilter.userFilter
-import database.helper.LdapUserStatus.EmployeeStatus
+import dao.helper.JsonSql
 import database.helper.LdapUserStatus.StudentStatus
-import models._
-import service.dashboard.DashboardConfig
-import service.dashboard.DashboardEvaluationResult
-import service.dashboard.DashboardGroupLabel
+import models.RawJson
 import slick.jdbc.PostgresProfile.api._
 
 trait DashboardDao {
-  def studentDashboard(student: StudentLike, semester: Semester, config: DashboardConfig): Future[StudentDashboard]
 
-  def employeeDashboard(employee: User, semester: Semester, config: DashboardConfig): Future[EmployeeDashboard]
+  /** The landing page of a user in the current semester. Its content depends on whether the user is a student. */
+  def dashboard(systemId: String, ownEntriesOnly: Boolean): Future[RawJson]
 }
 
-final class DashboardDaoImpl @Inject() (
-    db: Database,
-    labworkDao: LabworkDao,
-    labworkApplicationDao: LabworkApplicationDao,
-    reportCardEntryDao: ReportCardEntryDao,
-    reportCardEvaluationDao: ReportCardEvaluationDao,
-    groupDao: GroupDao,
-    authorityDao: AuthorityDao,
-    scheduleEntryDao: ScheduleEntryDao,
-    private implicit val executionContext: ExecutionContext
-) extends DashboardDao {
+/**
+ * Appointments and report cards are grouped by labwork, so that the labwork and its course are sent once instead of with
+ * every calendar entry. All fragments refer to the single row of `viewer`.
+ */
+final class DashboardDaoImpl @Inject() (db: Database, private implicit val executionContext: ExecutionContext)
+    extends DashboardDao {
 
-  import utils.date.DateTimeOps._
+  import JsonSql._
 
-  override def studentDashboard(
-      student: StudentLike,
-      semester: Semester,
-      config: DashboardConfig
-  ): Future[StudentDashboard] =
-    for {
-      labworks     <- labworksToApplyFor(semester.id, student.enrollmentId, config.atomic)
-      applications <- labworkApplicationsFor(semester.id, student.id, config.atomic)
-      cards        <- reportCardsSinceNow(semester.id, student.id, config)
-      results      <- reportCardEvaluationFor(student.id)
-      groups       <- groupsFor(student.id, semester.id)
-      courses      <- restrictedCourses(student.id)
-      entries      <- scheduleEntries(student.id, semester, courses, config)
-    } yield StudentDashboard(
-      student,
-      StudentStatus,
-      semester,
-      labworks,
-      applications,
-      groups,
-      config.select(cards)(_._1.labworkId, e => (e._1.date, e._1.start)),
-      results,
-      entries
-    )
+  private val labworkWithCourse =
+    """'id', l."ID", 'label', l."LABEL", 'course', json_build_object('id', c."ID", 'abbreviation', c."ABBREVIATION")"""
 
-  override def employeeDashboard(
-      employee: User,
-      semester: Semester,
-      config: DashboardConfig
-  ): Future[EmployeeDashboard] =
-    for {
-      courses <- restrictedCourses(employee.id)
-      entries <- scheduleEntries(employee.id, semester, courses, config)
-    } yield EmployeeDashboard(employee, EmployeeStatus, semester, courses, entries)
-
-  private def groupsFor(
-      student: UUID,
-      semester: UUID
-  ): Future[Seq[DashboardGroupLabel]] = {
-    val query = for {
-      g <- groupDao.filterValidOnly(g => g.inSemester(semester) && g.contains(student))
-      l <- g.labworkFk
-    } yield (g.label, l.label, l.id)
-
-    db.run(query.result.map(_.map(t => DashboardGroupLabel(t._1, t._2, t._3))))
-  }
-
-  private def labworksToApplyFor(
-      semester: UUID,
-      degree: UUID,
-      atomic: Boolean
-  ): Future[Seq[LabworkLike]] =
-    labworkDao.get(
-      List(
-        LabworkDao.semesterFilter(semester),
-        LabworkDao.degreeFilter(degree)
-      ),
-      atomic
-    )
-
-  private def labworkApplicationsFor(
-      semester: UUID,
-      student: UUID,
-      atomic: Boolean
-  ): Future[Seq[LabworkApplicationLike]] =
-    labworkApplicationDao.filter(
-      app => app.inSemester(semester) && app.user === student,
-      atomic
-    )
-
-  private def reportCardsSinceNow(
-      semester: UUID,
-      student: UUID,
-      config: DashboardConfig
-  ): Future[Seq[(ReportCardEntryLike, Set[ReportCardRescheduledLike])]] = {
-    val cardsQuery = reportCardEntryDao.filterValidOnly(e =>
-      e.user === student &&
-        e.inSemester(semester) &&
-        e.labworkFk.filter(_.published).exists
-    )
-    val query = cardsQuery.filterIf(config.entriesSinceNow)(sinceFilter(LocalDate.now.sqlDate))
-    reportCardEntryDao.withReschedules(query, atomic = config.atomic)
-  }
-
-  private def reportCardEvaluationFor(student: UUID): Future[Seq[DashboardEvaluationResult]] =
-    reportCardEvaluationDao.get(List(userFilter(student)), atomic = true).map { evaluations =>
-      evaluations
-        .groupBy(_.labworkId)
-        .valuesIterator
-        .map { group =>
-          val labwork = group.head.asInstanceOf[ReportCardEvaluationAtom].labwork
-          DashboardEvaluationResult(
-            labwork.course.abbreviation,
-            labwork.semester.abbreviation,
-            passed = group.forall(_.bool),
-            bonus = group.iterator.map(_.int).sum
+  /** Schedule entries of the courses the user has an authority for. */
+  private val schedules =
+    s"""(
+      select coalesce(json_agg(x.labwork order by x.first), '[]') from (
+        select min(e."DATE" + e."START") as first, json_build_object($labworkWithCourse, 'entries', json_agg(
+          json_build_object(
+            'id', e."ID",
+            ${slot("e")},
+            'room', r."LABEL",
+            'group', g."LABEL",
+            'supervisors', (
+              select string_agg(left(u."FIRSTNAME", 1) || '. ' || u."LASTNAME", ', ' order by u."LASTNAME")
+              from "SCHEDULE_ENTRY_SUPERVISOR" v join "USERS" u on u."ID" = v."SUPERVISOR"
+              where v."SCHEDULE_ENTRY" = e."ID"
+            )
           )
-        }
-        .toSeq
-    }
+        )) as labwork
+        from "SCHEDULE_ENTRY" e
+        join "LABWORK" l on l."ID" = e."LABWORK"
+        join "COURSES" c on c."ID" = l."COURSE"
+        join "ROOMS" r on r."ID" = e."ROOM"
+        join "GROUP" g on g."ID" = e."GROUP"
+        where e."INVALIDATED" is null and l."SEMESTER" = viewer."SEMESTER"
+          and l."COURSE" in (
+            select a."COURSE" from "AUTHORITIES" a where a."USER" = viewer."ID" and a."INVALIDATED" is null
+          )
+          and (not viewer.own_entries_only or exists (
+            select from "SCHEDULE_ENTRY_SUPERVISOR" v
+            where v."SCHEDULE_ENTRY" = e."ID" and v."SUPERVISOR" = viewer."ID"
+          ))
+        group by l."ID", c."ID"
+      ) x
+    )"""
 
-  private def restrictedCourses(userId: UUID): Future[Seq[CourseAtom]] =
-    authorityDao.get(List(userFilter(userId)), atomic = true).map(_.flatMap(_.asInstanceOf[AuthorityAtom].course))
+  private val labworksToApplyFor =
+    """(
+      select coalesce(json_agg(json_build_object('id', l."ID", 'label', l."LABEL", 'description', l."DESCRIPTION",
+        'subscribable', l."SUBSCRIBABLE", 'published', l."PUBLISHED", 'degree', json_build_object('id', l."DEGREE")
+      ) order by l."LABEL"), '[]')
+      from "LABWORK" l
+      where l."SEMESTER" = viewer."SEMESTER" and l."DEGREE" = viewer."ENROLLMENT" and l."INVALIDATED" is null
+    )"""
 
-  private def scheduleEntries(
-      user: UUID,
-      semester: Semester,
-      courses: Seq[CourseAtom],
-      config: DashboardConfig
-  ): Future[Seq[ScheduleEntryLike]] = {
-    val ids   = courses.map(_.id)
-    val query = scheduleEntryDao
-      .filterValidOnly(q => q.inSemester(semester.id) && q.memberOfCourses(ids))
-      .filterIf(config.ownEntriesOnly)(_.containsSupervisor(user))
-      .filterIf(config.entriesSinceNow)(sinceFilter(LocalDate.now.sqlDate))
-    scheduleEntryDao
-      .getByQuery(query, atomic = config.atomic)
-      .map(entries => config.select(entries)(_.labworkId, e => (e.date, e.start)))
+  private val labworkApplications =
+    s"""(
+      select coalesce(json_agg(json_build_object(
+        'id', a."ID",
+        'lastModified', ${lastModified("a")},
+        'labwork', json_build_object('id', l."ID", 'course', l."COURSE"),
+        'friends', (
+          select coalesce(json_agg(json_build_object('id', f."FRIEND")), '[]') from "LABWORKAPPLICATION_FRIEND" f
+          where f."LABWORKAPPLICATION" = a."ID"
+        )
+      ) order by a."LAST_MODIFIED"), '[]')
+      from "LABWORKAPPLICATIONS" a
+      join "LABWORK" l on l."ID" = a."LABWORK"
+      where a."APPLICANT" = viewer."ID" and a."INVALIDATED" is null and l."SEMESTER" = viewer."SEMESTER"
+    )"""
+
+  /** Published report cards with the group of the student. The latest move of an entry replaces its planned slot. */
+  private val reportCards =
+    s"""(
+      select coalesce(json_agg(x.labwork order by x.first), '[]') from (
+        select min(e."DATE" + e."START") as first, json_build_object($labworkWithCourse,
+          'group', (
+            select min(g."LABEL") from "GROUP" g
+            join "GROUP_MEMBERSHIP" m on m."GROUP" = g."ID"
+            where g."LABWORK" = l."ID" and m."STUDENT" = viewer."ID" and g."INVALIDATED" is null
+          ),
+          'entries', json_agg(json_build_object(
+            'label', e."LABEL", 'assignmentIndex', e."ASSIGNMENT_INDEX", ${slot("current_slot")}, 'room', r."LABEL"
+          ))
+        ) as labwork
+        from "REPORT_CARD_ENTRY" e
+        join "LABWORK" l on l."ID" = e."LABWORK"
+        join "COURSES" c on c."ID" = l."COURSE"
+        join "ROOMS" r on r."ID" = e."ROOM"
+        cross join lateral (
+          select m."DATE", m."START", m."END", m."LAST_MODIFIED" as since from "REPORT_CARD_RESCHEDULED" m
+          where m."REPORT_CARD_ENTRY" = e."ID" and m."INVALIDATED" is null
+          union all
+          select e."DATE", e."START", e."END", '-infinity'
+          order by since desc limit 1
+        ) current_slot
+        where e."STUDENT" = viewer."ID" and e."INVALIDATED" is null
+          and l."SEMESTER" = viewer."SEMESTER" and l."PUBLISHED"
+        group by l."ID", c."ID"
+      ) x
+    )"""
+
+  /** A labwork is passed if all of its evaluations are. */
+  private val evaluationResults =
+    """(
+      select coalesce(json_agg(json_build_object(
+        'course', c."ABBREVIATION", 'semester', s."ABBREVIATION", 'passed', e.passed, 'bonus', e.bonus
+      ) order by s."START", c."ABBREVIATION"), '[]')
+      from (
+        select "LABWORK", bool_and("BOOL") as passed, sum("INT") as bonus from "REPORT_CARD_EVALUATION"
+        where "STUDENT" = viewer."ID" and "INVALIDATED" is null
+        group by "LABWORK"
+      ) e
+      join "LABWORK" l on l."ID" = e."LABWORK"
+      join "COURSES" c on c."ID" = l."COURSE"
+      join "SEMESTERS" s on s."ID" = l."SEMESTER"
+    )"""
+
+  override def dashboard(systemId: String, ownEntriesOnly: Boolean): Future[RawJson] = {
+    val today = Date.valueOf(LocalDate.now)
+
+    // `lower` selects the index, the exact comparison the user.
+    db.run(sql"""
+      with viewer as materialized (
+        select u."ID", u."STATUS", u."ENROLLMENT", $ownEntriesOnly as own_entries_only, s."ID" as "SEMESTER",
+          json_build_object('label', s."LABEL", 'start', s."START", 'end', s."END") as semester
+        from "USERS" u cross join "SEMESTERS" s
+        where lower(u."SYSTEM_ID") = lower($systemId) and u."SYSTEM_ID" = $systemId and u."INVALIDATED" is null
+          and $today between s."START" and s."END" and s."INVALIDATED" is null
+        limit 1
+      )
+      select case when viewer."STATUS" = ${StudentStatus.label} then json_build_object(
+        'user', json_build_object('id', viewer."ID"),
+        'semester', viewer.semester,
+        'labworks', #$labworksToApplyFor,
+        'labworkApplications', #$labworkApplications,
+        'reportCards', #$reportCards,
+        'evaluationResults', #$evaluationResults,
+        'schedules', #$schedules
+      ) else json_build_object(
+        'semester', viewer.semester,
+        'schedules', #$schedules
+      ) end
+      from viewer
+    """.as[RawJson].headOption)
+      .map(_.getOrElse(throw new NoSuchElementException(s"no user with systemId $systemId or no current semester")))
   }
 }
