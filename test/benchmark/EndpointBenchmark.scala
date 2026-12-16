@@ -392,15 +392,10 @@ object EndpointBenchmark {
       def put(uri: String, fields: (String, Json.JsValueWrapper)*): Call = (PUT, uri, Some(Json.obj(fields*)))
 
       def recreateSchedule(): Seq[Call] = {
+        val ids    = plannedGroups.map(_._1 -> UUID.randomUUID).toMap
         val groups = plannedGroups.map {
-          case (id, label, members) =>
-            id -> Json.obj(
-              "id"      -> UUID.randomUUID,
-              "label"   -> label,
-              "labwork" -> plannedLabwork,
-              "members" -> members.split(',')
-            )
-        }.toMap
+          case (id, label, members) => Json.obj("id" -> ids(id), "label" -> label, "members" -> members.split(','))
+        }
         val entries = plannedEntries.map {
           case (date, start, end, room, group, supervisor) =>
             Json.obj(
@@ -409,15 +404,15 @@ object EndpointBenchmark {
               "end"        -> end,
               "room"       -> room,
               "supervisor" -> supervisor.fold(Array.empty[String])(_.split(',')),
-              "group"      -> groups(group)
+              "group"      -> ids(group)
             )
         }
         Seq(
           (DELETE, s"${lab(plannedCourse, plannedLabwork)}/scheduleEntries", None),
           (
             POST,
-            s"/courses/$plannedCourse/scheduleEntries?atomic=true",
-            Some(Json.obj("labwork" -> plannedLabwork, "entries" -> entries))
+            s"/courses/$plannedCourse/scheduleEntries",
+            Some(Json.obj("labwork" -> plannedLabwork, "groups" -> groups, "entries" -> entries))
           )
         )
       }
@@ -448,16 +443,16 @@ object EndpointBenchmark {
           admin,
           get(
             lab(course, labwork),
-            s"/courses/$course/timetables?labwork=$labwork&atomic=true",
-            s"/courses/$course/assignmentEntries?atomic=false&labwork=$labwork",
+            s"${lab(course, labwork)}/timetable",
+            s"${lab(course, labwork)}/assignmentEntries",
             s"${lab(course, labwork)}/labworkApplications/count",
-            s"${lab(course, labwork)}/scheduleEntries?atomic=true",
+            s"${lab(course, labwork)}/scheduleEntries",
             s"${lab(course, labwork)}/reportCardEntries/count",
             "/blacklists?global=true"
           )
         ),
-        Scenario("labwork applications", admin, get(s"${lab(bigCourse, bigLabwork)}/labworkApplications?atomic=true")),
-        Scenario("groups", admin, get(s"${lab(bigCourse, bigLabwork)}/groups?atomic=true")),
+        Scenario("labwork applications", admin, get(s"${lab(bigCourse, bigLabwork)}/labworkApplications")),
+        Scenario("groups", admin, get(s"${lab(bigCourse, bigLabwork)}/groups")),
         Scenario("evaluations", admin, get(s"${lab(course, labwork)}/reportCardEvaluations?atomic=true")),
         Scenario("batch update page", admin, get(s"/courses/$bigCourse/reportCardEntries?labwork=$bigLabwork")),
         Scenario(
@@ -557,7 +552,7 @@ object EndpointBenchmark {
           admin,
           Seq(
             put(
-              s"/courses/$bigCourse/labworkApplications/$application?atomic=true",
+              s"/courses/$bigCourse/labworkApplications/$application",
               "labwork"   -> bigLabwork,
               "applicant" -> applicant,
               "friends"   -> friends.split(',')
