@@ -1,0 +1,148 @@
+package controllers
+
+import java.sql.Date
+import java.sql.Time
+import java.util.UUID
+
+import scala.concurrent.Future
+
+import auth.OAuthAuthorization
+import auth.UserToken
+import auth.VerifiedToken
+import base.PostgresDbSpec
+import dao.AbstractDaoSpec._
+import database._
+import play.api.inject.bind
+import play.api.inject.guice.GuiceableModule
+import play.api.libs.json.JsValue
+import play.api.libs.json.Json
+import play.api.mvc.Request
+import play.api.mvc.Result
+import play.api.test.FakeRequest
+import play.api.test.Helpers._
+import security.LWMRole
+import security.LWMRole._
+
+/** Requests from a course may neither read nor change the report cards of another one. */
+final class ReportCardAccessSpec extends PostgresDbSpec {
+
+  import profile.api._
+
+  private val mine    = labworks.head
+  private val foreign = labworks.find(_.course != mine.course).get
+
+  private val manager = employees(1)
+  private val owner   = students.head
+
+  private val myCard      = card(mine)
+  private val foreignCard = card(foreign)
+  private val myType      = ReportCardEntryTypeDb(myCard.id, "Testat")
+  private val foreignType = ReportCardEntryTypeDb(foreignCard.id, "Testat")
+  private val myRemark    = AnnotationDb(myCard.id, employees.head.id, "mine")
+  private val remark      = AnnotationDb(foreignCard.id, manager.id, "foreign")
+  private val pattern     = ReportCardEvaluationPatternDb(foreign.id, "Testat", 1, "bool")
+
+  private def card(labwork: LabworkDb) =
+    ReportCardEntryDb(
+      owner.id,
+      labwork.id,
+      "Aufgabe 1",
+      Date.valueOf("2026-10-01"),
+      Time.valueOf("08:00:00"),
+      Time.valueOf("09:00:00"),
+      rooms.head.id,
+      Set.empty,
+      0
+    )
+
+  private def role(role: LWMRole) = roles.find(_.label == role.label).get.id
+
+  private def send(user: UserDb, method: String, uri: String, body: Option[JsValue] = None): Future[Result] = {
+    val request = FakeRequest(method, uri).withHeaders("X-User" -> user.systemId)
+    body.fold(route(app, request).get)(json => route(app, request.withJsonBody(json)).get)
+  }
+
+  private val testat = Json.obj("entryType" -> "Testat", "bool" -> true, "int" -> 0)
+
+  private def annotation(card: ReportCardEntryDb, author: UserDb = manager) =
+    Json.obj("reportCardEntry" -> card.id, "author" -> author.id, "message" -> "Gut")
+
+  private def reschedule(card: ReportCardEntryDb) =
+    Json.obj(
+      "reportCardEntry" -> card.id,
+      "date"            -> "2026-10-08",
+      "start"           -> "10:00:00",
+      "end"             -> "11:00:00",
+      "room"            -> rooms.head.id
+    )
+
+  private def minimum(labwork: UUID) =
+    Json.obj("labwork" -> labwork, "entryType" -> "Testat", "min" -> 2, "property" -> "bool")
+
+  "The report card endpoints" should {
+
+    "only change elements of the course" in {
+      def requests(course: UUID, labwork: UUID, card: ReportCardEntryDb, entryType: ReportCardEntryTypeDb) =
+        List(
+          (PUT, s"/courses/$course/reportCardEntryTypes/${entryType.id}", testat),
+          (POST, s"/courses/$course/annotations", annotation(card)),
+          (POST, s"/courses/$course/reportCardReschedules", reschedule(card)),
+          (POST, s"/courses/$course/reportCardEvaluationPatterns", minimum(labwork))
+        )
+
+      requests(mine.course, foreign.id, foreignCard, foreignType).foreach {
+        case (method, uri, body) => status(send(manager, method, uri, Some(body))) shouldBe NOT_FOUND
+      }
+      requests(mine.course, mine.id, myCard, myType).foreach {
+        case (method, uri, body) => status(send(manager, method, uri, Some(body))) should (be(OK).or(be(CREATED)))
+      }
+
+      val own = s"/courses/${mine.course}/annotations/${myRemark.id}"
+      status(send(manager, PUT, own, Some(annotation(myCard, employees.head)))) shouldBe OK
+      status(send(manager, DELETE, own)) shouldBe OK
+
+      val annotations = s"/courses/${mine.course}/annotations/${remark.id}"
+      val patterns    = s"/courses/${mine.course}/reportCardEvaluationPatterns/${pattern.id}"
+      status(send(manager, GET, s"/courses/${mine.course}/reportCardEntries/${foreignCard.id}/annotations")) shouldBe
+        NOT_FOUND
+      status(send(manager, PUT, annotations, Some(annotation(foreignCard)))) shouldBe NOT_FOUND
+      status(send(manager, DELETE, annotations)) shouldBe NOT_FOUND
+      status(send(manager, PUT, patterns, Some(minimum(foreign.id)))) shouldBe NOT_FOUND
+      status(send(manager, DELETE, patterns)) shouldBe NOT_FOUND
+
+      runAsync(TableQuery[AnnotationTable].filter(_.reportCardEntry === foreignCard.id).result)(_ shouldBe Seq(remark))
+      runAsync(TableQuery[ReportCardEvaluationPatternTable].filter(_.labwork === foreign.id).result)(
+        _ shouldBe Seq(pattern)
+      )
+      runAsync(TableQuery[ReportCardEntryTypeTable].filter(_.bool).map(_.id).result)(_ shouldBe Seq(myType.id))
+    }
+  }
+
+  protected override def bindings: Seq[GuiceableModule] =
+    Seq(bind(classOf[OAuthAuthorization]).to(classOf[HeaderAuthorization]))
+
+  protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
+    DBIO.seq(
+      TableQuery[DegreeTable].forceInsertAll(degrees),
+      TableQuery[UserTable].forceInsertAll(employees ++ students),
+      TableQuery[SemesterTable].forceInsertAll(semesters),
+      TableQuery[RoomTable].forceInsertAll(rooms),
+      TableQuery[CourseTable].forceInsertAll(courses),
+      TableQuery[LabworkTable].forceInsertAll(labworks),
+      TableQuery[RoleTable].forceInsertAll(roles),
+      TableQuery[AuthorityTable].forceInsertAll(
+        List(AuthorityDb(manager.id, role(CourseManager), Some(mine.course)))
+      ),
+      TableQuery[ReportCardEntryTable].forceInsertAll(List(myCard, foreignCard)),
+      TableQuery[ReportCardEntryTypeTable].forceInsertAll(List(myType, foreignType)),
+      TableQuery[AnnotationTable].forceInsertAll(List(myRemark, remark)),
+      TableQuery[ReportCardEvaluationPatternTable].forceInsert(pattern)
+    )
+}
+
+private class HeaderAuthorization extends OAuthAuthorization {
+  def authorized[R](request: Request[R]): Future[VerifiedToken] = {
+    val id = request.headers("X-User")
+    Future.successful(UserToken("", "", "", id, id, "", "", None, None))
+  }
+}

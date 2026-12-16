@@ -52,28 +52,26 @@ class ReportCardEntryTypeController @Inject() (
 
   def updateFrom(course: String, id: String) =
     restrictedContext(course)(Update).asyncAction(log { request =>
-      (for {
+      for {
+        courseId <- course.uuidF
         uuid     <- id.uuidF
         protocol <- Future.fromTry(parseJson[ReportCardEntryTypeProtocol](request))
-        _        <- abstractDao.updateFields(uuid, protocol.bool, protocol.int)
-      } yield ReportCardEntryType(
-        protocol.entryType,
-        protocol.bool,
-        protocol.int,
-        uuid
-      )).jsonResult
+        result   <- ifFound(abstractDao.updateFields(courseId, uuid, protocol.bool, protocol.int), uuid) {
+          Future.successful(ReportCardEntryType(protocol.entryType, protocol.bool, protocol.int, uuid)).jsonResult
+        }
+      } yield result
     })
 
   def batchUpdate(course: String, labwork: String) =
     restrictedContext(course)(Update).asyncAction { request =>
       for {
+        cid <- course.uuidF
         lid <- labwork.uuidF
         p   <- Future.fromTry(parseJson(request)(using batchReads))
-        res <- (p.bool, p.int) match {
-          case (Some(value), _) => abstractDao.updateFields(p.users, p.assignmentEntry, lid, p.entryType, value)
-          case (_, Some(value)) => abstractDao.updateFields(p.users, p.assignmentEntry, lid, p.entryType, value)
-          case _                => Future.failed(new Throwable("either bool or int must be set"))
-        }
+        _   <-
+          if (p.bool.isDefined || p.int.isDefined) Future.unit
+          else Future.failed(new Throwable("either bool or int must be set"))
+        res <- abstractDao.updateMany(cid, lid, p.users, p.assignmentEntry, p.entryType, p.bool, p.int)
       } yield Created(Json.toJson(res))
     }
 

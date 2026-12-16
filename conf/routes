@@ -104,15 +104,8 @@ DELETE        /courses/:c/labworks/:l/reportCardEntries                        c
 PUT           /courses/:c/reportCardEntryTypes/:id                             controllers.ReportCardEntryTypeController.updateFrom(c, id)
 PUT           /courses/:c/labworks/:l/reportCardEntryTypes                     controllers.ReportCardEntryTypeController.batchUpdate(c, l)
 
-# ReportCardRescheduled
-GET           /reportCardEntries/:id/reportCardReschedules                     controllers.ReportCardRescheduledController.forStudent(id)
-
 # ReportCardRescheduled restricted
 POST          /courses/:c/reportCardReschedules                                controllers.ReportCardRescheduledController.createFrom(c)
-GET           /courses/:c/reportCardReschedules                                controllers.ReportCardRescheduledController.allFrom(c)
-GET           /courses/:c/reportCardReschedules/:id                            controllers.ReportCardRescheduledController.getFrom(c, id)
-PUT           /courses/:c/reportCardReschedules/:id                            controllers.ReportCardRescheduledController.updateFrom(c, id)
-DELETE        /courses/:c/reportCardReschedules/:id                            controllers.ReportCardRescheduledController.invalidateFrom(c, id)
 
 # ReportCardEvaluation 
 GET           /reportCardEvaluations/student/:s                                controllers.ReportCardEvaluationController.get(s)
@@ -128,7 +121,6 @@ DELETE        /courses/:c/labworks/:l/students/:s/reportCardEvaluations        c
 # ReportCardEvaluationPattern 
 POST          /courses/:c/reportCardEvaluationPatterns                         controllers.ReportCardEvaluationPatternController.createFrom(c)
 GET           /courses/:c/reportCardEvaluationPatterns                         controllers.ReportCardEvaluationPatternController.allFrom(c)
-GET           /courses/:c/reportCardEvaluationPatterns/:id                     controllers.ReportCardEvaluationPatternController.getFrom(c, id)
 PUT           /courses/:c/reportCardEvaluationPatterns/:id                     controllers.ReportCardEvaluationPatternController.updateFrom(c, id)
 DELETE        /courses/:c/reportCardEvaluationPatterns/:id                     controllers.ReportCardEvaluationPatternController.invalidateFrom(c, id)
 
@@ -155,14 +147,9 @@ PUT           /users/:id                                                       c
 PUT           /usersSync/:id                                                   controllers.UserSyncController.sync(id)
 PUT           /usersSync                                                       controllers.UserSyncController.syncAll()
 
-# Annotations
-GET           /labworks/:l/annotations                                         controllers.AnnotationController.forStudent(l)
-
 # Annotations restricted
 POST          /courses/:c/annotations                                          controllers.AnnotationController.createFrom(c)
-GET           /courses/:c/annotations                                          controllers.AnnotationController.allFrom(c)
-GET           /courses/:c/annotations/count                                    controllers.AnnotationController.countFrom(c)
-GET           /courses/:c/annotations/:id                                      controllers.AnnotationController.getFrom(c, id)
+GET           /courses/:c/reportCardEntries/:id/annotations                    controllers.AnnotationController.fromReportCardEntry(c, id)
 PUT           /courses/:c/annotations/:id                                      controllers.AnnotationController.updateFrom(c, id)
 DELETE        /courses/:c/annotations/:id                                      controllers.AnnotationController.invalidateFrom(c, id)
 
