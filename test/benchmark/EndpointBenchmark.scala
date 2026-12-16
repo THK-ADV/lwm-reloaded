@@ -388,6 +388,22 @@ object EndpointBenchmark {
               group by 1 order by count(*) desc, 1 limit 1"""
           .as[(UUID, UUID, String)](using GetResult(using r => (uuid(r), uuid(r), r.nextString())))
           .head
+      (upcomingCourse, upcomingSemester) <-
+        sql"""select l."COURSE", l."SEMESTER" from "REPORT_CARD_ENTRY" r join "LABWORK" l on l."ID" = r."LABWORK"
+              where r."INVALIDATED" is null group by 1, 2
+              order by count(*) filter (where r."DATE" >= current_date) desc, count(*) desc, 1 limit 1"""
+          .as[(UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r))))
+          .head
+      (annotated, annotatedCourse) <-
+        sql"""select r."ID", l."COURSE" from "ANNOTATIONS" a join "REPORT_CARD_ENTRY" r on r."ID" = a."REPORT_CARD_ENTRY"
+              join "LABWORK" l on l."ID" = r."LABWORK" where a."INVALIDATED" is null and r."INVALIDATED" is null
+              group by 1, 2 order by count(*) desc, 1 limit 1"""
+          .as[(UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r))))
+          .head
+      bigStudents <- sql"""select distinct "STUDENT" from "REPORT_CARD_ENTRY"
+                           where "LABWORK" = $bigLabwork and "INVALIDATED" is null""".as[UUID]
+      assignment <- sql"""select "ID" from "ASSIGNMENT_ENTRY" where "LABWORK" = $bigLabwork and "INVALIDATED" is null
+                          order by "INDEX" limit 1""".as[UUID].head
     } yield {
       def get(uris: String*)    = uris.map((GET, _, None))
       def lab(c: UUID, l: UUID) = s"/courses/$c/labworks/$l"
@@ -425,18 +441,14 @@ object EndpointBenchmark {
         Scenario("employee dashboard, own", employee, get("/dashboard?ownEntriesOnly=true")),
         Scenario("employee dashboard, all", employee, get("/dashboard?ownEntriesOnly=false")),
         Scenario("login authorities", employee, get("/authorities")),
-        Scenario(
-          "student report card",
-          student._2,
-          get(s"/reportCardEntries/student/${student._1}?labwork=$studentLabwork")
-        ),
+        Scenario("student report card", student._2, get(s"/labworks/$studentLabwork/reportCard")),
         Scenario("student search", admin, get(s"/studentSearch/$veteran")),
         Scenario(
           "schedule entry page",
           admin,
           get(
-            s"/courses/$entryCourse/scheduleEntries/$scheduleEntry?atomic=true",
-            s"/courses/$entryCourse/reportCardEntries/scheduleEntry/$scheduleEntry?atomic=true"
+            s"/courses/$entryCourse/scheduleEntries/$scheduleEntry",
+            s"/courses/$entryCourse/reportCardEntries/scheduleEntry/$scheduleEntry"
           )
         ),
         Scenario("courses", admin, get("/courses")),
@@ -456,20 +468,17 @@ object EndpointBenchmark {
         ),
         Scenario("labwork applications", admin, get(s"${lab(bigCourse, bigLabwork)}/labworkApplications")),
         Scenario("groups", admin, get(s"${lab(bigCourse, bigLabwork)}/groups")),
-        Scenario("evaluations", admin, get(s"${lab(course, labwork)}/reportCardEvaluations?atomic=true")),
-        Scenario("batch update page", admin, get(s"/courses/$bigCourse/reportCardEntries?labwork=$bigLabwork")),
+        Scenario("evaluations", admin, get(s"${lab(course, labwork)}/reportCardEvaluations")),
+        Scenario("batch update page", admin, get(s"${lab(bigCourse, bigLabwork)}/reportCardEntries/students")),
         Scenario(
           "statistics page",
           admin,
-          get(
-            s"/courses/$bigCourse/reportCardEntries?atomic=false&semester=$bigSemester",
-            s"/courses/$bigCourse/labworks?semester=$bigSemester"
-          )
+          get(s"/courses/$bigCourse/semesters/$bigSemester/reportCardEntries/statistics")
         ),
         Scenario(
           "reschedule candidates",
           admin,
-          get(s"/courses/$bigCourse/rescheduleCandidates/semesters/$bigSemester")
+          get(s"/courses/$upcomingCourse/rescheduleCandidates/semesters/$upcomingSemester")
         ),
         Scenario("users", admin, get("/users")),
         Scenario("students", admin, get(s"/courses/$bigCourse/users?status=student")),
@@ -509,7 +518,12 @@ object EndpointBenchmark {
           admin,
           Seq((POST, "/users/byCampusIds", Some(JsString(people.map(_._2).mkString("\n")))))
         ),
-        Scenario("course annotations", admin, get(s"/courses/$bigCourse/annotations?atomic=true")),
+        Scenario(
+          "annotations of a card",
+          admin,
+          get(s"/courses/$annotatedCourse/reportCardEntries/$annotated/annotations")
+        ),
+        Scenario("evaluation sheet", admin, get(s"${lab(course, labwork)}/reportCardEvaluations/sheet")),
         Scenario("report card sheet", admin, get(s"${lab(bigCourse, bigLabwork)}/reportCardEntries/sheet")),
         Scenario(
           "schedule preview",
@@ -576,9 +590,27 @@ object EndpointBenchmark {
           )
         ),
         Scenario(
+          "batch grading",
+          admin,
+          Seq(
+            (
+              PUT,
+              s"${lab(bigCourse, bigLabwork)}/reportCardEntryTypes",
+              Some(
+                Json.obj(
+                  "users"           -> bigStudents,
+                  "assignmentEntry" -> assignment,
+                  "entryType"       -> entryType._2,
+                  "bool"            -> true
+                ): JsObject
+              )
+            )
+          )
+        ),
+        Scenario(
           "evaluate labwork",
           admin,
-          Seq((POST, s"${lab(course, labwork)}/reportCardEvaluations?atomic=true", Some(Json.obj())))
+          Seq((POST, s"${lab(course, labwork)}/reportCardEvaluations", Some(Json.obj())))
         ),
         Scenario(
           "recreate report cards",
@@ -597,6 +629,6 @@ object EndpointBenchmark {
 private class BenchmarkAuthorization extends OAuthAuthorization {
   def authorized[R](request: Request[R]): Future[VerifiedToken] = {
     val id = request.headers("X-Bench-User")
-    Future.successful(UserToken("", "", "", id, id, "", "", None, None))
+    Future.successful(UserToken("", "Max", "Muster", id, id, "", "", None, None))
   }
 }
