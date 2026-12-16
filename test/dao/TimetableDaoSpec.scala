@@ -7,7 +7,6 @@ import java.util.UUID
 import dao.AbstractDaoSpec._
 import database._
 import models._
-import play.api.inject.guice.GuiceableModule
 
 final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, TimetableDb, TimetableLike] {
 
@@ -124,6 +123,4 @@ final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, T
   }
 
   protected override val dao: TimetableDao = app.injector.instanceOf(classOf[TimetableDao])
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

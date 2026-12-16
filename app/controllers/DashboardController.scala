@@ -74,11 +74,11 @@ final class DashboardController @Inject() (
     import controllers.DashboardController._
 
     DashboardConfig(
-      extractAttributes(request.queryString)._2.atomic,
+      isAtomic(default = true)(using request),
       intOf(request.queryString)(numberOfUpcomingElementsAttribute),
-      boolOf(request.queryString)(entriesSinceNowAttribute),
-      boolOf(request.queryString)(sortedByDateAttribute),
-      boolOf(request.queryString)(ownEntriesOnlyAttribute),
+      boolOf(request.queryString)(entriesSinceNowAttribute).getOrElse(true),
+      boolOf(request.queryString)(sortedByDateAttribute).getOrElse(true),
+      boolOf(request.queryString)(ownEntriesOnlyAttribute).getOrElse(true),
     )
   }
 

@@ -17,18 +17,7 @@ case class Timetable(
     start: LocalDate,
     localBlacklist: Set[UUID],
     id: UUID = UUID.randomUUID
-) extends TimetableLike {
-  override def equals(that: scala.Any) =
-    that match {
-      case Timetable(l, e, s, lb, i) =>
-        l == labwork &&
-        e == entries &&
-        s.isEqual(start) &&
-        lb == localBlacklist &&
-        i == id
-      case _ => false
-    }
-}
+) extends TimetableLike
 
 case class TimetableAtom(
     labwork: Labwork,
@@ -40,18 +29,7 @@ case class TimetableAtom(
 
 case class TimetableProtocol(labwork: UUID, entries: Set[TimetableEntry], start: LocalDate, localBlacklist: Set[UUID])
 
-case class TimetableEntry(supervisor: Set[UUID], room: UUID, dayIndex: Int, start: LocalTime, end: LocalTime) {
-  override def equals(that: scala.Any) =
-    that match {
-      case TimetableEntry(s, r, d, st, et) =>
-        s == supervisor &&
-        r == room &&
-        d == dayIndex &&
-        st == start &&
-        et == end
-      case _ => false
-    }
-}
+case class TimetableEntry(supervisor: Set[UUID], room: UUID, dayIndex: Int, start: LocalTime, end: LocalTime)
 
 case class TimetableEntryAtom(supervisor: Set[User], room: Room, dayIndex: Int, start: LocalTime, end: LocalTime)
 

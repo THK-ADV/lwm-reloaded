@@ -9,7 +9,6 @@ import dao.SemesterDao.sinceFilter
 import dao.SemesterDao.startFilter
 import dao.SemesterDao.untilFilter
 import database.SemesterDb
-import play.api.inject.guice.GuiceableModule
 import slick.jdbc.JdbcProfile
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
@@ -150,6 +149,4 @@ class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
       }
     }
   }
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

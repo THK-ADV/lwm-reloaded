@@ -1,6 +1,5 @@
 package controllers
 
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -19,7 +18,6 @@ import security.LWMRole.CourseEmployee
 import security.LWMRole.CourseManager
 import security.LWMRole.God
 import models._
-import play.api.libs.json.Reads
 import play.api.libs.json.Writes
 import play.api.mvc.ControllerComponents
 import security.SecurityActionChain
@@ -41,7 +39,7 @@ final class GroupController @Inject() (
     val labworkApplicationDao: LabworkApplicationDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
-) extends AbstractCRUDController[GroupProtocol, GroupTable, GroupDb, GroupLike](cc)
+) extends AbstractQueryController[GroupTable, GroupDb, GroupLike](cc)
     with GroupingStrategyAttributeFilter
     with FileStreamResult {
 
@@ -49,8 +47,6 @@ final class GroupController @Inject() (
   import dao.GroupDao._
 
   protected implicit override val writes: Writes[GroupLike] = GroupLike.writes
-
-  protected implicit override val reads: Reads[GroupProtocol] = GroupProtocol.reads
 
   def allFrom(course: String, labwork: String) =
     restrictedContext(course)(GetAll).asyncAction { request =>
@@ -79,8 +75,6 @@ final class GroupController @Inject() (
         sheet = GroupMemberExport.createSheet(atoms, atoms.head.labwork)
       } yield toResult(sheet)
     }
-
-  protected override def toDbModel(protocol: GroupProtocol, existingId: Option[UUID]): GroupDb = ???
 
   protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] =
     (attribute, value) match {

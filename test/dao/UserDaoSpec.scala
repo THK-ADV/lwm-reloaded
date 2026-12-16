@@ -13,7 +13,6 @@ import models.helper.Allowed
 import models.helper.Almost
 import models.helper.Denied
 import models.helper.NotExisting
-import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 
 final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
@@ -577,6 +576,4 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
     app.injector.instanceOf(classOf[UserDao])
 
   val degreeDao: DegreeDao = app.injector.instanceOf(classOf[DegreeDao])
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

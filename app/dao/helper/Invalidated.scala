@@ -30,10 +30,6 @@ trait Invalidated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] 
     invalidateSingle0(filterValidOnly(_.id === id), now)
   }
 
-  final def invalidateSingleWhere(where: T => Rep[Boolean], now: Timestamp = LocalDateTime.now.timestamp) = {
-    invalidateSingle0(filterValidOnly(where), now)
-  }
-
   final def invalidateSingleQuery(query: Query[T, DbModel, Seq], now: Timestamp = LocalDateTime.now.timestamp) = {
     invalidateSingle0(query, now)
   }

@@ -4,7 +4,6 @@ import java.util.UUID
 
 import database._
 import models._
-import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
 
@@ -144,8 +143,6 @@ class LabworkApplicationDaoSpec
     TableQuery[CourseTable].forceInsertAll(courses),
     TableQuery[LabworkTable].forceInsertAll(labworks)
   )
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
   protected override def expanderSpecs(
       dbModel: LabworkApplicationDb,

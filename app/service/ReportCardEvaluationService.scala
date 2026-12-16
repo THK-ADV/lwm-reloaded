@@ -20,7 +20,7 @@ object ReportCardEvaluationService {
 
   private def evaluate(
       student: UUID,
-      cards: List[ReportCardEntry],
+      cards: List[ReportCardEntryLike],
       patterns: List[ReportCardEvaluationPattern],
       labwork: UUID
   ): List[ReportCardEvaluation] = {
@@ -36,15 +36,18 @@ object ReportCardEvaluationService {
     property match {
       case EvaluationProperty.BoolBased =>
         cards
-          .count(_.entryTypes.exists(e => e.entryType == entryType && e.bool.getOrElse(false)))
+          .count(_.entryTypes.exists(e => e.entryType == entryType && e.bool.contains(true)))
       case EvaluationProperty.IntBased =>
-        cards
+        cards.iterator
           .filter(_.entryTypes.exists(_.entryType == entryType))
           .flatMap(_.entryTypes.map(_.int))
           .sum
     }
 
-  def deltas(oldEvals: List[ReportCardEvaluation], newEvals: List[ReportCardEvaluation]): List[ReportCardEvaluation] =
+  def deltas(
+      oldEvals: List[ReportCardEvaluationLike],
+      newEvals: List[ReportCardEvaluation]
+  ): List[ReportCardEvaluation] =
     newEvals.foldLeft(List.empty[ReportCardEvaluation]) {
       case (list, newEval) =>
         oldEvals
@@ -63,18 +66,18 @@ object ReportCardEvaluationService {
       reportCardEntries: List[ReportCardEntryLike],
       patterns: List[ReportCardEvaluationPattern],
       existing: List[ReportCardEvaluationLike]
-  ): List[ReportCardEvaluation] =
+  ): List[ReportCardEvaluation] = {
+    val byStudent = existing.groupBy(_.studentId)
     reportCardEntries
-      .map(_.asInstanceOf[ReportCardEntry])
-      .groupBy(_.student)
+      .groupBy(_.studentId)
+      .iterator
       .flatMap {
         case (student, cards) =>
-          val newEvals = evaluate(student, cards, patterns, cards.head.labwork)
-          val oldEvals = existing.map(_.asInstanceOf[ReportCardEvaluation]).filter(_.student == student)
-
-          if (oldEvals.isEmpty) newEvals else deltas(oldEvals, newEvals)
+          val evaluations = evaluate(student, cards, patterns, cards.head.labworkId)
+          byStudent.get(student).fold(evaluations)(deltas(_, evaluations))
       }
       .toList
+  }
 
   def evaluate(
       reportCardEntries: List[ReportCardEntryLike],

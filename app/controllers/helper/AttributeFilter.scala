@@ -1,9 +1,5 @@
 package controllers.helper
 
-import java.sql.Timestamp
-
-import scala.util.Try
-
 import play.api.mvc.AnyContent
 import play.api.mvc.Request
 
@@ -25,53 +21,27 @@ trait AttributeFilter {
       queryString: QueryString,
       defaultAtomic: Boolean = true
   ): (QueryString, DefaultAttributes) = {
-    def extractBool(seq: Seq[String], fallback: Boolean): Boolean = {
-      seq.headOption.flatMap(s => Try(s.toBoolean).toOption).fold(fallback)(_ == true)
-    }
-
-    def extractTimestamp(seq: Seq[String]): Option[String] = {
-      seq.headOption.flatMap(s => Try(s.toLong).flatMap(l => Try(new Timestamp(l))).toOption).map(_.getTime.toString)
-    }
-
-    var atomic                       = defaultAtomic
-    var valid                        = true
-    var lastModified: Option[String] = None
-
-    val remaining = List(atomicAttribute, validAttribute, lastModifiedAttribute).foldLeft(queryString) {
-      case (q, at) if at == atomicAttribute =>
-        q.find(_._1 == at).fold(q) { seq =>
-          atomic = extractBool(seq._2, fallback = false)
-          q - at
-        }
-      case (q, inv) if inv == validAttribute =>
-        q.find(_._1 == inv).fold(q) { seq =>
-          valid = extractBool(seq._2, fallback = true)
-          q - inv
-        }
-      case (q, mod) if mod == lastModifiedAttribute =>
-        q.find(_._1 == mod).fold(q) { seq =>
-          lastModified = extractTimestamp(seq._2)
-          q - mod
-        }
-      case (q, _) => q
-    }
-
-    (remaining, DefaultAttributes(atomic, valid, lastModified))
+    val defaults = DefaultAttributes(
+      atomic = atomicOf(queryString, defaultAtomic),
+      valid = boolOf(queryString)(validAttribute).getOrElse(true),
+      lastModified = valueOf(queryString)(lastModifiedAttribute).flatMap(_.toLongOption).map(_.toString)
+    )
+    (queryString - atomicAttribute - validAttribute - lastModifiedAttribute, defaults)
   }
 
-  protected final def intOf(queryString: Map[String, Seq[String]])(attribute: String): Option[Int] = {
-    valueOf(queryString)(attribute).flatMap(s => Try(s.toInt).toOption)
-  }
+  // Missing atomic uses the endpoint default. An explicit but invalid value means false.
+  private def atomicOf(queryString: QueryString, default: Boolean): Boolean =
+    queryString.get(atomicAttribute).fold(default)(_.headOption.flatMap(_.toBooleanOption).contains(true))
 
-  protected final def boolOf(queryString: Map[String, Seq[String]])(attribute: String): Option[Boolean] = {
-    valueOf(queryString)(attribute).flatMap(s => Try(s.toBoolean).toOption)
-  }
+  protected final def intOf(queryString: QueryString)(attribute: String): Option[Int] =
+    valueOf(queryString)(attribute).flatMap(_.toIntOption)
 
-  protected final def valueOf(queryString: Map[String, Seq[String]])(attribute: String): Option[String] = {
+  protected final def boolOf(queryString: QueryString)(attribute: String): Option[Boolean] =
+    valueOf(queryString)(attribute).flatMap(_.toBooleanOption)
+
+  protected final def valueOf(queryString: QueryString)(attribute: String): Option[String] =
     queryString.get(attribute).flatMap(_.headOption)
-  }
 
-  protected final def isAtomic(default: Boolean)(implicit request: Request[AnyContent]): Boolean = {
-    extractAttributes(request.queryString, defaultAtomic = default)._2.atomic
-  }
+  protected final def isAtomic(default: Boolean)(implicit request: Request[AnyContent]): Boolean =
+    atomicOf(request.queryString, default)
 }

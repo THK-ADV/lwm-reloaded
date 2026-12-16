@@ -36,9 +36,6 @@ object UserDao extends TableFilter[UserTable] {
   def systemIdFilter(systemId: String): TableFilterPredicate =
     _.systemId.toLowerCase === systemId.toLowerCase
 
-  def campusIdFilter(campusId: String): TableFilterPredicate =
-    _.campusId.toLowerCase === campusId.toLowerCase
-
   def statusFilter(status: LdapUserStatus): TableFilterPredicate =
     _.status.toLowerCase === status.label.toLowerCase
 

@@ -120,8 +120,8 @@ trait ScheduleEntryDao
       .map(
         _.groupBy(_._1._1._1.id)
           .map {
-            case (id, dependencies) =>
-              val (((se, r, g, l, c, d, s, lec), _), _) = dependencies.find(_._1._1._1.id == id).get
+            case (_, dependencies) =>
+              val (((se, r, g, l, c, d, s, lec), _), _) = dependencies.head
               val sups                                  = dependencies.flatMap(_._1._2)
               val gm                                    = dependencies.flatMap(_._2.flatMap(_._2))
 

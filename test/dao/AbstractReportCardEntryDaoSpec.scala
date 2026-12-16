@@ -7,7 +7,6 @@ import java.util.UUID
 
 import database._
 import models._
-import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 
 final class AbstractReportCardEntryDaoSpec
@@ -101,6 +100,4 @@ final class AbstractReportCardEntryDaoSpec
     )
 
   protected override val dao: ReportCardEntryDao = app.injector.instanceOf(classOf[ReportCardEntryDao])
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

@@ -11,11 +11,14 @@ import models.Student
 import models.User
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
-import play.api.inject.guice.GuiceableModule
 import play.api.libs.json.JsError
 import play.api.libs.json.JsResult
 import play.api.libs.json.JsSuccess
 import play.api.libs.json.Json
+import play.api.libs.ws.WSClient
+import play.api.mvc.Results._
+import play.api.routing.sird._
+import play.core.server.Server
 
 class KeycloakApiServiceSpec
     extends AnyWordSpec
@@ -25,9 +28,41 @@ class KeycloakApiServiceSpec
     with AsyncSpec
     with FileSpec {
 
-  val service = app.injector.instanceOf(classOf[KeycloakApiService])
+  private val service = app.injector.instanceOf(classOf[KeycloakApiService])
 
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
+  private def withKeycloak(test: KeycloakApiService => Unit): Unit = {
+    val token  = Json.parse(readTestResourceFile("bearer_token.json"))
+    val bearer = "bearer " + (token \ "access_token").as[String]
+    Server.withRouterFromComponents(
+      play.core.server.ServerConfig(mode = play.api.Mode.Test, address = "127.0.0.1", port = Some(0))
+    ) { components =>
+      import components.defaultActionBuilder
+      {
+        case POST(p"/auth/realms/master/protocol/openid-connect/token") =>
+          defaultActionBuilder { request =>
+            val expected = Map(
+              "client_id"     -> Seq("admin-cli"),
+              "client_secret" -> Seq("secret"),
+              "grant_type"    -> Seq("client_credentials")
+            )
+            if (request.body.asFormUrlEncoded.contains(expected)) Ok(token) else Unauthorized
+          }
+        case GET(p"/auth/admin/realms/test/users" ? q"username=$name") =>
+          defaultActionBuilder { request =>
+            if (!request.headers.get("Authorization").contains(bearer)) Unauthorized
+            else
+              name match {
+                case "ravram"   => Ok(Json.parse(readTestResourceFile("keycloak_student.json")))
+                case "lwmadmin" => Ok(Json.parse(readTestResourceFile("keycloak_employee.json")))
+                case _          => Ok(Json.arr())
+              }
+          }
+      }
+    } { port =>
+      val config = KeycloakApiConfig(s"http://127.0.0.1:$port", "test", "admin-cli", "secret")
+      test(new KeycloakApiService(config, app.injector.instanceOf(classOf[WSClient]), app.actorSystem.dispatcher))
+    }
+  }
 
   "A KeycloakApiService" should {
 
@@ -70,11 +105,11 @@ class KeycloakApiServiceSpec
       employee.registrationId shouldBe None
     }
 
-    "authenticate to admin-cli" in {
+    "authenticate to admin-cli" in withKeycloak { service =>
       async(service.authenticate)(assertBearerToken)
     }
 
-    "fetch a student" in {
+    "fetch a student" in withKeycloak { service =>
       val user: User =
         Student(
           "ravram",
@@ -92,7 +127,7 @@ class KeycloakApiServiceSpec
 
           u shouldBe user
           student.systemId shouldBe "inf001"
-          student.campusId shouldBe "avram_"
+          student.campusId shouldBe "avram"
           student.email shouldBe "foo@foo.com"
           student.lastname shouldBe "Avram"
           student.firstname shouldBe "Robert"
@@ -101,7 +136,7 @@ class KeycloakApiServiceSpec
       }
     }
 
-    "fetch an employee" in {
+    "fetch an employee" in withKeycloak { service =>
       val user: User =
         Employee("lwmadmin", "fake", "fake", "fake", "fake", UUID.randomUUID())
 

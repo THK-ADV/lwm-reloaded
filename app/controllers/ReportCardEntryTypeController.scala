@@ -30,8 +30,7 @@ class ReportCardEntryTypeController @Inject() (
     val abstractDao: ReportCardEntryTypeDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
-) extends AbstractCRUDController[
-      ReportCardEntryTypeProtocol,
+) extends AbstractQueryController[
       ReportCardEntryTypeTable,
       ReportCardEntryTypeDb,
       ReportCardEntryType
@@ -47,17 +46,15 @@ class ReportCardEntryTypeController @Inject() (
       int: Option[Int]
   )
 
-  private def batchReads: Reads[BatchUpdateRequest] = Json.reads[BatchUpdateRequest]
+  private val batchReads: Reads[BatchUpdateRequest] = Json.reads[BatchUpdateRequest]
 
   protected implicit override val writes: Writes[ReportCardEntryType] = ReportCardEntryType.writes
-
-  protected implicit override val reads: Reads[ReportCardEntryTypeProtocol] = ReportCardEntryTypeProtocol.reads
 
   def updateFrom(course: String, id: String) =
     restrictedContext(course)(Update).asyncAction(log { request =>
       (for {
         uuid     <- id.uuidF
-        protocol <- Future.fromTry(parseJson(request))
+        protocol <- Future.fromTry(parseJson[ReportCardEntryTypeProtocol](request))
         _        <- abstractDao.updateFields(uuid, protocol.bool, protocol.int)
       } yield ReportCardEntryType(
         protocol.entryType,
@@ -72,20 +69,13 @@ class ReportCardEntryTypeController @Inject() (
       for {
         lid <- labwork.uuidF
         p   <- Future.fromTry(parseJson(request)(using batchReads))
-        res <-
-          if (p.bool.isDefined)
-            abstractDao.updateFields(p.users, p.assignmentEntry, lid, p.entryType, p.bool.get)
-          else if (p.int.isDefined)
-            abstractDao.updateFields(p.users, p.assignmentEntry, lid, p.entryType, p.int.get)
-          else
-            Future.failed(new Throwable("either bool or int must be set"))
+        res <- (p.bool, p.int) match {
+          case (Some(value), _) => abstractDao.updateFields(p.users, p.assignmentEntry, lid, p.entryType, value)
+          case (_, Some(value)) => abstractDao.updateFields(p.users, p.assignmentEntry, lid, p.entryType, value)
+          case _                => Future.failed(new Throwable("either bool or int must be set"))
+        }
       } yield Created(Json.toJson(res))
     }
-
-  protected override def toDbModel(
-      protocol: ReportCardEntryTypeProtocol,
-      existingId: Option[UUID]
-  ): ReportCardEntryTypeDb = ???
 
   protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
     case Update => SecureBlock(restrictionId, List(CourseManager, CourseEmployee, CourseAssistant))

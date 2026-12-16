@@ -6,7 +6,6 @@ import java.util.UUID
 import database.SemesterDb
 import database.SemesterTable
 import models.Semester
-import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
 
@@ -44,6 +43,4 @@ final class AbstractSemesterDaoSpec extends AbstractDaoSpec[SemesterTable, Semes
   protected override val lwmAtom: Semester = dbEntity.toUniqueEntity
 
   protected override val dao: SemesterDao = app.injector.instanceOf(classOf[SemesterDao])
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }

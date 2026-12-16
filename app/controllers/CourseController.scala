@@ -11,7 +11,6 @@ import scala.util.Try
 import dao._
 import database.CourseDb
 import database.CourseTable
-import models.Course
 import models.CourseLike
 import models.CourseProtocol
 import play.api.libs.json.Reads
@@ -84,9 +83,6 @@ final class CourseController @Inject() (
       case (`lecturerAttribute`, l)      => l.makeUserFilter
       case _                             => Failure(new Throwable(s"Unknown attribute $attribute"))
     }
-
-  private def toCourseDb(c: Course) =
-    CourseDb(c.label, c.description, c.abbreviation, c.lecturer, c.semesterIndex, id = c.id)
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case Get    => PartialSecureBlock(List(EmployeeRole, StudentRole))

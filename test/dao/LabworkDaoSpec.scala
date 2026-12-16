@@ -4,7 +4,6 @@ import java.util.UUID
 
 import database._
 import models._
-import play.api.inject.guice.GuiceableModule
 import slick.dbio.Effect.Write
 
 final class LabworkDaoSpec
@@ -14,8 +13,6 @@ final class LabworkDaoSpec
   import slick.jdbc.PostgresProfile.api._
 
   protected override val dao: LabworkDao = app.injector.instanceOf(classOf[LabworkDao])
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
   protected override def name: String = "labwork"
 

@@ -42,16 +42,6 @@ case class ReportCardEntry(
   override def studentId = student
 }
 
-case class ReportCardEntryProtocol(
-    student: UUID,
-    labwork: UUID,
-    label: String,
-    date: LocalDate,
-    start: LocalTime,
-    end: LocalTime,
-    room: UUID
-)
-
 case class ReportCardEntryAtom(
     student: User,
     labwork: Labwork,
@@ -83,10 +73,6 @@ object ReportCardEntry {
       .and((JsPath \ "entryTypes").writeSet[ReportCardEntryType](using ReportCardEntryType.writes))
       .and((JsPath \ "assignmentIndex").write[Int])
       .and((JsPath \ "id").write[UUID])(Tuple.fromProductTyped[ReportCardEntry])
-}
-
-object ReportCardEntryProtocol {
-  implicit val reads: Reads[ReportCardEntryProtocol] = Json.reads[ReportCardEntryProtocol]
 }
 
 object ReportCardEntryAtom {

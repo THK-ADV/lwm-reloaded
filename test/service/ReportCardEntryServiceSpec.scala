@@ -100,6 +100,18 @@ final class ReportCardEntryServiceSpec extends AnyWordSpec with TestBaseDefiniti
       )
     }
 
+    "preserve student order and assign chronologically across group changes" in {
+      val labwork                        = UUID.randomUUID()
+      val first                          = UUID.randomUUID()
+      val second                         = UUID.randomUUID()
+      def slot(day: Int, members: UUID*) =
+        scheduleEntry(9, 10, 2019, 1, day, Group(day.toString, labwork, members.toSet))
+      val entries = List(slot(4, first), slot(3, second), slot(2, first, second), slot(1))
+      val cards   = generateReportCardEntries(toAtom(entries, labwork), assignmentEntries(2).reverse).success.value
+      cards.map(c => (c.student, c.assignmentIndex, c.date.getDayOfMonth)) shouldBe
+        Seq((first, 0, 2), (first, 1, 4), (second, 0, 2), (second, 1, 3))
+    }
+
     "lift reportCardEntries by increasing assignmentIndex" in {
       def isSame(x: ReportCardEntry, index: Int, label: String) =
         x.label == label && x.assignmentIndex == index

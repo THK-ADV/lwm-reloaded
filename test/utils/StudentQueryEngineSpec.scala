@@ -7,7 +7,6 @@ import dao.AbstractDaoSpec.populateStudents
 import dao.UserDao
 import database.DegreeTable
 import database.UserTable
-import play.api.inject.guice.GuiceableModule
 import utils.student_query_engine.Expression._
 import utils.student_query_engine.Key
 import utils.student_query_engine.Operator._
@@ -25,8 +24,6 @@ class StudentQueryEngineSpec extends PostgresDbSpec {
       TableQuery[DegreeTable].forceInsertAll(degrees),
       TableQuery[UserTable].forceInsertAll(populateEmployees(10) ::: populateStudents(20)(degrees))
     )
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 
   "A StudentQueryEngineSpec" should {
     "filter students by a given lastname" in {

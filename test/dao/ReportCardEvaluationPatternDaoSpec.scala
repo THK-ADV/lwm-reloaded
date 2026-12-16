@@ -4,7 +4,6 @@ import java.util.UUID
 
 import database._
 import models.ReportCardEvaluationPattern
-import play.api.inject.guice.GuiceableModule
 import slick.dbio.DBIO
 import slick.jdbc.PostgresProfile.api._
 import slick.lifted.TableQuery
@@ -43,6 +42,4 @@ final class ReportCardEvaluationPatternDaoSpec
 
   protected override val dao: ReportCardEvaluationPatternDao =
     app.injector.instanceOf(classOf[ReportCardEvaluationPatternDao])
-
-  protected override def bindings: Seq[GuiceableModule] = Seq.empty
 }
