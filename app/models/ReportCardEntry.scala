@@ -59,6 +59,31 @@ case class ReportCardEntryAtom(
   override def studentId = student.id
 }
 
+/** An entry to append to the report cards of a labwork. */
+case class ReportCardEntryDescription(
+    label: String,
+    date: LocalDate,
+    start: LocalTime,
+    end: LocalTime,
+    room: UUID,
+    entryTypes: Set[String]
+)
+
+/** What a student has achieved in a labwork. */
+case class ReportCardSummary(
+    systemId: String,
+    lastname: String,
+    firstname: String,
+    registrationId: String,
+    attendances: Int,
+    certificates: Int,
+    bonus: Int
+)
+
+object ReportCardEntryDescription {
+  implicit val reads: Reads[ReportCardEntryDescription] = Json.reads[ReportCardEntryDescription]
+}
+
 object ReportCardEntry {
 
   implicit val writes: Writes[ReportCardEntry] =

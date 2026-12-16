@@ -5,67 +5,58 @@ import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import scala.util.Try
 
-import controllers.helper.TimeRangeTableFilter
 import dao._
-import dao.helper.TableFilter.labworkFilter
 import database.ReportCardEntryDb
 import database.ReportCardEntryTable
 import models._
-import play.api.libs.json.JsObject
-import play.api.libs.json.JsValue
-import play.api.libs.json.Json
-import play.api.libs.json.Reads
 import play.api.libs.json.Writes
 import play.api.mvc.ControllerComponents
 import security.LWMRole._
 import security.SecurityActionChain
-import service._
 import service.sheet.FileStreamResult
 import service.sheet.ReportCardEntryExport
-import service.ReportCardEntryService.ReportCardEntryDescription
-
-object ReportCardEntryController {
-  lazy val studentAttribute  = "student"
-  lazy val courseAttribute   = "course"
-  lazy val labworkAttribute  = "labwork"
-  lazy val roomAttribute     = "room"
-  lazy val semesterAttribute = "semester"
-
-  implicit val writes2: Writes[(ReportCardEntryLike, Set[ReportCardRescheduledLike])] =
-    (o: (ReportCardEntryLike, Set[ReportCardRescheduledLike])) => {
-      val entry = Json.obj("entry" -> Json.toJson(o._1))
-      if (o._2.isEmpty) entry else entry + ("reschedules" -> Json.toJson(o._2))
-    }
-}
+import utils.Ops.whenNonEmpty
+import utils.Ops.OptionOps
 
 @Singleton
 final class ReportCardEntryController @Inject() (
     cc: ControllerComponents,
     val authorityDao: AuthorityDao,
-    val service: ReportCardEntryService,
+    val abstractDao: ReportCardEntryDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
-) extends AbstractQueryController[ReportCardEntryTable, ReportCardEntryDb, ReportCardEntryLike](
-      cc
-    )
-    with TimeRangeTableFilter[ReportCardEntryTable]
+) extends AbstractQueryController[ReportCardEntryTable, ReportCardEntryDb, ReportCardEntryLike](cc)
     with FileStreamResult {
-
-  import controllers.ReportCardEntryController._
-  import utils.date.DateTimeJsonFormatter._
 
   protected implicit override val writes: Writes[ReportCardEntryLike] = ReportCardEntryLike.writes
 
-  def getForStudent(student: String) =
+  /** Students only see their own report card, which is why the student is taken from the token. */
+  def ownFrom(labwork: String) =
     contextFrom(Get).asyncAction { request =>
-      all(NonSecureBlock)(request.appending(studentAttribute -> Seq(student)))
+      (for {
+        labworkId <- labwork.uuidF
+        systemId  <- Future.fromTry(request.systemId.toTry("No User ID found in request"))
+        cards     <- abstractDao.ofStudent(systemId, labworkId)
+      } yield cards).rawResult
     }
 
-  def allFrom(course: String) =
-    restrictedContext(course)(GetAll).asyncAction { request =>
-      all(NonSecureBlock)(request.appending(courseAttribute -> Seq(course)))
+  def studentsFrom(course: String, labwork: String) =
+    restrictedContext(course)(GetAll).asyncAction { _ =>
+      (for {
+        courseId  <- course.uuidF
+        labworkId <- labwork.uuidF
+        students  <- abstractDao.studentsOf(courseId, labworkId)
+      } yield students).rawResult
+    }
+
+  def statisticsFrom(course: String, semester: String) =
+    restrictedContext(course)(GetAll).asyncAction { _ =>
+      (for {
+        courseId   <- course.uuidF
+        semesterId <- semester.uuidF
+        statistics <- abstractDao.statistics(courseId, semesterId)
+      } yield statistics).rawResult(semester)
     }
 
   def fromScheduleEntry(course: String, scheduleEntry: String) =
@@ -73,92 +64,64 @@ final class ReportCardEntryController @Inject() (
       (for {
         courseId        <- course.uuidF
         scheduleEntryId <- scheduleEntry.uuidF
-        participants    <- service.dao.participantsOf(courseId, scheduleEntryId)
+        participants    <- abstractDao.participantsOf(courseId, scheduleEntryId)
       } yield participants).rawResult
-    }
-
-  def invalidateFrom(course: String, labwork: String) =
-    restrictedContext(course)(Delete).asyncAction { _ =>
-      labwork.uuidF
-        .flatMap(service.dao.invalidateByLabwork)
-        .map(_.map(_.toUniqueEntity))
-        .jsonResult
-    }
-
-  def createFrom(course: String, labwork: String) =
-    restrictedContext(course)(Create).asyncAction { _ =>
-      labwork.uuidF
-        .flatMap(service.generate)
-        .jsonResult
-    }
-
-  def countFrom(course: String, labwork: String) =
-    restrictedContext(course)(GetAll).asyncAction { _ =>
-      course.uuidF
-        .zip(labwork.uuidF)
-        .flatMap(t => service.dao.numberOfStudents(t._1, t._2))
-        .jsonResult
     }
 
   def rescheduleCandidates(course: String, semester: String) =
     restrictedContext(course)(GetAll).asyncAction { _ =>
       (for {
-        cid        <- course.uuidF
-        sid        <- semester.uuidF
-        candidates <- service.rescheduleCandidates(cid, sid)
-      } yield candidates.map {
-        case (date, start, end, room, members) =>
-          Json.obj(
-            "date"    -> date,
-            "start"   -> start,
-            "end"     -> end,
-            "room"    -> room,
-            "members" -> members
-          )
-      }).jsonResult
+        courseId   <- course.uuidF
+        semesterId <- semester.uuidF
+        candidates <- abstractDao.rescheduleCandidates(courseId, semesterId)
+      } yield candidates).rawResult
+    }
+
+  def countFrom(course: String, labwork: String) =
+    restrictedContext(course)(GetAll).asyncAction { _ =>
+      (for {
+        courseId  <- course.uuidF
+        labworkId <- labwork.uuidF
+        students  <- abstractDao.numberOfStudents(courseId, labworkId)
+      } yield students).jsonResult
+    }
+
+  def createFrom(course: String, labwork: String) =
+    restrictedContext(course)(Create).asyncAction { _ =>
+      (for {
+        courseId  <- course.uuidF
+        labworkId <- labwork.uuidF
+        students  <- abstractDao.createFromSchedule(courseId, labworkId)
+      } yield students).jsonResult
     }
 
   def extend(course: String, labwork: String) =
-    restrictedContext(course)(Create).asyncAction { implicit request =>
-      implicit val reads: Reads[ReportCardEntryDescription] = Json.reads[ReportCardEntryDescription]
-
+    restrictedContext(course)(Create).asyncAction { request =>
       (for {
-        descriptions <- Future.fromTry(parseJson[List[ReportCardEntryDescription]](request))
-        labworkId    <- labwork.uuidF
-        atomic = isAtomic(default = true)
-        cards <- service.extendBy(labworkId, descriptions, atomic)
+        entries   <- Future.fromTry(parseJson[List[ReportCardEntryDescription]](request))
+        courseId  <- course.uuidF
+        labworkId <- labwork.uuidF
+        cards     <- abstractDao.extend(courseId, labworkId, entries)
+      } yield cards).jsonResult
+    }
+
+  def invalidateFrom(course: String, labwork: String) =
+    restrictedContext(course)(Delete).asyncAction { _ =>
+      (for {
+        courseId  <- course.uuidF
+        labworkId <- labwork.uuidF
+        cards     <- abstractDao.invalidateOf(courseId, labworkId)
       } yield cards).jsonResult
     }
 
   def renderStatSheet(course: String, labwork: String) =
     restrictedContext(course)(Create).asyncAction { _ =>
-      import utils.Ops.whenNonEmpty
-
       for {
+        courseId  <- course.uuidF
         labworkId <- labwork.uuidF
-        allCards  <- whenNonEmpty(abstractDao.get(List(labworkFilter(labworkId))))(() => "no report cards found")
-        allCards0 = allCards.map(_.asInstanceOf[ReportCardEntryAtom]).toList
-        labwork   = allCards0.head.labwork
-        sheet     = ReportCardEntryExport.createSheet(allCards0, labwork)
-      } yield toResult(sheet)
+        rows      <- whenNonEmpty(abstractDao.summaries(courseId, labworkId))(() => "no report cards found")
+      } yield toResult(ReportCardEntryExport.createSheet(rows.map(_._2), rows.head._1))
     }
-
-  protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] = {
-    import ReportCardEntryController._
-    import dao.helper.TableFilter.semesterFilter
-
-    (attribute, value) match {
-      case (`studentAttribute`, s)  => s.makeUserFilter
-      case (`courseAttribute`, c)   => c.makeCourseFilter
-      case (`labworkAttribute`, l)  => l.makeLabworkFilter
-      case (`roomAttribute`, r)     => r.makeRoomFilter
-      case (`semesterAttribute`, s) => s.uuid.map(semesterFilter)
-      case _                        => makeTimeRangeFilter(attribute, value)
-    }
-  }
-
-  protected override val abstractDao: AbstractDao[ReportCardEntryTable, ReportCardEntryDb, ReportCardEntryLike] =
-    service.dao
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case Get => PartialSecureBlock(List(StudentRole))
@@ -167,7 +130,6 @@ final class ReportCardEntryController @Inject() (
 
   protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
     case Create | Delete => SecureBlock(restrictionId, List(CourseManager))
-    case Update          => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
     case GetAll          => SecureBlock(restrictionId, List(CourseManager, CourseEmployee, CourseAssistant))
     case _               => PartialSecureBlock(List(God))
   }

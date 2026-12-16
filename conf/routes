@@ -88,17 +88,18 @@ GET           /blacklists/:id                                                  c
 DELETE        /blacklists/:id                                                  controllers.BlacklistController.invalidate(id)
 
 # ReportCardEntry 
-GET           /reportCardEntries/student/:s                                    controllers.ReportCardEntryController.getForStudent(s)
+GET           /labworks/:l/reportCard                                          controllers.ReportCardEntryController.ownFrom(l)
 
 # ReportCardEntry restricted
 POST          /courses/:c/labworks/:l/reportCardEntries                        controllers.ReportCardEntryController.createFrom(c, l)
 POST          /courses/:c/labworks/:l/reportCardEntries/extend                 controllers.ReportCardEntryController.extend(c, l)
 GET           /courses/:c/labworks/:l/reportCardEntries/sheet                  controllers.ReportCardEntryController.renderStatSheet(c, l)
-GET           /courses/:c/reportCardEntries                                    controllers.ReportCardEntryController.allFrom(c)
-GET           /courses/:c/reportCardEntries/scheduleEntry/:sid                 controllers.ReportCardEntryController.fromScheduleEntry(c, sid)
-GET           /courses/:c/rescheduleCandidates/semesters/:sid                  controllers.ReportCardEntryController.rescheduleCandidates(c, sid)
+GET           /courses/:c/labworks/:l/reportCardEntries/students               controllers.ReportCardEntryController.studentsFrom(c, l)
 GET           /courses/:c/labworks/:l/reportCardEntries/count                  controllers.ReportCardEntryController.countFrom(c, l)
 DELETE        /courses/:c/labworks/:l/reportCardEntries                        controllers.ReportCardEntryController.invalidateFrom(c, l)
+GET           /courses/:c/semesters/:s/reportCardEntries/statistics            controllers.ReportCardEntryController.statisticsFrom(c, s)
+GET           /courses/:c/reportCardEntries/scheduleEntry/:sid                 controllers.ReportCardEntryController.fromScheduleEntry(c, sid)
+GET           /courses/:c/rescheduleCandidates/semesters/:sid                  controllers.ReportCardEntryController.rescheduleCandidates(c, sid)
 
 # ReportCardEntryType 
 PUT           /courses/:c/reportCardEntryTypes/:id                             controllers.ReportCardEntryTypeController.updateFrom(c, id)
@@ -107,16 +108,10 @@ PUT           /courses/:c/labworks/:l/reportCardEntryTypes                     c
 # ReportCardRescheduled restricted
 POST          /courses/:c/reportCardReschedules                                controllers.ReportCardRescheduledController.createFrom(c)
 
-# ReportCardEvaluation 
-GET           /reportCardEvaluations/student/:s                                controllers.ReportCardEvaluationController.get(s)
-
 # ReportCardEvaluation restricted
 POST          /courses/:c/labworks/:l/reportCardEvaluations                    controllers.ReportCardEvaluationController.createFrom(c, l)
 GET           /courses/:c/labworks/:l/reportCardEvaluations                    controllers.ReportCardEvaluationController.allFrom(c, l)
 GET           /courses/:c/labworks/:l/reportCardEvaluations/sheet              controllers.ReportCardEvaluationController.renderEvaluationSheet(c, l)
-PUT           /courses/:c/labworks/:l/reportCardEvaluations/:id                controllers.ReportCardEvaluationController.updateFrom(c, l, id)
-DELETE        /courses/:c/labworks/:l/reportCardEvaluations                    controllers.ReportCardEvaluationController.invalidateFromLabwork(c, l)
-DELETE        /courses/:c/labworks/:l/students/:s/reportCardEvaluations        controllers.ReportCardEvaluationController.invalidateFromStudent(c, l, s)
 
 # ReportCardEvaluationPattern 
 POST          /courses/:c/reportCardEvaluationPatterns                         controllers.ReportCardEvaluationPatternController.createFrom(c)
@@ -148,8 +143,8 @@ PUT           /usersSync/:id                                                   c
 PUT           /usersSync                                                       controllers.UserSyncController.syncAll()
 
 # Annotations restricted
-POST          /courses/:c/annotations                                          controllers.AnnotationController.createFrom(c)
 GET           /courses/:c/reportCardEntries/:id/annotations                    controllers.AnnotationController.fromReportCardEntry(c, id)
+POST          /courses/:c/annotations                                          controllers.AnnotationController.createFrom(c)
 PUT           /courses/:c/annotations/:id                                      controllers.AnnotationController.updateFrom(c, id)
 DELETE        /courses/:c/annotations/:id                                      controllers.AnnotationController.invalidateFrom(c, id)
 

@@ -49,7 +49,6 @@ class Module(environment: Environment, implicit val config: Configuration) exten
     bind(classOf[KeycloakApiConfig]).toProvider(classOf[KeycloakApiConfigProvider])
 
     bindSingleton(classOf[AssignmentEntryService], classOf[AssignmentEntryServiceImpl])
-    bindSingleton(classOf[ReportCardEntryService], classOf[ReportCardEntryServiceImpl])
     bindSingleton(classOf[SecurityActionChain], classOf[SecurityActionChainImpl])
   }
 

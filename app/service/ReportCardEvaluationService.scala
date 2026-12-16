@@ -4,7 +4,6 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 import models._
-import models.helper.EvaluationProperty
 
 object ReportCardEvaluationService {
 
@@ -17,73 +16,6 @@ object ReportCardEvaluationService {
       labwork: UUID
   )(entryType: String, boolean: Boolean, int: Int): ReportCardEvaluation =
     ReportCardEvaluation(student, labwork, entryType, boolean, int, LocalDateTime.now)
-
-  private def evaluate(
-      student: UUID,
-      cards: List[ReportCardEntryLike],
-      patterns: List[ReportCardEvaluationPattern],
-      labwork: UUID
-  ): List[ReportCardEvaluation] = {
-    val eval = freshEval(student, labwork)
-
-    patterns.map { pattern =>
-      val counts = count(cards, pattern.entryType, pattern.property)
-      eval(pattern.entryType, counts >= pattern.min, counts)
-    }
-  }
-
-  def count(cards: List[ReportCardEntryLike], entryType: String, property: EvaluationProperty): Int =
-    property match {
-      case EvaluationProperty.BoolBased =>
-        cards
-          .count(_.entryTypes.exists(e => e.entryType == entryType && e.bool.contains(true)))
-      case EvaluationProperty.IntBased =>
-        cards.iterator
-          .filter(_.entryTypes.exists(_.entryType == entryType))
-          .flatMap(_.entryTypes.map(_.int))
-          .sum
-    }
-
-  def deltas(
-      oldEvals: List[ReportCardEvaluationLike],
-      newEvals: List[ReportCardEvaluation]
-  ): List[ReportCardEvaluation] =
-    newEvals.foldLeft(List.empty[ReportCardEvaluation]) {
-      case (list, newEval) =>
-        oldEvals
-          .find(_.label == newEval.label)
-          .fold(list.+:(newEval)) {
-            case abort if abort.int == FastForwardValue || abort.int == FireValue =>
-              list
-            case oldEval if oldEval.bool != newEval.bool || oldEval.int != newEval.int =>
-              list.+:(newEval.copy(id = oldEval.id))
-            case _ =>
-              list
-          }
-    }
-
-  def evaluateDeltas(
-      reportCardEntries: List[ReportCardEntryLike],
-      patterns: List[ReportCardEvaluationPattern],
-      existing: List[ReportCardEvaluationLike]
-  ): List[ReportCardEvaluation] = {
-    val byStudent = existing.groupBy(_.studentId)
-    reportCardEntries
-      .groupBy(_.studentId)
-      .iterator
-      .flatMap {
-        case (student, cards) =>
-          val evaluations = evaluate(student, cards, patterns, cards.head.labworkId)
-          byStudent.get(student).fold(evaluations)(deltas(_, evaluations))
-      }
-      .toList
-  }
-
-  def evaluate(
-      reportCardEntries: List[ReportCardEntryLike],
-      patterns: List[ReportCardEvaluationPattern]
-  ): List[ReportCardEvaluation] =
-    evaluateDeltas(reportCardEntries, patterns, List.empty)
 
   def fastForwardStudent(student: UUID, labwork: UUID): List[ReportCardEvaluation] =
     ReportCardEntryType.all.map(t => freshEval(student, labwork)(t.entryType, boolean = true, FastForwardValue)).toList

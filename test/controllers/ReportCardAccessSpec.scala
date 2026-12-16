@@ -31,8 +31,9 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
   private val mine    = labworks.head
   private val foreign = labworks.find(_.course != mine.course).get
 
-  private val manager = employees(1)
-  private val owner   = students.head
+  private val manager  = employees(1)
+  private val owner    = students.head
+  private val stranger = students(1)
 
   private val myCard      = card(mine)
   private val foreignCard = card(foreign)
@@ -80,6 +81,15 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
     Json.obj("labwork" -> labwork, "entryType" -> "Testat", "min" -> 2, "property" -> "bool")
 
   "The report card endpoints" should {
+
+    "show students only their own report card" in {
+      val own = send(owner, GET, s"/labworks/${mine.id}/reportCard")
+      status(own) shouldBe OK
+      (contentAsJson(own) \ 0 \ "entry" \ "id").as[UUID] shouldBe myCard.id
+      contentAsJson(send(stranger, GET, s"/labworks/${mine.id}/reportCard")) shouldBe Json.arr()
+      status(send(owner, GET, s"/courses/${mine.course}/labworks/${mine.id}/reportCardEntries/students")) shouldBe
+        FORBIDDEN
+    }
 
     "only change elements of the course" in {
       def requests(course: UUID, labwork: UUID, card: ReportCardEntryDb, entryType: ReportCardEntryTypeDb) =
@@ -131,7 +141,8 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
       TableQuery[LabworkTable].forceInsertAll(labworks),
       TableQuery[RoleTable].forceInsertAll(roles),
       TableQuery[AuthorityTable].forceInsertAll(
-        List(AuthorityDb(manager.id, role(CourseManager), Some(mine.course)))
+        AuthorityDb(manager.id, role(CourseManager), Some(mine.course)) ::
+          List(owner, stranger).map(s => AuthorityDb(s.id, role(StudentRole)))
       ),
       TableQuery[ReportCardEntryTable].forceInsertAll(List(myCard, foreignCard)),
       TableQuery[ReportCardEntryTypeTable].forceInsertAll(List(myType, foreignType)),

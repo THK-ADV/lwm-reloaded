@@ -5,22 +5,18 @@ import java.time.LocalDate
 
 import scala.util.Try
 
-import models.helper.EvaluationProperty
-import models.Labwork
-import models.ReportCardEntryAtom
-import models.ReportCardEntryType
-import models.Student
+import models.ReportCardSummary
 import org.apache.commons.io.output.ByteArrayOutputStream
 import org.apache.poi.ss.usermodel.IndexedColors
 
 object ReportCardEntryExport extends DefaultExportTemplate {
 
-  def createSheet(cards: List[ReportCardEntryAtom], labwork: Labwork): Try[ByteArrayOutputStream] = {
+  def createSheet(summaries: Seq[ReportCardSummary], labwork: String): Try[ByteArrayOutputStream] = {
     val sheet = Sheet(
-      s"Detailierte Praktikumsergebnisse für ${labwork.label}",
+      s"Detailierte Praktikumsergebnisse für $labwork",
       header(labwork),
       rowHeader(),
-      content(cards),
+      content(summaries),
       defaultFooter()
     )
     SheetService.createSheet(sheet)(_ => ())
@@ -29,8 +25,8 @@ object ReportCardEntryExport extends DefaultExportTemplate {
   private def today(): String =
     LocalDate.now.format(DateTimeFormatter.ofPattern("dd.MM.yy"))
 
-  private def header(labwork: Labwork): SheetHeader =
-    SheetHeader(labwork.label, "", today())
+  private def header(labwork: String): SheetHeader =
+    SheetHeader(labwork, "", today())
 
   private def rowHeader(): RowHeader = {
     import Fraction._
@@ -51,31 +47,18 @@ object ReportCardEntryExport extends DefaultExportTemplate {
     )
   }
 
-  private def content(cards: List[ReportCardEntryAtom]): List[List[Row]] = {
-    import service.ReportCardEvaluationService.count
-    cards
-      .groupBy(_.student.id)
-      .values
-      .toList
-      .sortBy(s => (s.head.student.lastname, s.head.student.firstname))
-      .zipWithIndex
-      .map {
-        case (cards, index) =>
-          val student = cards.head.student.asInstanceOf[Student]
-          val atts    = count(cards, ReportCardEntryType.Attendance.entryType, EvaluationProperty.BoolBased)
-          val certs   = count(cards, ReportCardEntryType.Certificate.entryType, EvaluationProperty.BoolBased)
-          val bonus   = count(cards, ReportCardEntryType.Bonus.entryType, EvaluationProperty.IntBased)
-
-          List(
-            Row((index + 1).toString),
-            Row(student.systemId),
-            Row(student.lastname),
-            Row(student.firstname),
-            Row(student.registrationId),
-            Row(atts.toString),
-            Row(certs.toString),
-            Row(bonus.toString),
-          )
-      }
-  }
+  private def content(summaries: Seq[ReportCardSummary]): List[List[Row]] =
+    summaries.iterator.zipWithIndex.map {
+      case (summary, index) =>
+        List(
+          Row((index + 1).toString),
+          Row(summary.systemId),
+          Row(summary.lastname),
+          Row(summary.firstname),
+          Row(summary.registrationId),
+          Row(summary.attendances.toString),
+          Row(summary.certificates.toString),
+          Row(summary.bonus.toString),
+        )
+    }.toList
 }
