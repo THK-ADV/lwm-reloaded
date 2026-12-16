@@ -6,9 +6,12 @@ import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
+import dao.helper.JsonSql
 import dao.helper.TableFilter
 import database._
 import models._
+import security.CurrentUser
+import security.Grant
 import security.LWMRole._
 import slick.dbio.Effect
 import slick.jdbc.PostgresProfile.api._
@@ -20,13 +23,24 @@ object AuthorityDao extends TableFilter[AuthorityTable] {
 
   def roleFilter(role: UUID): TableFilterPredicate = _.role === role
 
-  def roleLabelFilter(label: String): TableFilterPredicate = _.roleFk.filter(_.label === label).exists
+  /** What lwm-ui needs to know about an authority. Basic roles have no course. */
+  private val authorityJson =
+    s"""json_strip_nulls(json_build_object('id', a."ID", 'user', ${JsonSql.person("u")},
+       |  'role', json_build_object('label', r."LABEL"),
+       |  'course', case when c."ID" is not null then
+       |    json_build_object('id', c."ID", 'abbreviation', c."ABBREVIATION") end))""".stripMargin
+
+  private val validAuthorities =
+    """from "AUTHORITIES" a
+      |join "USERS" u on u."ID" = a."USER"
+      |join "ROLES" r on r."ID" = a."ROLE"
+      |left join "COURSES" c on c."ID" = a."COURSE"
+      |where a."INVALIDATED" is null""".stripMargin
 }
 
 trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, AuthorityLike] {
 
   import AuthorityDao._
-  import dao.helper.TableFilter.systemIdFilter
   import dao.helper.TableFilter.userFilter
 
   override val tableQuery: TableQuery[AuthorityTable] = TableQuery[AuthorityTable]
@@ -35,15 +49,6 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, AuthorityLik
 
   def isAdmin(user: UUID): Future[Boolean] =
     db.run(filterValidOnly(a => a.user === user && a.hasRole(Admin.label)).exists.result)
-
-  def isCourseManager(user: UUID): FixedSqlAction[Boolean, NoStream, Effect.Read] = {
-    val query = for {
-      q <- tableQuery if q.user === user && q.course.isDefined
-      r <- q.roleFk if r.label === CourseManager.label
-    } yield q
-
-    filterValidOnly(query).exists.result
-  }
 
   def deleteCourseManagerQuery(course: CourseDb): FixedSqlAction[Int, NoStream, Effect.Write] = {
     filterValidOnly { a =>
@@ -63,9 +68,9 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, AuthorityLik
     } yield created
   }
 
-  def deleteAuthorityIfNotBasic(id: UUID): Future[AuthorityDb] = {
+  def deleteFromCourse(course: UUID, id: UUID): Future[AuthorityDb] = {
     val query = for {
-      q <- tableQuery if q.isValid && q.id === id
+      q <- tableQuery if q.isValid && q.id === id && courseFilter(course)(q)
       r <- q.roleFk if !isBasicRole(r)
     } yield q
 
@@ -74,7 +79,7 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, AuthorityLik
       case None            =>
         DBIO.failed(
           new Throwable(
-            s"The user associated with $id have to remain with at least one basic role, namely ${StudentRole.label} or ${EmployeeRole.label}"
+            s"$id is not an authority of the course, or its user has to remain with at least one basic role, namely ${StudentRole.label} or ${EmployeeRole.label}"
           )
         )
     }
@@ -100,8 +105,56 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, AuthorityLik
     deleteAssociatedAuthorities(oldCourse).zip(createAssociatedAuthorities(newCourse)).transactionally
   }
 
-  def authoritiesFor(systemId: String): Future[Seq[Authority]] = {
-    db.run(filterBy(List(systemIdFilter(systemId))).result.map(_.map(_.toUniqueEntity)))
+  /**
+   * The user with the given system id and their valid roles, or `None` without any. System ids are compared
+   * case-insensitively. Should two users share one, all roles count and the exact match is preferred as the identity.
+   */
+  def currentUser(systemId: String): Future[Option[CurrentUser]] = {
+    import JsonSql._
+    import database.LwmPostgresProfile.api._
+
+    val query = sql"""
+      select u."ID", r."LABEL", a."COURSE" from "USERS" u
+      join "AUTHORITIES" a on a."USER" = u."ID" and a."INVALIDATED" is null
+      join "ROLES" r on r."ID" = a."ROLE" and r."INVALIDATED" is null
+      where lower(u."SYSTEM_ID") = lower($systemId)
+      order by u."SYSTEM_ID" = $systemId desc
+    """.as[(UUID, String, Option[UUID])]
+
+    db.run(query).map(rows => rows.headOption.map(r => CurrentUser(r._1, rows.map(r => Grant(r._2, r._3)))))
+  }
+
+  def ofUser(user: UUID): Future[RawJson] = {
+    import JsonSql._
+    import database.LwmPostgresProfile.api._
+
+    db.run(sql"""
+      select coalesce(json_agg(#$authorityJson), '[]') #$validAuthorities and a."USER" = $user
+    """.as[RawJson].head)
+  }
+
+  def ofCourse(course: UUID): Future[RawJson] = {
+    import JsonSql._
+    import database.LwmPostgresProfile.api._
+
+    db.run(sql"""
+      select coalesce(json_agg(#$authorityJson), '[]') #$validAuthorities and a."COURSE" = $course
+    """.as[RawJson].head)
+  }
+
+  /** Only course related roles can be assigned within a course. */
+  def createInCourse(course: UUID, user: UUID, role: UUID): Future[RawJson] = {
+    import JsonSql._
+
+    val authority = AuthorityDb(user, role, Some(course))
+    val action    = for {
+      assignable <- roleDao.filterValidOnly(r => r.id === role && RoleDao.courseRelated(r)).exists.result
+      _          <- if (assignable) DBIO.unit else DBIO.failed(new Throwable(s"role $role is not related to a course"))
+      _          <- createQuery(authority)
+      json       <- sql"""select #$authorityJson #$validAuthorities and a."ID" = ${authority.id}""".as[RawJson].head
+    } yield json
+
+    db.run(action.transactionally)
   }
 
   protected override def shouldUpdate(existing: AuthorityDb, toUpdate: AuthorityDb): Boolean = {

@@ -79,6 +79,9 @@ trait ResultOps {
   implicit class RawResult(val future: Future[RawJson]) {
     def rawResult(implicit executor: ExecutionContext): Future[Result] =
       future.map(Ok(_)).recover(recoverBadRequest())
+
+    def rawCreated(implicit executor: ExecutionContext): Future[Result] =
+      future.map(Created(_)).recover(recoverBadRequest())
   }
 
   implicit class OptionalRawResult(val future: Future[Option[RawJson]]) {

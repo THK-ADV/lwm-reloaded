@@ -3,6 +3,7 @@ package controllers.helper
 import auth.UserToken
 import play.api.libs.typedmap.TypedKey
 import play.api.mvc.Request
+import security.CurrentUser
 
 trait RequestOps {
 
@@ -23,10 +24,16 @@ trait RequestOps {
     def userToken: Option[UserToken] = request.attrs.get(RequestOps.UserToken)
 
     def systemId: Option[String] = userToken.map(_.systemId)
+
+    def withCurrentUser(user: CurrentUser): Request[A] = request.addAttr(RequestOps.CurrentUser, user)
+
+    /** Defined for every request which passed a secured action. */
+    def currentUser: Option[CurrentUser] = request.attrs.get(RequestOps.CurrentUser)
   }
 
 }
 
 object RequestOps {
-  val UserToken = TypedKey.apply[UserToken]("userToken")
+  val UserToken   = TypedKey.apply[UserToken]("userToken")
+  val CurrentUser = TypedKey.apply[CurrentUser]("currentUser")
 }

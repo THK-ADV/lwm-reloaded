@@ -6,8 +6,6 @@ import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import scala.util.Failure
-import scala.util.Success
 import scala.util.Try
 
 import controllers.helper.RequestOps
@@ -24,16 +22,9 @@ import models.UserProtocol.EmployeeProtocol
 import models.UserProtocol.StudentProtocol
 import play.api.libs.json._
 import play.api.mvc.ControllerComponents
+import play.api.mvc.Result
 import security.LWMRole._
 import security.SecurityActionChain
-
-object UserController {
-  lazy val statusAttribute    = "status"
-  lazy val degreeAttribute    = "degree"
-  lazy val systemIdAttribute  = "systemId"
-  lazy val firstnameAttribute = "firstname"
-  lazy val lastnameAttribute  = "lastname"
-}
 
 @Singleton
 final class UserController @Inject() (
@@ -44,27 +35,12 @@ final class UserController @Inject() (
     implicit val ctx: ExecutionContext
 ) extends AbstractCRUDController[UserProtocol, UserTable, UserDb, User](cc) {
 
-  import UserController._
-  import dao.UserDao._
   import utils.Ops._
 
   protected implicit override val writes: Writes[User] = User.writes
 
   protected implicit override val reads: Reads[UserProtocol] =
     UserProtocol.reads
-
-  protected override def makeTableFilter(
-      attribute: String,
-      value: String
-  ): Try[TableFilterPredicate] =
-    (attribute, value) match {
-      case (`statusAttribute`, s)    => LdapUserStatus(s).map(statusFilter)
-      case (`degreeAttribute`, d)    => d.uuid.map(enrollmentFilter)
-      case (`systemIdAttribute`, s)  => Success(systemIdFilter(s))
-      case (`firstnameAttribute`, f) => Success(firstnameFilter(f))
-      case (`lastnameAttribute`, l)  => Success(lastnameFilter(l))
-      case _                         => Failure(new Throwable(s"Unknown attribute $attribute"))
-    }
 
   protected override def toDbModel(
       protocol: UserProtocol,
@@ -187,20 +163,12 @@ final class UserController @Inject() (
 
       for {
         text <- request.body.asText.toFuture
-        campusIds = text.split("\n").foldLeft(List.empty[String]) {
-          case (xs, x) => x.toLowerCase :: xs
-        }
+        campusIds = lines(text).map(_.toLowerCase)
         users <- abstractDao.getByCampusIds(campusIds)
       } yield {
-        val (found, notFound) =
-          campusIds.foldLeft((List.empty[User], List.empty[String])) {
-            case ((found, notFound), cid) =>
-              users.find(_.campusId == cid) match {
-                case Some(user) => (user :: found, notFound)
-                case None       => (found, cid :: notFound)
-              }
-          }
-        val foundJs =
+        val byCampusId        = users.groupMapReduce(_.campusId.toLowerCase)(identity)((first, _) => first)
+        val (notFound, found) = campusIds.partitionMap(id => byCampusId.get(id).toRight(id))
+        val foundJs           =
           if (map.contains("systemId")) Json.toJson(found.map(_.systemId))
           else Json.toJson(found)
 
@@ -211,78 +179,56 @@ final class UserController @Inject() (
       }
     }
 
+  /** Expects one `lastname,firstname` per line. */
   def resolveStudentsByName() =
     contextFrom(Update).asyncAction { request =>
       for {
         text <- request.body.asText.toFuture
-        students = text.split("\n").map { name =>
-          val names = name.split(",")
-          (names.head.trim, names.last.trim)
+        names = lines(text).map { line =>
+          val parts = line.split(",")
+          (parts.head.trim, parts.last.trim)
         }
-        users <- abstractDao.get(
-          List(statusFilter(LdapUserStatus.StudentStatus)),
-          atomic = false
+        students <- abstractDao.studentsByLastname(names.map(_._1))
+      } yield {
+        val byName              = students.groupBy(s => (s.lastname, s.firstname))
+        val (unknown, known)    = names.partitionMap(name => byName.get(name).toRight(name))
+        val (unique, ambiguous) = known.partition(_.size == 1)
+
+        ok(
+          "gmids"      -> unique.flatten.map(_.systemId).mkString(","),
+          "duplicates" -> Json.toJson(ambiguous.flatten),
+          "unknown"    -> Json.toJson(unknown.map((lastname, firstname) => s"$lastname,$firstname"))
         )
-        (gmids, duplicates, unknown) = students.foldLeft(
-          (List.empty[String], List.empty[User], List.empty[String])
-        ) {
-          case ((found, duplicates, unknown), (lastname, firstname)) =>
-            users
-              .filter(s => s.lastname == lastname && s.firstname == firstname)
-              .toList match {
-              case h :: Nil =>
-                (h.systemId :: found, duplicates, unknown)
-              case h :: t =>
-                (found, (h :: duplicates) ::: t, unknown)
-              case Nil =>
-                (found, duplicates, s"$lastname,$firstname" :: unknown)
-            }
-        }
-      } yield ok(
-        "gmids"      -> gmids.mkString(","),
-        "duplicates" -> Json.toJson(duplicates),
-        "unknown"    -> Json.toJson(unknown)
-      )
+      }
     }
+
+  private def lines(text: String): List[String] = text.linesIterator.map(_.trim).filter(_.nonEmpty).toList
 
   def buddies(degree: UUID) =
-    Action.async { request =>
-      val newRequest = request.appending(
-        UserController.statusAttribute -> Seq("student"),
-        UserController.degreeAttribute -> Seq(degree.toString)
-      )
-      allWithFilter { (filter, defaults) =>
-        abstractDao
-          .get(filter, defaults.atomic, defaults.valid, defaults.lastModified)
-          .map(_.map(u => (u.id, u.systemId)))
-          .jsonResult {
-            case (id, systemId) =>
-              Json.obj("id" -> id, "systemId" -> systemId)
-          }
-      }(using newRequest)
-    }
+    PartialSecureBlock(List(StudentRole)).asyncAction(_ => abstractDao.buddies(degree).rawResult)
 
-  def allFrom(course: String) =
-    restrictedContext(course)(GetAll).asyncAction { request =>
-      super.all(NonSecureBlock)(request)
-    }
+  def overview() =
+    contextFrom(GetAll).asyncAction(_ => abstractDao.overview().rawResult)
 
-  def allStudentsRestricted(course: String) =
+  def people(status: List[String], degree: Option[UUID]) =
+    contextFrom(GetAll).asyncAction(_ => findPeople(status, degree))
+
+  def peopleFrom(course: String, status: List[String], degree: Option[UUID]) =
+    restrictedContext(course)(GetAll).asyncAction(_ => findPeople(status, degree))
+
+  private def findPeople(status: List[String], degree: Option[UUID]): Future[Result] =
+    (for {
+      status <- Future.fromTry(Try(status.map(LdapUserStatus(_).get)))
+      people <- abstractDao.people(status, degree)
+    } yield people).rawResult
+
+  /** The students of every course the current user is related to. */
+  def studentsFrom(course: String) =
     restrictedContext(course)(Get).asyncAction { request =>
       (for {
-        id <- Future.fromTry(
-          request.systemId.toTry("No User ID found in request")
-        )
-        auths <- authorityDao.authoritiesFor(id)
-        courses = auths.filter(_.course.isDefined).map(_.course.get)
-        users <- abstractDao.get(
-          List(
-            UserDao.statusFilter(LdapUserStatus.StudentStatus),
-            UserDao.applicationInCourseFilter(courses)
-          ),
-          atomic = false
-        )
-      } yield users).jsonResult
+        user     <- request.currentUser.toFuture
+        students <- abstractDao.studentsOf(user.courses)
+      } yield students).rawResult
     }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {

@@ -5,87 +5,68 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
-import scala.util.Failure
-import scala.util.Success
-import scala.util.Try
+import scala.concurrent.Future
 
-import dao._
-import database.AuthorityDb
-import database.AuthorityTable
-import models._
-import play.api.libs.json.Reads
-import play.api.libs.json.Writes
-import play.api.mvc.Action
-import play.api.mvc.AnyContent
+import controllers.helper.JsonParser
+import controllers.helper.RequestOps
+import controllers.helper.ResultOps
+import controllers.helper.SecureControllerContext
+import controllers.helper.Secured
+import dao.AuthorityDao
+import logger.AccessLoggingAction.log
+import models.AuthorityProtocol
+import play.api.mvc.AbstractController
 import play.api.mvc.ControllerComponents
 import security.LWMRole._
 import security.SecurityActionChain
-
-object AuthorityController {
-  lazy val userAttribute      = "user"
-  lazy val courseAttribute    = "course"
-  lazy val roleAttribute      = "role"
-  lazy val roleLabelAttribute = "roleLabel"
-  lazy val systemIdAttribute  = "systemId"
-}
+import utils.Ops.OptionOps
 
 @Singleton
 final class AuthorityController @Inject() (
     cc: ControllerComponents,
-    val abstractDao: AuthorityDao,
+    val authorityDao: AuthorityDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
-) extends AbstractCRUDController[AuthorityProtocol, AuthorityTable, AuthorityDb, AuthorityLike](cc) {
+) extends AbstractController(cc)
+    with Secured
+    with SecureControllerContext
+    with ResultOps
+    with RequestOps
+    with JsonParser {
 
-  import controllers.AuthorityController._
-  import dao.helper.TableFilter.systemIdFilter
-  import dao.helper.TableFilter.userFilter
-  import dao.AuthorityDao._
-
-  protected implicit override val writes: Writes[AuthorityLike] = AuthorityLike.writes
-
-  protected implicit override val reads: Reads[AuthorityProtocol] = AuthorityProtocol.reads
-
-  implicit override val authorityDao: AuthorityDao = abstractDao
-
-  def createFrom(course: String) =
-    restrictedContext(course)(Create).asyncAction { request =>
-      create(NonSecureBlock)(request)
-    }
-
-  def invalidateFrom(course: String, id: String): Action[AnyContent] =
-    restrictedContext(course)(Delete).asyncAction { _ =>
+  /** The authorities of the current user. */
+  def own() =
+    contextFrom(Get).asyncAction { request =>
       (for {
-        uuid    <- id.uuidF
-        deleted <- abstractDao.deleteAuthorityIfNotBasic(uuid)
-      } yield deleted.toUniqueEntity).jsonResult
+        user        <- request.currentUser.toFuture
+        authorities <- authorityDao.ofUser(user.id)
+      } yield authorities).rawResult
     }
 
-  protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] =
-    (attribute, value) match {
-      case (`userAttribute`, user)           => user.uuid.map(userFilter)
-      case (`courseAttribute`, course)       => course.uuid.map(courseFilter)
-      case (`roleAttribute`, role)           => role.uuid.map(roleFilter)
-      case (`roleLabelAttribute`, roleLabel) => Success(roleLabelFilter(roleLabel))
-      case (`systemIdAttribute`, systemId)   => Success(systemIdFilter(systemId))
-      case _                                 => Failure(new Throwable(s"Unknown attribute $attribute"))
-    }
+  def allFrom(course: UUID) =
+    restrictedContext(course.toString)(GetAll).asyncAction(_ => authorityDao.ofCourse(course).rawResult)
 
-  protected override def toDbModel(protocol: AuthorityProtocol, existingId: Option[UUID]): AuthorityDb =
-    AuthorityDb(
-      protocol.user,
-      protocol.role,
-      protocol.course,
-      id = existingId.getOrElse(UUID.randomUUID)
-    )
+  def createFrom(course: UUID) =
+    restrictedContext(course.toString)(Create).asyncAction(log { request =>
+      (for {
+        protocol <- Future.fromTry(parseJson[AuthorityProtocol](request))
+        created  <- authorityDao.createInCourse(course, protocol.user, protocol.role)
+      } yield created).rawCreated
+    })
+
+  def deleteFrom(course: UUID, id: UUID) =
+    restrictedContext(course.toString)(Delete).asyncAction(log { _ =>
+      authorityDao.deleteFromCourse(course, id).map(_.toUniqueEntity).jsonResult
+    })
 
   protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+    case GetAll          => SecureBlock(restrictionId, List(CourseAssistant, CourseEmployee, CourseManager))
     case Create | Delete => SecureBlock(restrictionId, List(CourseManager))
     case _               => PartialSecureBlock(List(God))
   }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
-    case GetAll | Get => PartialSecureBlock(List(StudentRole, EmployeeRole))
-    case _            => PartialSecureBlock(List(God))
+    case Get => PartialSecureBlock(List(StudentRole, EmployeeRole))
+    case _   => PartialSecureBlock(List(God))
   }
 }

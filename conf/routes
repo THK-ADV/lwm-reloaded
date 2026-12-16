@@ -49,12 +49,12 @@ DELETE        /semesters/:id                                                   c
 GET           /courses/:c/roles                                                controllers.RoleController.allFrom(c)
 
 # Authority 
-GET           /authorities                                                     controllers.AuthorityController.all()
-GET           /authorities/:id                                                 controllers.AuthorityController.get(id)
+GET           /authorities                                                     controllers.AuthorityController.own()
 
 # Authority restricted
-POST          /courses/:c/authorities                                          controllers.AuthorityController.createFrom(c)
-DELETE        /courses/:c/authorities/:id                                      controllers.AuthorityController.invalidateFrom(c, id)
+GET           /courses/:c/authorities                                          controllers.AuthorityController.allFrom(c: java.util.UUID)
+POST          /courses/:c/authorities                                          controllers.AuthorityController.createFrom(c: java.util.UUID)
+DELETE        /courses/:c/authorities/:id                                      controllers.AuthorityController.deleteFrom(c: java.util.UUID, id: java.util.UUID)
 
 # LabworkApplications 
 POST          /labworkApplications                                             controllers.LabworkApplicationController.create()
@@ -157,10 +157,11 @@ DELETE        /courses/:c/assignmentEntries/:id                                c
 POST          /users                                                           controllers.UserController.createFromToken()
 POST          /users/resolveByName                                             controllers.UserController.resolveStudentsByName()
 POST          /users/byCampusIds                                               controllers.UserController.getByCampusIds()
-GET           /users                                                           controllers.UserController.all()
+GET           /users                                                           controllers.UserController.overview()
+GET           /users/people                                                    controllers.UserController.people(status: List[String], degree: Option[java.util.UUID])
 GET           /users/buddies/:degree                                           controllers.UserController.buddies(degree: java.util.UUID)
-GET           /courses/:c/users                                                controllers.UserController.allFrom(c)
-GET           /courses/:c/users/students                                       controllers.UserController.allStudentsRestricted(c)
+GET           /courses/:c/users                                                controllers.UserController.peopleFrom(c, status: List[String], degree: Option[java.util.UUID])
+GET           /courses/:c/users/students                                       controllers.UserController.studentsFrom(c)
 GET           /labworks/:labwork/users/:user/buddies/:buddy                    controllers.UserController.buddy(labwork, user, buddy)
 GET           /users/:id                                                       controllers.UserController.get(id)
 PUT           /users/:id                                                       controllers.UserController.update(id)

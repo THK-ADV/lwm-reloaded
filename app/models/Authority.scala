@@ -18,7 +18,7 @@ case class AuthorityAtom(user: User, role: Role, course: Option[CourseAtom], id:
   override def courseId = course.map(_.id)
 }
 
-case class AuthorityProtocol(user: UUID, role: UUID, course: Option[UUID] = None)
+case class AuthorityProtocol(user: UUID, role: UUID)
 
 object Authority {
   implicit val writes: Writes[Authority] = Json.writes[Authority]

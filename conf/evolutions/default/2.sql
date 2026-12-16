@@ -28,6 +28,8 @@ CREATE INDEX IF NOT EXISTS "TIMETABLE_ENTRY_SUPERVISOR_TIMETABLE_ENTRY_idx" ON "
 
 -- Every request resolves the authorities of the token's system id, compared case-insensitively.
 CREATE INDEX IF NOT EXISTS "USERS_SYSTEM_ID_idx" ON "USERS" (lower("SYSTEM_ID"));
+-- Without statistics on the expression, the planner expects many matches and reads all authorities.
+ANALYZE "USERS";
 
 -- !Downs
 
