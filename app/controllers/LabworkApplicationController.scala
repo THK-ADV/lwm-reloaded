@@ -19,7 +19,6 @@ import dao.helper.TableFilter.userFilter
 import dao.AuthorityDao
 import dao.LabworkApplicationDao
 import dao.LabworkScope
-import dao.UserDao
 import database.LabworkApplicationDb
 import database.LabworkApplicationTable
 import models.LabworkApplicationProtocol
@@ -43,7 +42,6 @@ final class LabworkApplicationController @Inject() (
     cc: ControllerComponents,
     val authorityDao: AuthorityDao,
     applicationDao: LabworkApplicationDao,
-    userDao: UserDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
 ) extends AbstractController(cc)
@@ -91,12 +89,7 @@ final class LabworkApplicationController @Inject() (
         )
     }
 
-  private def userId(request: Request[AnyContent]): Future[UUID] =
-    for {
-      systemId <- Future.fromTry(request.systemId.toTry("No User ID found in request"))
-      student  <- userDao.db.run(userDao.userId(systemId))
-      id       <- Future.fromTry(student.toTry("No Student ID found in request"))
-    } yield id
+  private def userId(request: Request[AnyContent]): Future[UUID] = request.currentUser.toFuture.map(_.id)
 
   // Course members
 

@@ -2,11 +2,8 @@ package controllers
 
 import java.util.UUID
 
-import scala.concurrent.Future
-
 import auth.OAuthAuthorization
-import auth.UserToken
-import auth.VerifiedToken
+import base.HeaderAuthorization
 import base.PostgresDbSpec
 import dao.AbstractDaoSpec
 import dao.AuthorityDao
@@ -15,16 +12,8 @@ import database._
 import play.api.inject.bind
 import play.api.libs.json.JsObject
 import play.api.libs.json.Json
-import play.api.mvc.Request
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
-
-private class HeaderAuthorization extends OAuthAuthorization {
-  def authorized[R](request: Request[R]): Future[VerifiedToken] = {
-    val id = request.headers("User")
-    Future.successful(UserToken("", "", "", id, id, "", "", None, None))
-  }
-}
 
 /** A student manages the own application and no other. */
 final class LabworkApplicationControllerSpec extends PostgresDbSpec {
@@ -67,7 +56,7 @@ final class LabworkApplicationControllerSpec extends PostgresDbSpec {
   }
 
   private def send(method: String, path: String, user: UserDb, body: Option[JsObject] = None) = {
-    val request = FakeRequest(method, path).withHeaders("User" -> user.systemId)
+    val request = FakeRequest(method, path).withHeaders("X-User" -> user.systemId)
     route(app, body.fold(request.withJsonBody(Json.obj()))(request.withJsonBody(_))).get
   }
 

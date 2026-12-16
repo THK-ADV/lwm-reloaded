@@ -2,11 +2,8 @@ package controllers
 
 import java.util.UUID
 
-import scala.concurrent.Future
-
 import auth.OAuthAuthorization
-import auth.UserToken
-import auth.VerifiedToken
+import base.HeaderAuthorization
 import base.PostgresDbSpec
 import database._
 import database.helper.LdapUserStatus._
@@ -15,7 +12,6 @@ import play.api.libs.json.JsArray
 import play.api.libs.json.JsObject
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
-import play.api.mvc.Request
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import security.LWMRole
@@ -301,12 +297,4 @@ class CourseAccessSpec extends PostgresDbSpec {
       runAsyncSequence(TableQuery[UserTable].filter(_.id === namesake.id).delete)
     }
   }
-}
-
-private class HeaderAuthorization extends OAuthAuthorization {
-  def authorized[R](request: Request[R]): Future[VerifiedToken] =
-    request.headers.get("X-User") match {
-      case Some(id) => Future.successful(UserToken("", "", "", id, id, "", "", None, None))
-      case None     => Future.failed(new Throwable("no token"))
-    }
 }
