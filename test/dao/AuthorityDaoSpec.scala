@@ -366,7 +366,24 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       )
     }
 
-    "never combine the roles of users whose system ids differ in case only" in {
+    "take user and roles from one record if a system id occurs twice" in {
+      val first  = UserDb("twice" + UUID.randomUUID, "", "", "", "", EmployeeStatus, None, None, id = new UUID(0, 1))
+      val second = first.copy(id = new UUID(0, 2))
+
+      runAsyncSequence(
+        TableQuery[UserTable].forceInsertAll(List(second, first)),
+        dao.createManyQuery(List(AuthorityDb(second.id, adminRole.id), AuthorityDb(first.id, employeeRole.id)))
+      )
+
+      async(dao.currentUser(first.systemId))(
+        _ shouldBe Some(CurrentUser(first.id, Seq(Grant(EmployeeRole.label, None))))
+      )
+      async(app.injector.instanceOf(classOf[UserDao]).getBySystemId(first.systemId, atomic = false))(
+        _.map(_.id) shouldBe Some(first.id)
+      )
+    }
+
+    "prefer the exact system id over one in a different case" in {
       val lower = UserDb("same" + UUID.randomUUID, "", "", "", "", EmployeeStatus, None, None)
       val upper = lower.copy(systemId = lower.systemId.toUpperCase, id = UUID.randomUUID)
 

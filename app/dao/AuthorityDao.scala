@@ -121,7 +121,7 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, AuthorityLik
       order by u."SYSTEM_ID" = $systemId desc, u."ID"
     """.as[(UUID, String, Option[UUID])]
 
-    // System ids of different users can differ in case only. Never combine the roles of two users.
+    // System ids are not unique. Take user and roles from one record, the same as UserDao.getBySystemId.
     db.run(query).map { rows =>
       rows.headOption.map {
         case (id, _, _) =>

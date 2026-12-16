@@ -175,17 +175,16 @@ final class UserDaoImpl @Inject() (
   }
 
   def getBySystemId(systemId: String, atomic: Boolean): Future[Option[User]] =
-    getByQuery(
-      filterValidOnly(systemIdFilter(systemId)).sortBy(u => (u.systemId === systemId).desc).take(1),
-      atomic
-    ).map(_.headOption)
+    getByQuery(bySystemId(systemId), atomic).map(_.headOption)
 
   def userId(systemId: String): SqlAction[Option[UUID], NoStream, Effect.Read] =
+    bySystemId(systemId).map(_.id).result.headOption
+
+  // System ids are not unique. The same user has to be found every time.
+  private def bySystemId(systemId: String) =
     filterValidOnly(systemIdFilter(systemId))
-      .map(_.id)
+      .sortBy(u => ((u.systemId === systemId).desc, u.id))
       .take(1)
-      .result
-      .headOption
 
   def makeUserModel(
       systemId: String,
