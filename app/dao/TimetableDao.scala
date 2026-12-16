@@ -12,6 +12,7 @@ import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
 import dao.helper.NoEntityFound
 import dao.helper.TableFilter
+import dao.helper.UuidColumn._
 import database._
 import models._
 import models.helper.TimetablePlan
@@ -178,49 +179,44 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
     existing.labwork == toUpdate.labwork
   }
 
-  protected override val databaseExpander
-      : Option[DatabaseExpander[TimetableDb]] = Some(new DatabaseExpander[TimetableDb] {
-    override def expandCreationOf[X <: Effect](
-        entities: TimetableDb*
-    ): jdbc.PostgresProfile.api.DBIOAction[Seq[TimetableDb], jdbc.PostgresProfile.api.NoStream, Effect.Write & Any] = {
-      val timetableEntries = entities.flatMap { timetable =>
-        timetable.entries.map { entry =>
-          TimetableEntryDb(
-            timetable.id,
-            entry.room,
-            entry.supervisor,
-            entry.dayIndex,
-            entry.start.sqlTime,
-            entry.end.sqlTime
-          )
+  protected override val databaseExpander: Option[DatabaseExpander[TimetableDb]] = Some(
+    new DatabaseExpander[TimetableDb] {
+
+      override def expandCreationOf(entities: Seq[TimetableDb]) = {
+        val timetableEntries = entities.flatMap { timetable =>
+          timetable.entries.map { entry =>
+            TimetableEntryDb(
+              timetable.id,
+              entry.room,
+              entry.supervisor,
+              entry.dayIndex,
+              entry.start.sqlTime,
+              entry.end.sqlTime
+            )
+          }
         }
+
+        DBIO.seq(
+          timetableEntryQuery ++= timetableEntries,
+          timetableEntrySupervisorQuery ++= timetableEntries.flatMap { entry =>
+            entry.supervisor.map(supervisor => TimetableEntrySupervisor(entry.id, supervisor))
+          },
+          timetableBlacklistQuery ++= entities.flatMap(t => t.localBlacklist.map(bl => TimetableBlacklist(t.id, bl)))
+        )
       }
 
-      for {
-        _ <- timetableEntryQuery ++= timetableEntries
-        _ <- timetableEntrySupervisorQuery ++= timetableEntries.flatMap { entry =>
-          entry.supervisor.map(supervisor => TimetableEntrySupervisor(entry.id, supervisor))
-        }
-        _ <- timetableBlacklistQuery ++= entities.flatMap(t => t.localBlacklist.map(bl => TimetableBlacklist(t.id, bl)))
-      } yield entities
+      override def expandDeleteOf(entities: Seq[TimetableDb]) = {
+        val ids              = entities.map(_.id)
+        val timetableEntries = timetableEntryQuery.filter(_.timetable.isAnyOf(ids))
+
+        DBIO.seq(
+          timetableEntrySupervisorQuery.filter(_.timetableEntry in timetableEntries.map(_.id)).delete,
+          timetableEntries.delete,
+          timetableBlacklistQuery.filter(_.timetable.isAnyOf(ids)).delete
+        )
+      }
     }
-
-    override def expandDeleteOf(entity: TimetableDb) = {
-      val timetableEntries = timetableEntryQuery.filter(_.timetable === entity.id).map(_.id)
-
-      for {
-        _ <- timetableEntrySupervisorQuery.filter(_.timetableEntry in timetableEntries).delete
-        _ <- timetableEntryQuery.filter(_.id in timetableEntries).delete
-        _ <- timetableBlacklistQuery.filter(_.timetable === entity.id).delete
-      } yield entity
-    }
-
-    override def expandUpdateOf(entity: TimetableDb) =
-      for {
-        d <- expandDeleteOf(entity)
-        c <- expandCreationOf(d)
-      } yield c.head
-  })
+  )
 
   protected override val schemas: List[PostgresProfile.DDL] = List(
     tableQuery.schema,

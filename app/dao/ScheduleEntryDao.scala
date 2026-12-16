@@ -9,6 +9,7 @@ import scala.concurrent.Future
 
 import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
+import dao.helper.UuidColumn._
 import database._
 import models._
 import models.genesis.RivalEntry
@@ -265,23 +266,14 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
 
   protected override val databaseExpander: Option[DatabaseExpander[ScheduleEntryDb]] = Some(
     new DatabaseExpander[ScheduleEntryDb] {
-      override def expandCreationOf[E <: Effect](entities: ScheduleEntryDb*) =
-        for {
-          _ <- scheduleEntrySupervisorQuery ++= entities.flatMap { e =>
-            e.supervisor.map(u => ScheduleEntrySupervisor(e.id, u))
-          }
-        } yield entities
 
-      override def expandDeleteOf(entity: ScheduleEntryDb) =
-        for {
-          _ <- scheduleEntrySupervisorQuery.filter(_.scheduleEntry === entity.id).delete
-        } yield entity
+      override def expandCreationOf(entities: Seq[ScheduleEntryDb]) =
+        scheduleEntrySupervisorQuery ++= entities.flatMap { e =>
+          e.supervisor.map(u => ScheduleEntrySupervisor(e.id, u))
+        }
 
-      override def expandUpdateOf(entity: ScheduleEntryDb) =
-        for {
-          d <- expandDeleteOf(entity)
-          c <- expandCreationOf(d)
-        } yield c.head
+      override def expandDeleteOf(entities: Seq[ScheduleEntryDb]) =
+        scheduleEntrySupervisorQuery.filter(_.scheduleEntry.isAnyOf(entities.map(_.id))).delete
     }
   )
 

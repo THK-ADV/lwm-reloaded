@@ -1,6 +1,5 @@
 package dao.helper
 
-import java.sql.Timestamp
 import java.time.LocalDateTime
 import java.util.UUID
 
@@ -24,41 +23,38 @@ trait Invalidated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] 
 
   final def invalidateMany(ids: List[UUID]): Future[List[DbModel]] = db.run(invalidateManyQuery(ids))
 
-  final def invalidateManyQuery(ids: List[UUID]) = DBIO.sequence(ids.map(invalidateSingle(_)))
+  /** Invalidates all entities or none of them. Fails if an id is unknown, already invalid or repeated. */
+  final def invalidateManyQuery(ids: List[UUID]): DBIOAction[List[DbModel], NoStream, Effect.All] =
+    (for {
+      found <- filterValidOnly(byIds(ids)).result
+      _     <- if (found.sizeCompare(ids) == 0) invalidateRows(found) else DBIO.failed(NoEntityFound)
+      byId = found.iterator.map(e => e.id -> e).toMap
+    } yield ids.map(byId)).transactionally
 
-  final def invalidateSingle(id: UUID, now: Timestamp = LocalDateTime.now.timestamp) = {
-    invalidateSingle0(filterValidOnly(_.id === id), now)
-  }
+  final def invalidateSingle(id: UUID): DBIOAction[DbModel, NoStream, Effect.All] =
+    invalidateSingleQuery(filterValidOnly(_.id === id))
 
-  final def invalidateSingleQuery(query: Query[T, DbModel, Seq], now: Timestamp = LocalDateTime.now.timestamp) = {
-    invalidateSingle0(query, now)
+  final def invalidateSingleQuery(query: Query[T, DbModel, Seq]): DBIOAction[DbModel, NoStream, Effect.All] =
+    query.exactlyOne(entity => invalidateRows(Seq(entity)).map(_ => entity)).transactionally
+
+  /** Has to run in a transaction. Fails if an entity was invalidated since it was read. */
+  protected final def invalidateRows(entities: Seq[DbModel]): DBIOAction[Any, NoStream, Effect.Write] = {
+    val now = LocalDateTime.now.timestamp
+
+    for {
+      updated <- filterValidOnly(byIds(entities.map(_.id)))
+        .map(t => (t.lastModified, t.invalidated))
+        .update((now, Some(now)))
+      _ <- if (updated == entities.size) expand(_.expandDeleteOf(entities)) else DBIO.failed(NoEntityFound)
+    } yield ()
   }
 
   final def deleteHardQuery(id: UUID): FixedSqlAction[Int, NoStream, Effect.Write] =
     deleteManyHardQuery(List(id))
 
   final def deleteManyHardQuery(ids: List[UUID]): FixedSqlAction[Int, NoStream, Effect.Write] =
-    tableQuery.filter(_.id.inSet(ids)).delete
+    byIds(ids).delete
 
   final def deleteHard(ids: List[UUID]): Future[Int] =
     db.run(deleteManyHardQuery(ids))
-
-  private def invalidateSingle0(query: Query[T, DbModel, Seq], now: Timestamp) = {
-    val singleQuery = query.exactlyOne { toDelete =>
-      for {
-        _ <- query.map(f => (f.lastModified, f.invalidated)).update((now, Some(now)))
-      } yield toDelete
-    }
-
-    val expandableQuery = databaseExpander.fold {
-      singleQuery
-    } { expander =>
-      for {
-        q <- singleQuery
-        e <- expander.expandDeleteOf(q)
-      } yield e
-    }
-
-    expandableQuery.transactionally
-  }
 }

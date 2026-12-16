@@ -8,6 +8,7 @@ import scala.concurrent.Future
 
 import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
+import dao.helper.UuidColumn._
 import database._
 import models._
 import models.helper.Applicant
@@ -204,29 +205,12 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
 
   protected override val databaseExpander: Option[DatabaseExpander[LabworkApplicationDb]] = Some(
     new DatabaseExpander[LabworkApplicationDb] {
-      override def expandCreationOf[X <: Effect](
-          entities: LabworkApplicationDb*
-      ): jdbc.PostgresProfile.api.DBIOAction[Seq[
-        LabworkApplicationDb
-      ], jdbc.PostgresProfile.api.NoStream, Effect.Write & Any] = {
-        val friends = entities.flatMap(l => l.friends.map(f => LabworkApplicationFriend(l.id, f)))
 
-        for {
-          _ <- lappFriendQuery ++= friends
-        } yield entities
-      }
+      override def expandCreationOf(entities: Seq[LabworkApplicationDb]) =
+        lappFriendQuery ++= entities.flatMap(l => l.friends.map(f => LabworkApplicationFriend(l.id, f)))
 
-      override def expandDeleteOf(entity: LabworkApplicationDb) =
-        for {
-          _ <- lappFriendQuery.filter(_.labworkApplication === entity.id).delete
-        } yield entity
-
-      override def expandUpdateOf(entity: LabworkApplicationDb) = {
-        for {
-          d <- expandDeleteOf(entity)
-          c <- expandCreationOf(d)
-        } yield c.head
-      }
+      override def expandDeleteOf(entities: Seq[LabworkApplicationDb]) =
+        lappFriendQuery.filter(_.labworkApplication.isAnyOf(entities.map(_.id))).delete
     }
   )
 
@@ -235,14 +219,10 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
     lappFriendQuery.schema
   )
 
-  override def createQuery(entity: LabworkApplicationDb) = { // TODO this is business logic, which normally belongs to a service class
-    if (entity.friends.contains(entity.applicant))
-      DBIO.failed(
-        new Throwable(s"user with id ${entity.applicant} can't be an applicant and friend for this own application")
-      )
-    else
-      super.createQuery(entity)
-  }
+  protected override def rejection(entity: LabworkApplicationDb): Option[Throwable] =
+    Option.when(entity.friends.contains(entity.applicant))(
+      new Throwable(s"user with id ${entity.applicant} can't be an applicant and friend for this own application")
+    )
 }
 
 final class LabworkApplicationDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext)

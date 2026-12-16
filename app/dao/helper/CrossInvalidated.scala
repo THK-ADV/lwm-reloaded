@@ -16,10 +16,10 @@ trait CrossInvalidated[T <: Table[DbModel] & UniqueTable & LabworkIdTable, DbMod
 
   def invalidateByLabwork(labwork: UUID): Future[List[DbModel]] = {
     val action = for {
-      q <- filterValidOnly(labworkFilter(labwork)).result
-      d <- invalidateManyQuery(q.map(_.id).toList)
-    } yield d
+      found <- filterValidOnly(labworkFilter(labwork)).result
+      _     <- invalidateRows(found)
+    } yield found.toList
 
-    db.run(action)
+    db.run(action.transactionally)
   }
 }

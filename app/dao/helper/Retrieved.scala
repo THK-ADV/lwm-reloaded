@@ -52,7 +52,7 @@ trait Retrieved[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, Lw
       validOnly: Boolean = true,
       sinceLastModified: Option[String] = None
   ): Future[Seq[LwmModel]] =
-    filter(_.id.inSet(ids), atomic, validOnly, sinceLastModified)
+    getByQuery(byIds(ids), atomic, validOnly, sinceLastModified)
 
   final def getSingle(
       id: UUID,
@@ -68,7 +68,7 @@ trait Retrieved[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, Lw
       validOnly: Boolean = true,
       sinceLastModified: Option[String] = None
   ): Future[Option[LwmModel]] =
-    getByQuery(tableQuery.filter(where).take(1), atomic, validOnly, sinceLastModified).map(_.headOption)
+    tableQuery.filter(where).filterBy(validOnly, sinceLastModified).take(1).retrieve(atomic).map(_.headOption)
 
   final def filter(
       where: T => Rep[Boolean],

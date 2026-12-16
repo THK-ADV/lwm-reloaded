@@ -9,6 +9,7 @@ import scala.concurrent.Future
 import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
 import dao.helper.NoEntityFound
+import dao.helper.UuidColumn._
 import database._
 import models._
 import slick.dbio.Effect
@@ -163,26 +164,11 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
   protected override val databaseExpander: Option[DatabaseExpander[AssignmentEntryDb]] = Some(
     new DatabaseExpander[AssignmentEntryDb] {
 
-      override def expandCreationOf[X <: Effect](
-          entities: AssignmentEntryDb*
-      ): DBIOAction[Seq[AssignmentEntryDb], NoStream, Effect.Write & Any] = {
-        for {
-          _ <- assignmentEntryTypeQuery ++= entities.flatMap(_.types)
-        } yield entities
-      }
+      override def expandCreationOf(entities: Seq[AssignmentEntryDb]) =
+        assignmentEntryTypeQuery ++= entities.flatMap(_.types)
 
-      override def expandDeleteOf(entity: AssignmentEntryDb) = {
-        for {
-          _ <- assignmentEntryTypeQuery.filter(_.assignmentEntry === entity.id).delete
-        } yield entity
-      }
-
-      override def expandUpdateOf(entity: AssignmentEntryDb) = {
-        for {
-          d <- expandDeleteOf(entity)
-          c <- expandCreationOf(d)
-        } yield c.head
-      }
+      override def expandDeleteOf(entities: Seq[AssignmentEntryDb]) =
+        assignmentEntryTypeQuery.filter(_.assignmentEntry.isAnyOf(entities.map(_.id))).delete
     }
   )
 

@@ -9,6 +9,7 @@ import scala.concurrent.Future
 import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
 import dao.helper.TableFilter
+import dao.helper.UuidColumn._
 import database._
 import database.LabworkDb
 import database.ReportCardEntryDb
@@ -443,6 +444,24 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
     )
   }
 
+  /** The condition of `existsQuery` for thousands of cards at once. */
+  protected override def existingIds(
+      entities: IndexedSeq[ReportCardEntryDb]
+  ): DBIOAction[Seq[(Int, UUID)], NoStream, Effect.Read] = {
+    import database.LwmPostgresProfile.api._
+    import JsonSql._
+
+    sql"""
+      select k.position::int - 1, r."ID"
+      from unnest(
+        ${entities.map(_.student)}, ${entities.map(_.labwork)}, ${entities.map(_.assignmentIndex)}
+      ) with ordinality k(student, labwork, index, position)
+      join "REPORT_CARD_ENTRY" r
+        on (r."STUDENT", r."LABWORK", r."ASSIGNMENT_INDEX") = (k.student, k.labwork, k.index)
+      where r."INVALIDATED" is null
+    """.as[(Int, UUID)]
+  }
+
   protected override def shouldUpdate(existing: ReportCardEntryDb, toUpdate: ReportCardEntryDb): Boolean = {
     existing.assignmentIndex == toUpdate.assignmentIndex &&
     existing.labwork == toUpdate.labwork &&
@@ -452,22 +471,14 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
   protected override val databaseExpander: Option[DatabaseExpander[ReportCardEntryDb]] = Some(
     new DatabaseExpander[ReportCardEntryDb] {
 
-      override def expandCreationOf[E <: Effect](
-          entities: ReportCardEntryDb*
-      ): DBIOAction[Seq[ReportCardEntryDb], NoStream, Effect.Write & Any] = {
-        for {
-          _ <- entryTypeQuery ++= entities.flatMap(_.entryTypes)
-        } yield entities
-      }
+      override def expandCreationOf(entities: Seq[ReportCardEntryDb]) =
+        entryTypeQuery ++= entities.flatMap(_.entryTypes)
 
-      override def expandDeleteOf(entity: ReportCardEntryDb) = {
-        for {
-          _ <- entryTypeQuery.filter(t => t.reportCardEntry === entity.id).delete
-        } yield entity
-      }
+      override def expandDeleteOf(entities: Seq[ReportCardEntryDb]) =
+        entryTypeQuery.filter(_.reportCardEntry.isAnyOf(entities.map(_.id))).delete
 
-      override def expandUpdateOf(entity: ReportCardEntryDb) =
-        DBIO.successful(entity) // entry only
+      override def expandUpdateOf(entities: Seq[ReportCardEntryDb]) =
+        DBIO.successful(()) // entry only
     }
   )
 

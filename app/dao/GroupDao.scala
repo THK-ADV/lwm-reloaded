@@ -9,6 +9,7 @@ import scala.concurrent.Future
 import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
 import dao.helper.TableFilter
+import dao.helper.UuidColumn._
 import database._
 import models._
 import models.helper.GroupMember
@@ -81,25 +82,16 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, Group] {
   protected override def shouldUpdate(existing: GroupDb, toUpdate: GroupDb): Boolean =
     existing.labwork == toUpdate.labwork && existing.label == toUpdate.label
 
-  protected override val databaseExpander: Option[DatabaseExpander[GroupDb]] = Some(new DatabaseExpander[GroupDb] {
-    override def expandCreationOf[E <: Effect](
-        entities: GroupDb*
-    ): jdbc.PostgresProfile.api.DBIOAction[Seq[GroupDb], jdbc.PostgresProfile.api.NoStream, Effect.Write & Any] =
-      for {
-        _ <- groupMembershipQuery ++= entities.flatMap(g => g.members.map(s => GroupMembership(g.id, s)))
-      } yield entities
+  protected override val databaseExpander: Option[DatabaseExpander[GroupDb]] = Some(
+    new DatabaseExpander[GroupDb] {
 
-    override def expandDeleteOf(entity: GroupDb): DBIOAction[GroupDb, NoStream, Effect.Write] =
-      for {
-        _ <- groupMembershipQuery.filter(_.group === entity.id).delete
-      } yield entity
+      override def expandCreationOf(entities: Seq[GroupDb]) =
+        groupMembershipQuery ++= entities.flatMap(g => g.members.map(s => GroupMembership(g.id, s)))
 
-    override def expandUpdateOf(entity: GroupDb): DBIOAction[GroupDb, NoStream, Effect.Write & Effect.Write] =
-      for {
-        d <- expandDeleteOf(entity)
-        c <- expandCreationOf(d)
-      } yield c.head
-  })
+      override def expandDeleteOf(entities: Seq[GroupDb]) =
+        groupMembershipQuery.filter(_.group.isAnyOf(entities.map(_.id))).delete
+    }
+  )
 
   protected override val schemas: List[PostgresProfile.DDL] = List(
     tableQuery.schema,
