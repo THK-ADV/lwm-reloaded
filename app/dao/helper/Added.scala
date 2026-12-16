@@ -125,6 +125,6 @@ trait Added[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
       }
   }
 
-  private def failWith(error: Option[Throwable]): DBIOAction[Unit, NoStream, Effect] =
+  protected final def failWith(error: Option[Throwable]): DBIOAction[Unit, NoStream, Effect] =
     error.fold[DBIOAction[Unit, NoStream, Effect]](DBIO.successful(()))(DBIO.failed)
 }

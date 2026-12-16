@@ -37,14 +37,14 @@ trait Updated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
   }
 
   private def ensureUpdatable(entities: Seq[DbModel], existing: Seq[DbModel]): DBIOAction[Unit, NoStream, Effect] = {
-    val byId  = existing.iterator.map(e => e.id -> e).toMap
-    val error = entities.iterator.flatMap { entity =>
+    val byId   = existing.iterator.map(e => e.id -> e).toMap
+    val errors = entities.iterator.flatMap { entity =>
       byId.get(entity.id) match {
         case None                                   => Some(NoEntityFound)
         case Some(old) if shouldUpdate(old, entity) => None
         case Some(old)                              => Some(ModelAlreadyExists(entity, old))
       }
     }
-    error.nextOption().fold[DBIOAction[Unit, NoStream, Effect]](DBIO.successful(()))(DBIO.failed)
+    failWith(errors.nextOption())
   }
 }

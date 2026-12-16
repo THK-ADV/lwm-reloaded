@@ -21,12 +21,6 @@ object Ops {
       Writes.at[Seq[A]](p)(using Writes.seq(using w))
   }
 
-  implicit class FutureOps[T](val futures: List[Future[T]])(implicit executionContext: ExecutionContext) {
-
-    def asTrys: Future[List[Try[T]]] =
-      Future.sequence(futures.map(_.transform(Success(_))))
-  }
-
   implicit class OptionOps[A](val option: Option[A]) {
     def toTry(message: String): Try[A] =
       option match {

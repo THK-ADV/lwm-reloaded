@@ -341,6 +341,17 @@ final class BulkWriteSpec extends PostgresDbSpec {
     }
   }
 
+  "Combining two writes" should {
+    "undo the first if the second fails" in {
+      val degree = DegreeDb("label", "combined")
+
+      async(for {
+        _       <- degreeDao.zip(degreeDao.createQuery(degree), DBIO.failed(NoEntityFound)).failed
+        degrees <- degreeDao.get(List(_.id === degree.id))
+      } yield degrees)(_ shouldBe empty)
+    }
+  }
+
   "Reading a single entity" should {
     "not be distracted by an invalid one" in {
       val old     = DegreeDb("old", "unique").copy(invalidated = Some(longAgo))
