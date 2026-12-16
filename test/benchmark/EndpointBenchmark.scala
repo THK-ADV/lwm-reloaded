@@ -277,8 +277,8 @@ object EndpointBenchmark {
     import scala.concurrent.ExecutionContext.Implicits.global
     import slick.jdbc.GetResult
     import slick.jdbc.SetParameter
-    implicit val uuid: GetResult[UUID]       = GetResult(r => r.nextObject().asInstanceOf[UUID])
-    implicit val setUuid: SetParameter[UUID] = SetParameter((id, p) => p.setObject(id, java.sql.Types.OTHER))
+    implicit val uuid: GetResult[UUID]       = GetResult(using r => r.nextObject().asInstanceOf[UUID])
+    implicit val setUuid: SetParameter[UUID] = SetParameter(using (id, p) => p.setObject(id, java.sql.Types.OTHER))
 
     val valid =
       sql"""select s."ID" from "SEMESTERS" s where current_date between s."START" and s."END" and s."INVALIDATED" is null"""
@@ -295,7 +295,7 @@ object EndpointBenchmark {
               and exists (select from "REPORT_CARD_EVALUATION" e where e."LABWORK" = l."ID")
               and exists (select from "REPORT_CARD_EVALUATION_PATTERN" p where p."LABWORK" = l."ID" and p."INVALIDATED" is null)
               group by l."ID" order by (l."SEMESTER" = $semester) desc, count(*) desc, 1 limit 1"""
-          .as[(UUID, UUID, UUID, UUID)](using GetResult(r => (uuid(r), uuid(r), uuid(r), uuid(r))))
+          .as[(UUID, UUID, UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r), uuid(r), uuid(r))))
           .head
       (bigLabwork, bigCourse, bigSemester) <-
         sql"""select l."ID", l."COURSE", l."SEMESTER" from "LABWORK" l
@@ -303,7 +303,7 @@ object EndpointBenchmark {
               where l."INVALIDATED" is null
               and exists (select from "SCHEDULE_ENTRY" s where s."LABWORK" = l."ID" and s."INVALIDATED" is null)
               group by l."ID" order by count(*) desc, 1 limit 1"""
-          .as[(UUID, UUID, UUID)](using GetResult(r => (uuid(r), uuid(r), uuid(r))))
+          .as[(UUID, UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r), uuid(r))))
           .head
       (scheduleEntry, entryCourse) <-
         sql"""select s."ID", l."COURSE" from "SCHEDULE_ENTRY" s join "LABWORK" l on l."ID" = s."LABWORK"
@@ -312,7 +312,7 @@ object EndpointBenchmark {
               and (r."DATE", r."START", r."END", r."ROOM") = (s."DATE", s."START", s."END", s."ROOM")
               where s."INVALIDATED" is null and r."INVALIDATED" is null
               group by 1, 2 order by count(*) desc, 1 limit 1"""
-          .as[(UUID, UUID)](using GetResult(r => (uuid(r), uuid(r))))
+          .as[(UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r))))
           .head
       student <- sql"""select u."ID"::text, u."SYSTEM_ID" from "USERS" u
                        join "REPORT_CARD_ENTRY" r on r."STUDENT" = u."ID" and r."INVALIDATED" is null
@@ -335,7 +335,7 @@ object EndpointBenchmark {
                          join "REPORT_CARD_ENTRY" r on r."ID" = t."REPORT_CARD_ENTRY"
                          join "LABWORK" l on l."ID" = r."LABWORK"
                          where r."LABWORK" = $bigLabwork and t."INVALIDATED" is null order by 1 limit 1"""
-        .as[(UUID, String, UUID)](using GetResult(r => (uuid(r), r.nextString(), uuid(r))))
+        .as[(UUID, String, UUID)](using GetResult(using r => (uuid(r), r.nextString(), uuid(r))))
         .head
       people <- sql"""select "LASTNAME" || ',' || "FIRSTNAME", "CAMPUS_ID" from "USERS" where "STATUS" = 'student'
                       order by "ID" limit 500""".as[(String, String)]
@@ -345,19 +345,22 @@ object EndpointBenchmark {
               and l."ID" <> $labwork and l."ID" <> $bigLabwork
               and l."ID" <> (select "LABWORK" from "SCHEDULE_ENTRY" where "ID" = $scheduleEntry)
               group by l."ID" order by count(*) desc, 1 limit 1"""
-          .as[(UUID, UUID)](using GetResult(r => (uuid(r), uuid(r))))
+          .as[(UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r))))
           .head
-      plannedGroups <- sql"""select g."ID", g."LABEL", (select string_agg("STUDENT"::text, ',') from "GROUP_MEMBERSHIP" m
+      plannedGroups <-
+        sql"""select g."ID", g."LABEL", (select string_agg("STUDENT"::text, ',') from "GROUP_MEMBERSHIP" m
                              where m."GROUP" = g."ID") from "GROUP" g
                              where g."LABWORK" = $plannedLabwork and g."INVALIDATED" is null"""
-        .as[(UUID, String, String)](using GetResult(r => (uuid(r), r.nextString(), r.nextString())))
+          .as[(UUID, String, String)](using GetResult(using r => (uuid(r), r.nextString(), r.nextString())))
       plannedEntries <-
         sql"""select s."DATE"::text, s."START"::text, s."END"::text, s."ROOM", s."GROUP",
               (select string_agg("SUPERVISOR"::text, ',') from "SCHEDULE_ENTRY_SUPERVISOR" v
               where v."SCHEDULE_ENTRY" = s."ID") from "SCHEDULE_ENTRY" s
               where s."LABWORK" = $plannedLabwork and s."INVALIDATED" is null"""
           .as[(String, String, String, UUID, UUID, Option[String])](
-            using GetResult(r => (r.nextString(), r.nextString(), r.nextString(), uuid(r), uuid(r), r.nextStringOption()))
+            using GetResult(
+              using r => (r.nextString(), r.nextString(), r.nextString(), uuid(r), uuid(r), r.nextStringOption())
+            )
           )
       (moved, srcGroup, destGroup) <-
         sql"""with cards as (
@@ -371,7 +374,7 @@ object EndpointBenchmark {
               )
               select a.student, a."GROUP", b."GROUP" from even a join even b on a.n = b.n and a."GROUP" <> b."GROUP"
               order by a.n desc, 2, 3 limit 1"""
-          .as[(String, UUID, UUID)](using GetResult(r => (r.nextString(), uuid(r), uuid(r))))
+          .as[(String, UUID, UUID)](using GetResult(using r => (r.nextString(), uuid(r), uuid(r))))
           .head
       newcomer <- sql"""select u."ID"::text from "USERS" u where u."STATUS" = 'student'
                         and not exists (select from "LABWORKAPPLICATIONS" a where a."APPLICANT" = u."ID")
@@ -383,7 +386,7 @@ object EndpointBenchmark {
               join "LABWORKAPPLICATION_FRIEND" f on f."LABWORKAPPLICATION" = a."ID"
               where a."LABWORK" = $bigLabwork and a."INVALIDATED" is null
               group by 1 order by count(*) desc, 1 limit 1"""
-          .as[(UUID, UUID, String)](using GetResult(r => (uuid(r), uuid(r), r.nextString())))
+          .as[(UUID, UUID, String)](using GetResult(using r => (uuid(r), uuid(r), r.nextString())))
           .head
     } yield {
       def get(uris: String*)    = uris.map((GET, _, None))

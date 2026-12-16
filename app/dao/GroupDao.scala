@@ -68,7 +68,11 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, Group] {
         .on(_.id === _.group)
         .map { case (g, m) => (g, m.map(_.user)) }
         .result
-        .map(_.groupMap(_._1)(_._2).map { case (g, members) => g.copy(members = members.flatten.toSet).toUniqueEntity }.toSeq)
+        .map(
+          _.groupMap(_._1)(_._2)
+            .map { case (g, members) => g.copy(members = members.flatten.toSet).toUniqueEntity }
+            .toSeq
+        )
     )
 
   protected override def existsQuery(entity: GroupDb): Query[GroupTable, GroupDb, Seq] =

@@ -237,11 +237,11 @@ final class LwmServiceDaoImpl @Inject() (
 
     def merge(origin: UUID, drop: UUID) =
       for {
-        _             <- ensure(origin != drop, () => "origin and drop must be different users")
+        _             <- ensure(origin != drop, "origin and drop must be different users")
         courseRelated <- sql"""
           select exists (select from "AUTHORITIES"
             where "USER" = $drop and "COURSE" is not null and "INVALIDATED" is null)""".as[Boolean].head
-        _ <- ensure(!courseRelated, () => s"$dropSystemId is still related to a course")
+        _ <- ensure(!courseRelated, s"$dropSystemId is still related to a course")
 
         // Nobody is their own friend or a friend twice after the merge.
         _ <- sqlu"""

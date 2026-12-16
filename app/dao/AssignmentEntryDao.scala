@@ -144,9 +144,11 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
         .on(_.id === _.assignmentEntry)
         .result
         .map(
-          _.groupMap(_._1)(_._2).map {
-            case (entry, types) => entry.copy(types = types.flatten.toSet).toUniqueEntity
-          }.toSeq
+          _.groupMap(_._1)(_._2)
+            .map {
+              case (entry, types) => entry.copy(types = types.flatten.toSet).toUniqueEntity
+            }
+            .toSeq
         )
     )
 

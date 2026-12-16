@@ -143,7 +143,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       groupsOf(student.id, labwork.id)(_ shouldBe Seq(destGrp.id))
       applicationsOf(student.id, labwork.id)(_.map(_.friends) shouldBe Seq(Set.empty))
       cardsOf(student.id, labwork.id) { copies =>
-        val templates = reportCardEntries.filter(c => c.labwork == labwork.id && c.student != student.id)
+        val templates                 = reportCardEntries.filter(c => c.labwork == labwork.id && c.student != student.id)
         def slots(c: ReportCardEntry) = (c.label, c.assignmentIndex, c.date, c.start, c.end, c.room)
 
         destGrp.members.map(m =>
@@ -164,7 +164,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       val entries = createReportCardEntries(groups)
       val group   = groups.find(_.labwork == labwork.id).get
       val student = students.find(s => !groups.exists(_.members.contains(s.id))).get
-      val left    = entries.find(e => group.members.contains(e.student)).get
+      val left    = entries
+        .find(e => group.members.contains(e.student))
+        .get
         .copy(student = student.id, entryTypes = Set.empty, id = UUID.randomUUID)
 
       async(groupDap.createMany(groups))(_ => ())
@@ -444,10 +446,11 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       )(_ shouldBe 4)
       groupsOf(student.id, labwork.id)(_ shouldBe Seq(destGroup.id))
       cardsOf(student.id, labwork.id) { moved =>
-        def cards(student: UUID) = reportCardEntries
-          .filter(c => c.student == student && c.labwork == labwork.id)
-          .map(_.toUniqueEntity)
-          .sortBy(_.assignmentIndex)
+        def cards(student: UUID) =
+          reportCardEntries
+            .filter(c => c.student == student && c.labwork == labwork.id)
+            .map(_.toUniqueEntity)
+            .sortBy(_.assignmentIndex)
 
         val before = cards(student.id)
         moved.map(_.id) shouldBe before.map(_.id)

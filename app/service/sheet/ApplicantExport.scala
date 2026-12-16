@@ -40,16 +40,14 @@ object ApplicantExport extends DefaultExportTemplate {
   }
 
   private def content(applicants: Seq[Applicant]): List[List[Row]] =
-    applicants.iterator.zipWithIndex
-      .map {
-        case (applicant, index) =>
-          List(
-            Row((index + 1).toString),
-            Row(applicant.systemId),
-            Row(applicant.lastname),
-            Row(applicant.firstname),
-            Row(applicant.lastModified.format(DateTimeFormatter.ofPattern("dd.MM.yy"))),
-          )
-      }
-      .toList
+    applicants.iterator.zipWithIndex.map {
+      case (applicant, index) =>
+        List(
+          Row((index + 1).toString),
+          Row(applicant.systemId),
+          Row(applicant.lastname),
+          Row(applicant.firstname),
+          Row(applicant.lastModified.format(DateTimeFormatter.ofPattern("dd.MM.yy"))),
+        )
+    }.toList
 }

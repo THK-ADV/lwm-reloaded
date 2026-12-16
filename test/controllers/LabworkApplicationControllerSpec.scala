@@ -28,30 +28,30 @@ private class HeaderAuthorization extends OAuthAuthorization {
 
 /** A student manages the own application and no other. */
 final class LabworkApplicationControllerSpec extends PostgresDbSpec {
-  import scala.concurrent.ExecutionContext.Implicits.global
 
   import profile.api._
 
   private val applicationDao = app.injector.instanceOf(classOf[LabworkApplicationDao])
 
-  private val degrees                = AbstractDaoSpec.populateDegrees(1)
-  private val lecturer               = AbstractDaoSpec.populateEmployees(1).head.copy(systemId = "lecturer")
-  private val List(anna, ben, carl)  = AbstractDaoSpec.populateStudents(3)(degrees): @unchecked
-  private val semester               = AbstractDaoSpec.populateSemester(1).head
-  private val course                 = CourseDb("", "", "", lecturer.id, 1)
-  private val labwork                = LabworkDb("", "", semester.id, course.id, degrees.head.id)
-  private val application            = LabworkApplicationDb(labwork.id, anna.id, Set.empty)
+  private val degrees               = AbstractDaoSpec.populateDegrees(1)
+  private val lecturer              = AbstractDaoSpec.populateEmployees(1).head.copy(systemId = "lecturer")
+  private val List(anna, ben, carl) = AbstractDaoSpec.populateStudents(3)(degrees): @unchecked
+  private val semester              = AbstractDaoSpec.populateSemester(1).head
+  private val course                = CourseDb("", "", "", lecturer.id, 1)
+  private val labwork               = LabworkDb("", "", semester.id, course.id, degrees.head.id)
+  private val application           = LabworkApplicationDb(labwork.id, anna.id, Set.empty)
 
   protected override def bindings = Seq(bind(classOf[OAuthAuthorization]).to(classOf[HeaderAuthorization]))
 
-  protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq(
-    TableQuery[DegreeTable].forceInsertAll(degrees),
-    TableQuery[UserTable].forceInsertAll(List(lecturer, anna, ben, carl)),
-    TableQuery[SemesterTable].forceInsert(semester),
-    TableQuery[CourseTable].forceInsert(course),
-    TableQuery[LabworkTable].forceInsert(labwork),
-    TableQuery[RoleTable].forceInsertAll(AbstractDaoSpec.roles)
-  )
+  protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
+    DBIO.seq(
+      TableQuery[DegreeTable].forceInsertAll(degrees),
+      TableQuery[UserTable].forceInsertAll(List(lecturer, anna, ben, carl)),
+      TableQuery[SemesterTable].forceInsert(semester),
+      TableQuery[CourseTable].forceInsert(course),
+      TableQuery[LabworkTable].forceInsert(labwork),
+      TableQuery[RoleTable].forceInsertAll(AbstractDaoSpec.roles)
+    )
 
   protected override def beforeAll(): Unit = {
     super.beforeAll()

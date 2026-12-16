@@ -79,8 +79,8 @@ class GroupServiceSpec extends AnyWordSpec with TestBaseDefinition {
     "generate groups by both strategies" in {
       import service.GroupingStrategy._
 
-      val users   = (0 until 100).map(_ => UUID.randomUUID).toVector
-      val apps    = users.map(id => (id, Set.empty[UUID]))
+      val users = (0 until 100).map(_ => UUID.randomUUID).toVector
+      val apps  = users.map(id => (id, Set.empty[UUID]))
 
       def testCount(value: Int): Unit = {
         val count  = Count(value)

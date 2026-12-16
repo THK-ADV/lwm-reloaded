@@ -222,8 +222,8 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
     val semester = SemesterDb("", "", fakeDate, fakeDate, fakeDate)
     val lecturer = user(LdapUserStatus.EmployeeStatus)
     val course   = CourseDb("", "", "", lecturer.id, 1)
-    val degree  = DegreeDb("", "")
-    val labwork = LabworkDb("", "", semester.id, course.id, degree.id)
+    val degree   = DegreeDb("", "")
+    val labwork  = LabworkDb("", "", semester.id, course.id, degree.id)
 
     runAsyncSequence(
       TableQuery[SemesterTable].forceInsert(semester),

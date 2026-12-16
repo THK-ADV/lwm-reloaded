@@ -115,11 +115,12 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
     import database.LwmPostgresProfile.api._
     import JsonSql._
 
-    implicit val getEntry: GetResult[(LocalDate, TimetableEntry)] = GetResult(using r =>
-      (
-        r.nextDate().localDate,
-        TimetableEntry(r.<<[Seq[UUID]].toSet, r.<<, r.<<, r.nextTime().localTime, r.nextTime().localTime)
-      )
+    implicit val getEntry: GetResult[(LocalDate, TimetableEntry)] = GetResult(
+      using r =>
+        (
+          r.nextDate().localDate,
+          TimetableEntry(r.<<[Seq[UUID]].toSet, r.<<, r.<<, r.nextTime().localTime, r.nextTime().localTime)
+        )
     )
     implicit val getInterval: GetResult[Interval] =
       GetResult(using r => Interval(r.nextDate().localDate, r.nextTime().localTime, r.nextTime().localTime))

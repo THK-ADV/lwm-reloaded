@@ -15,12 +15,16 @@ case class LabworkHeader(label: String, semester: String, course: String, lectur
 /** Ties the labwork of a request to the course the user is authorized for. */
 object LabworkScope {
 
-  private implicit val getHeader: GetResult[LabworkHeader] = GetResult(using r => LabworkHeader(r.<<, r.<<, r.<<, r.<<, r.<<))
+  private implicit val getHeader: GetResult[LabworkHeader] = GetResult(
+    using r => LabworkHeader(r.<<, r.<<, r.<<, r.<<, r.<<)
+  )
 
   /** Fails unless the valid labwork belongs to the course. */
   def check(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] =
-    one(sql"""select "ID" from "LABWORK" where "ID" = $labwork and "COURSE" = $course and "INVALIDATED" is null"""
-      .as[UUID]).map(_ => ())
+    one(
+      sql"""select "ID" from "LABWORK" where "ID" = $labwork and "COURSE" = $course and "INVALIDATED" is null"""
+        .as[UUID]
+    ).map(_ => ())
 
   /**
    * Like `check`, and holds a lock until the transaction ends, so changes to the applications, groups and schedule of a
