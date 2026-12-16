@@ -107,7 +107,8 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, AuthorityLik
 
   /**
    * The user with the given system id and their valid roles, or `None` without any. System ids are compared
-   * case-insensitively. Should two users share one, all roles count and the exact match is preferred as the identity.
+   * case-insensitively and are not unique. Should several records match, user and roles come from one of them: the exact
+   * match first, then the lowest id, the same as `UserDao.getBySystemId`.
    */
   def currentUser(systemId: String): Future[Option[CurrentUser]] = {
     import JsonSql._
@@ -121,7 +122,6 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, AuthorityLik
       order by u."SYSTEM_ID" = $systemId desc, u."ID"
     """.as[(UUID, String, Option[UUID])]
 
-    // System ids are not unique. Take user and roles from one record, the same as UserDao.getBySystemId.
     db.run(query).map { rows =>
       rows.headOption.map {
         case (id, _, _) =>

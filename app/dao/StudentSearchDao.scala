@@ -23,7 +23,7 @@ trait StudentSearchDao {
    *
    * Fails if the searching user is neither an admin nor has an authority for any course.
    */
-  def reportCards(systemId: String, student: UUID): Future[RawJson]
+  def reportCards(user: UUID, student: UUID): Future[RawJson]
 }
 
 final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val executionContext: ExecutionContext)
@@ -31,10 +31,9 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
 
   import JsonSql._
 
-  override def reportCards(systemId: String, student: UUID): Future[RawJson] = {
+  override def reportCards(user: UUID, student: UUID): Future[RawJson] = {
     val today = Date.valueOf(LocalDate.now)
 
-    // `lower` selects the index, the exact comparison the user.
     db.run(sql"""
       with viewer as materialized (
         select u."STATUS", s."ID" as "SEMESTER",
@@ -47,7 +46,7 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
             where a."USER" = u."ID" and a."INVALIDATED" is null and a."COURSE" is not null
           ) as courses
         from "USERS" u cross join "SEMESTERS" s
-        where lower(u."SYSTEM_ID") = lower($systemId) and u."SYSTEM_ID" = $systemId and u."INVALIDATED" is null
+        where u."ID" = $user and u."INVALIDATED" is null
           and $today between s."START" and s."END" and s."INVALIDATED" is null
         limit 1
       )

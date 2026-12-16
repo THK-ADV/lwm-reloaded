@@ -38,9 +38,9 @@ final class StudentSearchController @Inject() (
       import utils.Ops.OptionOps
 
       (for {
-        systemId  <- Future.fromTry(request.systemId.toTry("No User ID found in request"))
+        user      <- request.currentUser.toFuture
         studentId <- Future.fromTry(Try(UUID.fromString(student)))
-        cards     <- studentSearchDao.reportCards(systemId, studentId)
+        cards     <- studentSearchDao.reportCards(user.id, studentId)
       } yield cards).rawResult
     }
 

@@ -2,6 +2,7 @@ package dao
 
 import java.sql.Date
 import java.time.LocalDate
+import java.util.UUID
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
@@ -15,7 +16,7 @@ import slick.jdbc.PostgresProfile.api._
 trait DashboardDao {
 
   /** The landing page of a user in the current semester. Its content depends on whether the user is a student. */
-  def dashboard(systemId: String, ownEntriesOnly: Boolean): Future[RawJson]
+  def dashboard(user: UUID, ownEntriesOnly: Boolean): Future[RawJson]
 }
 
 /**
@@ -136,16 +137,15 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
       join "SEMESTERS" s on s."ID" = l."SEMESTER"
     )"""
 
-  override def dashboard(systemId: String, ownEntriesOnly: Boolean): Future[RawJson] = {
+  override def dashboard(user: UUID, ownEntriesOnly: Boolean): Future[RawJson] = {
     val today = Date.valueOf(LocalDate.now)
 
-    // `lower` selects the index, the exact comparison the user.
     db.run(sql"""
       with viewer as materialized (
         select u."ID", u."STATUS", u."ENROLLMENT", $ownEntriesOnly as own_entries_only, s."ID" as "SEMESTER",
           json_build_object('label', s."LABEL", 'start', s."START", 'end', s."END") as semester
         from "USERS" u cross join "SEMESTERS" s
-        where lower(u."SYSTEM_ID") = lower($systemId) and u."SYSTEM_ID" = $systemId and u."INVALIDATED" is null
+        where u."ID" = $user and u."INVALIDATED" is null
           and $today between s."START" and s."END" and s."INVALIDATED" is null
         limit 1
       )
@@ -163,6 +163,6 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
       ) end
       from viewer
     """.as[RawJson].headOption)
-      .map(_.getOrElse(throw new NoSuchElementException(s"no user with systemId $systemId or no current semester")))
+      .map(_.getOrElse(throw new NoSuchElementException(s"no user $user or no current semester")))
   }
 }

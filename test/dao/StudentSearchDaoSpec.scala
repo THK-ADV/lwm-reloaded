@@ -93,7 +93,7 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
   private val moves = List(move(2), move(1), move(3, invalidated = Some(stamp)))
 
   private def search(viewer: UserDb, target: UserDb = student)(assert: JsValue => Unit): Unit =
-    async(dao.reportCards(viewer.systemId, target.id))(json => assert(Json.parse(json.value)))
+    async(dao.reportCards(viewer.id, target.id))(json => assert(Json.parse(json.value)))
 
   private def visible(json: JsValue) =
     (json \ "courses").as[List[JsObject]].map { c =>
@@ -118,12 +118,12 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
 
     "refuse users without a valid admin role or course authority" in
       List(student, former, exAdmin).foreach { viewer =>
-        async(dao.reportCards(viewer.systemId, student.id).failed)(_ shouldBe a[NoSuchElementException])
+        async(dao.reportCards(viewer.id, student.id).failed)(_ shouldBe a[NoSuchElementException])
       }
 
     "fail for unknown students and searching users" in {
-      async(dao.reportCards(admin.systemId, UUID.randomUUID).failed)(_ shouldBe a[NoSuchElementException])
-      async(dao.reportCards("nobody", student.id).failed)(_ shouldBe a[NoSuchElementException])
+      async(dao.reportCards(admin.id, UUID.randomUUID).failed)(_ shouldBe a[NoSuchElementException])
+      async(dao.reportCards(UUID.randomUUID, student.id).failed)(_ shouldBe a[NoSuchElementException])
     }
 
     "return a student without report cards" in

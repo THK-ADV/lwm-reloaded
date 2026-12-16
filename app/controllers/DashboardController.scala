@@ -4,7 +4,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import controllers.helper._
 import dao._
@@ -39,9 +38,9 @@ final class DashboardController @Inject() (
       import utils.Ops.OptionOps
 
       (for {
-        systemId <- Future.fromTry(request.systemId.toTry("No User ID found in request"))
+        user <- request.currentUser.toFuture
         ownEntriesOnly = boolOf(request.queryString)(ownEntriesOnlyAttribute).getOrElse(true)
-        board <- dashboardDao.dashboard(systemId, ownEntriesOnly)
+        board <- dashboardDao.dashboard(user.id, ownEntriesOnly)
       } yield board).rawResult
     }
 

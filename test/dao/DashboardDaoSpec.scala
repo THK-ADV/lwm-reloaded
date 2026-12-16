@@ -116,7 +116,7 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
     ReportCardEvaluationDb(student.id, labwork.id, label, bool, int)
 
   private def dashboard(user: UserDb, ownEntriesOnly: Boolean = true)(assert: JsValue => Unit): Unit =
-    async(dao.dashboard(user.systemId, ownEntriesOnly))(json => assert(Json.parse(json.value)))
+    async(dao.dashboard(user.id, ownEntriesOnly))(json => assert(Json.parse(json.value)))
 
   private def scheduled(json: JsValue) =
     (json \ "schedules").as[List[JsObject]].map { l =>
@@ -235,7 +235,7 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
       }
 
     "fail for unknown users" in
-      async(dao.dashboard("nobody", ownEntriesOnly = true).failed)(_ shouldBe a[NoSuchElementException])
+      async(dao.dashboard(UUID.randomUUID, ownEntriesOnly = true).failed)(_ shouldBe a[NoSuchElementException])
   }
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] = {
