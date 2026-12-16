@@ -253,20 +253,6 @@ final class BulkWriteSpec extends PostgresDbSpec {
         async(storedCards)(_ shouldBe cards.toSet)
       }
     }
-
-    "affect only the given labwork" in {
-      val groups = List(group("a", students.head), group("b", students(1)))
-      val other  = GroupDb("a", labworks(1).id, Set(students.head.id))
-
-      async(for {
-        _       <- groupDao.createMany(other :: groups)
-        removed <- groupDao.invalidateByLabwork(lab.id)
-        left    <- groupDao.get(atomic = false)
-        members <- memberships
-      } yield (removed.map(_.id).toSet, left, members))(
-        _ shouldBe (groups.map(_.id).toSet, Seq(other.toUniqueEntity), Seq((other.id, students.head.id)))
-      )
-    }
   }
 
   "Updating many entities" should {

@@ -106,12 +106,12 @@ final class BackupServiceSpec extends PostgresDbSpec {
           "Role.json"               -> json(roles.map(_.toUniqueEntity)),
           "Room.json"               -> json((special :: rooms).map(_.toUniqueEntity)),
           "Semester.json"           -> json(semesters.map(_.toUniqueEntity)),
-          "Timetable.json"          -> json(timetables.map(_.toUniqueEntity: TimetableLike)),
+          "Timetable.json"          -> json(timetables.map(_.toUniqueEntity)),
           "Blacklist.json"          -> json(blacklists.map(_.toUniqueEntity)),
           "ReportCardEntry.json"    -> json(cards.map(_.toUniqueEntity: ReportCardEntryLike)),
           "Authority.json"          -> json((courseAuthority :: authorities).map(_.toUniqueEntity: AuthorityLike)),
           "ScheduleEntry.json"      -> json(scheduleEntries.map(_.toUniqueEntity: ScheduleEntryLike)),
-          "Group.json"              -> json(groups.map(_.toUniqueEntity: GroupLike))
+          "Group.json"              -> json(groups.map(_.toUniqueEntity))
         )
 
         // there are neither assignment entries nor evaluations, so they have no file

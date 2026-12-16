@@ -13,7 +13,6 @@ import dao.helper.UuidColumn._
 import database._
 import models._
 import models.helper.GroupMember
-import slick.dbio.Effect
 import slick.jdbc
 import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._

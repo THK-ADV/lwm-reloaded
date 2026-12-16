@@ -12,7 +12,6 @@ import dao.helper.NoEntityFound
 import dao.helper.UuidColumn._
 import database._
 import models._
-import slick.dbio.Effect
 import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
 import slick.lifted.TableQuery

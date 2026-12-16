@@ -67,6 +67,7 @@ object WriteBenchmark {
           .head
       )
     )._1
+    val course = await(cardDao.db.run(TableQuery[LabworkTable].filter(_.id === labwork).map(_.course).result.head))
 
     def cards  = cardDao.db.run(cardDao.withEntryTypes(List(labworkFilter(labwork))))
     def copies =
@@ -95,13 +96,15 @@ object WriteBenchmark {
             )
         })
 
+    def invalidateCards() = cards.flatMap(cs => cardDao.invalidateMany(cs.map(_.id).toList))
+
     measure("create report cards")(for {
       fresh <- copies
-      _     <- cardDao.invalidateByLabwork(labwork)
+      _     <- invalidateCards()
     } yield fresh)(cardDao.createMany(_).map(_.size))
     measure("update report cards")(cards.map(_.toList))(cardDao.updateMany(_).map(_.size))
     measure("invalidate report cards", (fresh: List[ReportCardEntryDb]) => cardDao.createMany(fresh))(copies)(_ =>
-      cardDao.invalidateByLabwork(labwork).map(_.size)
+      invalidateCards().map(_.size)
     )
 
     measure("upsert evaluations")(
@@ -114,7 +117,7 @@ object WriteBenchmark {
       case (gs, ss) =>
         val ids = gs.map(_.id -> UUID.randomUUID).toMap
         for {
-          _ <- ScheduleCombinatorDao.invalidate(labwork)(scheduleDao, groupDao)
+          _ <- scheduleDao.deleteSchedule(course, labwork)
           _ <- groupDao.createMany(gs.map(g => g.copy(id = ids(g.id))))
           _ <- scheduleDao.createMany(ss.map(s => s.copy(group = ids(s.group), id = UUID.randomUUID)))
         } yield gs.size + ss.size
