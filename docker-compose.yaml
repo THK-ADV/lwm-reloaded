@@ -12,7 +12,7 @@ services:
       POSTGRES_PASSWORD: ${PASSWORD}
       POSTGRES_DB: ${USERNAME}
     volumes:
-      - psql_vol:/var/lib/postgresql
+      - psql19_vol:/var/lib/postgresql
 
   backend:
     container_name: lwm-backend
@@ -37,7 +37,7 @@ services:
       - nginx_config_vol:/etc/nginx/conf.d
 
 volumes:
-  psql_vol:
+  psql19_vol:
   nginx_cert_vol:
   nginx_config_vol:
   backend_logs_vol:
