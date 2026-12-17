@@ -170,6 +170,3 @@ GET           /service/usersWithoutRegistrationId                              c
 # Search Query
 PUT           /query                                                           controllers.QueryController.performQuery()
 GET           /query/options                                                   controllers.QueryController.queryOptions()
-
-# Map static resources from the /public folder to the /assets URL path
-GET           /assets/*file                                                    controllers.Assets.at(path="/public", file)
