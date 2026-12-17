@@ -11,6 +11,16 @@ class GroupingStrategySpec extends AnyWordSpec with TestBaseDefinition {
 
   "A GroupingStrategySpec" should {
 
+    "explain why people can't be divided" in {
+      val two = Vector.fill(2)(UUID.randomUUID)
+
+      List(Count(3), Count(0), Range(0, 2)).foreach { strategy =>
+        an[IllegalArgumentException] should be thrownBy strategy.group(two)
+      }
+      (the[IllegalArgumentException] thrownBy Count(3).group(two)).getMessage should
+        include("can't divide 2 people into 3 groups")
+    }
+
     "group different strategies properly" in {
       val users = (0 until 100).map(_ => UUID.randomUUID).toVector
 

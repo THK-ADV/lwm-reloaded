@@ -31,14 +31,15 @@ sealed trait GroupingStrategy {
 
   def group(people: Vector[UUID]): List[Vector[UUID]] =
     this match {
-      case Count(value) =>
-        val count = value
-        val min   = people.size / count
-        val max   = min + 1
+      case Count(count) =>
+        require(0 < count && count <= people.size, s"can't divide ${people.size} people into $count groups")
+        val min = people.size / count
+        val max = min + 1
 
         go(min, max, Some(count), people)
 
       case Range(min, max) =>
+        require(min > 0, "a group needs at least one member")
         go(min, max, None, people)
     }
 }
