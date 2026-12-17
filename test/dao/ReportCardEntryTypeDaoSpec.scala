@@ -61,12 +61,12 @@ final class ReportCardEntryTypeDaoSpec
       val stale  = ReportCardEntryTypeDb(entry.id, bonus, None, 3, invalidated = Some(entry.lastModified))
       reset(List(entry), List(graded, stale))
 
-      async(dao.updateFields(other.course, graded.id, Some(false), 5))(_ shouldBe 0)
-      async(dao.updateFields(labwork.course, stale.id, None, 5))(_ shouldBe 0)
+      async(dao.updateFields(other.course, graded.id, employees.head.id, Some(false), 5))(_ shouldBe 0)
+      async(dao.updateFields(labwork.course, stale.id, employees.head.id, None, 5))(_ shouldBe 0)
       values(graded)(Some(true) -> 3)
-      async(dao.updateFields(labwork.course, graded.id, Some(false), 5))(_ shouldBe 1)
+      async(dao.updateFields(labwork.course, graded.id, employees.head.id, Some(false), 5))(_ shouldBe 1)
       values(graded)(Some(false) -> 5)
-      async(dao.updateFields(labwork.course, graded.id, None, 0))(_ shouldBe 1)
+      async(dao.updateFields(labwork.course, graded.id, employees.head.id, None, 0))(_ shouldBe 1)
       values(graded)(None -> 0)
     }
 

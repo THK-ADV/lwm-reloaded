@@ -105,12 +105,34 @@ final class LabworkApplicationControllerSpec extends PostgresDbSpec {
       stored(_.map(_._1) should contain theSameElementsAs List(anna.id, ben.id))
     }
 
+    "check the degree of applicants and partners on submission and revision" in {
+      val other = DegreeDb("other", "other")
+      runAsyncSequence(
+        TableQuery[DegreeTable].forceInsert(other),
+        TableQuery[UserTable].filter(_.id === ben.id).map(_.enrollment).update(Some(other.id))
+      )
+      try {
+        status(send(POST, "/labworkApplications", ben, body(ben.id))) shouldBe BAD_REQUEST
+        status(send(POST, "/labworkApplications", carl, body(carl.id, ben.id))) shouldBe BAD_REQUEST
+        status(send(PUT, s"/labworkApplications/${application.id}", anna, body(anna.id, ben.id))) shouldBe BAD_REQUEST
+        status(
+          send(PUT, s"/labworkApplications/${application.id}", anna, body(anna.id, lecturer.id))
+        ) shouldBe BAD_REQUEST
+        stored(_ shouldBe Vector(anna.id -> Set.empty))
+      } finally runAsyncSequence(TableQuery[UserTable].filter(_.id === ben.id).map(_.enrollment).update(ben.enrollment))
+    }
+
     "let students update only their own application" in {
       val path = s"/labworkApplications/${application.id}"
       status(send(PUT, path, ben, body(anna.id, carl.id))) shouldBe UNAUTHORIZED
-      status(send(PUT, path, ben, body(ben.id, carl.id))) shouldBe BAD_REQUEST
+      val denied = send(PUT, path, ben, body(ben.id, carl.id))
+      status(denied) shouldBe BAD_REQUEST
+      (contentAsString(denied) should not).include(anna.id.toString)
+      (contentAsString(denied) should not).include("trace")
       stored(_ shouldBe Vector(anna.id -> Set.empty))
 
+      status(send(PUT, path, anna, body(anna.id, anna.id, ben.id))) shouldBe BAD_REQUEST
+      stored(_ shouldBe Vector(anna.id -> Set.empty))
       status(send(PUT, path, anna, body(anna.id, ben.id))) shouldBe OK
       stored(_ shouldBe Vector(anna.id -> Set(ben.id)))
     }

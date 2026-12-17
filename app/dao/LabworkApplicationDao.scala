@@ -62,7 +62,7 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
 
   /** The applicant and the labwork of the stored application have to match. */
   def revise(application: LabworkApplicationDb, course: Option[UUID]): Future[RawJson] =
-    write(application, course)(updateQuery)
+    rejection(application).fold(write(application, course)(updateQuery))(Future.failed)
 
   private def write(application: LabworkApplicationDb, course: Option[UUID])(
       action: LabworkApplicationDb => DBIO[LabworkApplicationDb]
@@ -77,7 +77,11 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
       where a."ID" = ${application.id}
     """.as[RawJson].head
 
-    transaction(LabworkScope.lock(application.labwork, course) >> action(application) >> json)
+    val lock = course match {
+      case Some(id) => LabworkScope.lock(id, application.labwork)
+      case None     => LabworkScope.lockRegistration(application.labwork, application.friends + application.applicant)
+    }
+    transaction(lock >> action(application) >> json)
   }
 
   /** Applicants with their friends. */

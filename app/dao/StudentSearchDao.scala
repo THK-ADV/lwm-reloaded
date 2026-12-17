@@ -21,7 +21,7 @@ trait StudentSearchDao {
    *   - employees and lecturers see those of courses they have an authority for
    *   - students (assistants) see those of courses they have an authority for in the current semester
    *
-   * Fails if the searching user is neither an admin nor has an authority for any course.
+   * Non-admins also need a visible card or application to see the student's personal data.
    */
   def reportCards(user: UUID, student: UUID): Future[RawJson]
 }
@@ -49,6 +49,17 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
         where u."ID" = $user and u."INVALIDATED" is null
           and $today between s."START" and s."END" and s."INVALIDATED" is null
         limit 1
+      ), visible_labworks as materialized (
+        select l."ID", l."COURSE", l."SEMESTER", l."LABEL" from "LABWORK" l cross join viewer
+        where l."INVALIDATED" is null
+          and (viewer.is_admin or (
+            l."COURSE" = any(viewer.courses)
+            and (viewer."STATUS" in #${UserDao.staffStatuses} or l."SEMESTER" = viewer."SEMESTER")
+          ))
+      ), card_labworks as materialized (
+        select * from visible_labworks where "ID" in (
+          select "LABWORK" from "REPORT_CARD_ENTRY" where "STUDENT" = $student and "INVALIDATED" is null
+        )
       )
       select json_build_object(
         'user', json_build_object('id', st."ID", 'systemId', st."SYSTEM_ID", 'lastname', st."LASTNAME",
@@ -86,25 +97,19 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
                 )
               ) order by s."START" desc, l."LABEL")
             ) as course
-            from "LABWORK" l
+            from card_labworks l
             join "COURSES" c on c."ID" = l."COURSE"
             join "SEMESTERS" s on s."ID" = l."SEMESTER"
-            where l."ID" in (
-                select e."LABWORK" from "REPORT_CARD_ENTRY" e
-                where e."STUDENT" = st."ID" and e."INVALIDATED" is null
-              )
-              and l."INVALIDATED" is null
-              and (viewer.is_admin or (
-                l."COURSE" = any(viewer.courses)
-                and (viewer."STATUS" in ('employee', 'lecturer') or l."SEMESTER" = viewer."SEMESTER")
-              ))
             group by c."ID"
           ) x
         )
       )
       from viewer
       join "USERS" st on st."ID" = $student and st."INVALIDATED" is null
-      where viewer.is_admin or cardinality(viewer.courses) > 0
+      where viewer.is_admin or exists (select from card_labworks) or exists (
+        select from "LABWORKAPPLICATIONS" a join visible_labworks l on l."ID" = a."LABWORK"
+        where a."APPLICANT" = st."ID" and a."INVALIDATED" is null
+      )
     """.as[RawJson].headOption)
       .map(_.getOrElse(throw new NoSuchElementException(s"no student $student, no current semester or no permission")))
   }

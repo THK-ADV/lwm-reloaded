@@ -431,6 +431,27 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       )
     }
 
+    "prevent registration from replacing a deactivated account" in {
+      val disabled =
+        employee.copy(systemId = "Disabled", invalidated = Some(employee.lastModified), id = UUID.randomUUID)
+      runAsyncSequence(TableQuery[UserTable].forceInsert(disabled))
+      async(
+        dao
+          .createOrUpdateWithBasicAuthority(
+            "disabled",
+            "campus",
+            "last",
+            "first",
+            "mail",
+            EmployeeStatus.label,
+            None,
+            None
+          )
+          .failed
+      )(_ shouldBe AuthorityDao.InvalidatedUser)
+      async(dao.getBySystemId("disabled", atomic = false))(_ shouldBe None)
+    }
+
     "update a known user by the attributes of a token" in {
       def login(lastname: String) =
         dao.createOrUpdateWithBasicAuthority(

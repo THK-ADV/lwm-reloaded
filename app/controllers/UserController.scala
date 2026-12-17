@@ -120,11 +120,11 @@ final class UserController @Inject() (
 
   private def buddyHint(labwork: UUID, student: UUID, buddy: String): Future[Result] =
     abstractDao.buddyResult(student, buddy, labwork).jsonResult { result =>
-      def hint(status: String, partner: Option[User], message: String) =
+      def hint(status: String, partner: Option[User], message: String, kind: String = result.toString) =
         ok(
           Json.obj(
             "status"  -> status,
-            "type"    -> result.toString,
+            "type"    -> kind,
             "buddy"   -> partner.map(b => Json.obj("id" -> b.id, "systemId" -> b.systemId)),
             "message" -> s"Dein Partner $message"
           )
@@ -139,10 +139,13 @@ final class UserController @Inject() (
             Some(b),
             s"${b.systemId} muss Dich ebenfalls referenzieren, ansonsten wird dieser Partnerwunsch nicht berücksichtigt."
           )
-        case Denied(b) =>
-          hint("KO", Some(b), s"${b.systemId} und Du sind nicht im selben Studiengang.")
-        case NotExisting(id) =>
-          hint("KO", None, s"$id existiert nicht oder hat sich noch nicht im Praktikumstool angemeldet.")
+        case Denied(_) | NotExisting(_) =>
+          hint(
+            "KO",
+            None,
+            s"$buddy existiert nicht oder hat sich noch nicht im Praktikumstool angemeldet.",
+            "NotExisting"
+          )
       }
     }
 
@@ -193,7 +196,11 @@ final class UserController @Inject() (
   private def lines(text: String): List[String] = text.linesIterator.map(_.trim).filter(_.nonEmpty).toList
 
   def buddies(degree: UUID) =
-    PartialSecureBlock(List(StudentRole)).asyncAction(_ => abstractDao.buddies(degree).rawResult)
+    PartialSecureBlock(List(StudentRole)).asyncAction { request =>
+      request.currentUser.toFuture.flatMap { user =>
+        abstractDao.buddies(degree, Option.unless(user.isAuthorized(None, List(Admin)))(user.id))
+      }.rawResult
+    }
 
   def overview() =
     contextFrom(GetAll).asyncAction(_ => abstractDao.overview().rawResult)
@@ -215,7 +222,10 @@ final class UserController @Inject() (
     restrictedContext(course)(Get).asyncAction { request =>
       (for {
         user     <- request.currentUser.toFuture
-        students <- abstractDao.studentsOf(user.courses)
+        students <- abstractDao.studentsOf(
+          user.courses,
+          currentOnly = !user.isStaff && !user.isAuthorized(None, List(Admin))
+        )
       } yield students).rawResult
     }
 

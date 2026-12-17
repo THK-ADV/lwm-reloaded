@@ -251,7 +251,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
         )
       }
       async(dao.currentUser(lecturer2.systemId))(
-        _ shouldBe Some(CurrentUser(lecturer2.id, Seq(Grant(EmployeeRole.label, None))))
+        _ shouldBe Some(CurrentUser(lecturer2.id, Seq(Grant(EmployeeRole.label, None)), isStaff = true))
       )
     }
 
@@ -265,7 +265,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       )
 
       async(dao.currentUser(first.systemId))(
-        _ shouldBe Some(CurrentUser(first.id, Seq(Grant(EmployeeRole.label, None))))
+        _ shouldBe Some(CurrentUser(first.id, Seq(Grant(EmployeeRole.label, None)), isStaff = true))
       )
       async(app.injector.instanceOf(classOf[UserDao]).getBySystemId(first.systemId, atomic = false))(
         _.map(_.id) shouldBe Some(first.id)
@@ -282,10 +282,10 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       )
 
       async(dao.currentUser(lower.systemId))(
-        _ shouldBe Some(CurrentUser(lower.id, Seq(Grant(EmployeeRole.label, None))))
+        _ shouldBe Some(CurrentUser(lower.id, Seq(Grant(EmployeeRole.label, None)), isStaff = true))
       )
       async(dao.currentUser(upper.systemId))(
-        _ shouldBe Some(CurrentUser(upper.id, Seq(Grant(Admin.label, None))))
+        _ shouldBe Some(CurrentUser(upper.id, Seq(Grant(Admin.label, None)), isStaff = true))
       )
     }
 
@@ -319,7 +319,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       )
 
       async(dao.currentUser(inactive.systemId))(
-        _ shouldBe Some(CurrentUser(active.id, Seq(Grant(EmployeeRole.label, None))))
+        _ shouldBe Some(CurrentUser(active.id, Seq(Grant(EmployeeRole.label, None)), isStaff = true))
       )
       async(dao.ofCourse(course))(_.value shouldBe "[]")
       async(dao.ofUser(active.id))(_.value should not include courseManager.label)
@@ -329,7 +329,23 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       async(dao.currentUser(active.systemId).failed)(_ shouldBe AuthorityDao.InvalidatedUser)
     }
 
-    "know no current user without valid authorities" in {
+    "keep the selected account even if only its duplicate has a correctly scoped grant" in {
+      val first  = UserDb("legacy" + UUID.randomUUID, "", "", "", "", StudentStatus, None, None)
+      val second = first.copy(systemId = first.systemId.toUpperCase, id = UUID.randomUUID)
+      runAsyncSequence(
+        TableQuery[UserTable].forceInsertAll(List(first, second)),
+        dao.tableQuery.forceInsertAll(
+          List(AuthorityDb(first.id, studentRole.id, Some(courses.head.id)), AuthorityDb(second.id, adminRole.id))
+        )
+      )
+
+      async(dao.currentUser(first.systemId))(_ shouldBe Some(CurrentUser(first.id, Seq.empty, isStaff = false)))
+      async(dao.currentUser(second.systemId))(
+        _ shouldBe Some(CurrentUser(second.id, Seq(Grant(Admin.label, None)), isStaff = false))
+      )
+    }
+
+    "distinguish a known user without valid authorities from an unknown user" in {
       val user      = UserDb(UUID.randomUUID.toString, "", "", "", "", EmployeeStatus, None, None)
       val authority = AuthorityDb(user.id, employeeRole.id)
 
@@ -339,7 +355,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
         dao.invalidateSingle(authority.id)
       )
 
-      async(dao.currentUser(user.systemId))(_ shouldBe None)
+      async(dao.currentUser(user.systemId))(_ shouldBe Some(CurrentUser(user.id, Seq.empty, isStaff = true)))
       async(dao.currentUser("unknown"))(_ shouldBe None)
     }
   }

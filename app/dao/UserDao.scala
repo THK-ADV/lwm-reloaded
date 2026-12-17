@@ -19,11 +19,11 @@ import database.UserDb
 import database.UserTable
 import models._
 import models.helper._
-import slick.dbio.Effect
 import slick.jdbc.PostgresProfile.api._
-import slick.sql.SqlAction
 
 object UserDao extends TableFilter[UserTable] {
+  private[dao] val staffStatuses = s"('${EmployeeStatus.label}', '${LecturerStatus.label}')"
+
   def enrollmentFilter(enrollment: UUID): TableFilterPredicate =
     _.enrollment.map(_ === enrollment).getOrElse(false)
 
@@ -53,8 +53,6 @@ trait UserDao extends AbstractDao[UserTable, UserDb, User] {
   def labworkApplicationDao: LabworkApplicationDao
 
   def getBySystemId(systemId: String, atomic: Boolean): Future[Option[User]]
-
-  def userId(systemId: String): SqlAction[Option[UUID], NoStream, Effect.Read]
 
   def buddyResult(
       requesterId: UUID,
@@ -97,11 +95,11 @@ trait UserDao extends AbstractDao[UserTable, UserDb, User] {
   /** Names and ids to choose from, limited to the given statuses and degree, if any. */
   def people(status: Seq[LdapUserStatus], degree: Option[UUID]): Future[RawJson]
 
-  /** Names and ids of the students who ever applied for a labwork of the courses. */
-  def studentsOf(courses: Seq[UUID]): Future[RawJson]
+  /** Names and ids of the students with active applications for a labwork of the courses. */
+  def studentsOf(courses: Seq[UUID], currentOnly: Boolean): Future[RawJson]
 
   /** System ids of the students of a degree. Other students see them, so nothing else is included. */
-  def buddies(degree: UUID): Future[RawJson]
+  def buddies(degree: UUID, student: Option[UUID]): Future[RawJson]
 }
 
 final class UserDaoImpl @Inject() (
@@ -147,26 +145,33 @@ final class UserDaoImpl @Inject() (
     """.as[RawJson].head)
   }
 
-  def studentsOf(courses: Seq[UUID]): Future[RawJson] = {
+  def studentsOf(courses: Seq[UUID], currentOnly: Boolean): Future[RawJson] = {
     import JsonSql._
     import database.LwmPostgresProfile.api._
 
     db.run(sql"""
       #$validPeople and u."STATUS" = ${StudentStatus.label} and u."ID" in (
           select a."APPLICANT" from "LABWORKAPPLICATIONS" a join "LABWORK" l on l."ID" = a."LABWORK"
-          where l."COURSE" = any($courses)
+          where l."COURSE" = any($courses) and a."INVALIDATED" is null and l."INVALIDATED" is null
+            and (not $currentOnly or l."SEMESTER" in (
+              select "ID" from "SEMESTERS" where "INVALIDATED" is null
+                and ${java.sql.Date.valueOf(java.time.LocalDate.now)} between "START" and "END"
+            ))
         )
       ) p
     """.as[RawJson].head)
   }
 
-  def buddies(degree: UUID): Future[RawJson] = {
+  def buddies(degree: UUID, student: Option[UUID]): Future[RawJson] = {
     import JsonSql._
 
     db.run(sql"""
       select coalesce(json_agg(p), '[]') from (
         select "ID" "id", "SYSTEM_ID" "systemId" from "USERS"
         where "STATUS" = ${StudentStatus.label} and "ENROLLMENT" = $degree and "INVALIDATED" is null
+          and ($student::uuid is null or exists (
+            select from "USERS" where "ID" = $student and "ENROLLMENT" = $degree and "INVALIDATED" is null
+          ))
       ) p
     """.as[RawJson].head)
   }
@@ -174,13 +179,20 @@ final class UserDaoImpl @Inject() (
   def getBySystemId(systemId: String, atomic: Boolean): Future[Option[User]] =
     getByQuery(bySystemId(systemId), atomic).map(_.headOption)
 
-  def userId(systemId: String): SqlAction[Option[UUID], NoStream, Effect.Read] =
-    bySystemId(systemId).map(_.id).result.headOption
+  // An inactive account must not become a new registration, even when POST /users is called directly.
+  private def registrationAccount(systemId: String): Future[Option[UUID]] = {
+    val matches = bySystemId(systemId).map(u => (u.id, u.isValid))
+    db.run(matches.result.headOption).map {
+      case Some((_, false)) => throw AuthorityDao.InvalidatedUser
+      case account          => account.map(_._1)
+    }
+  }
 
   // System ids are not unique. The same user has to be found every time.
   private def bySystemId(systemId: String) =
-    filterValidOnly(systemIdFilter(systemId))
-      .sortBy(u => ((u.systemId === systemId).desc, u.id))
+    tableQuery
+      .filter(systemIdFilter(systemId))
+      .sortBy(u => (u.isValid.desc, (u.systemId === systemId).desc, u.id))
       .take(1)
 
   def makeUserModel(
@@ -231,21 +243,14 @@ final class UserDaoImpl @Inject() (
     } yield user
   }
 
-  def createOrUpdateWithBasicAuthority(
-      user: UserDb
-  ): Future[DBResult[UserDb]] = {
-    val result = for {
-      existing        <- userId(user.systemId)
-      createOrUpdated <- existing match {
-        case Some(id) =>
-          updateQuery(user.copy(id = id)).map(u => DBResult.Updated(u))
-        case None =>
-          createWithBasicAuthorityQuery(user).map(t => DBResult.Created(t._1))
-      }
-    } yield createOrUpdated
+  def createOrUpdateWithBasicAuthority(user: UserDb): Future[DBResult[UserDb]] =
+    registrationAccount(user.systemId).flatMap(saveRegistration(user, _))
 
-    db.run(result)
-  }
+  private def saveRegistration(user: UserDb, existing: Option[UUID]): Future[DBResult[UserDb]] =
+    existing match {
+      case Some(id) => update(user.copy(id = id)).map(DBResult.Updated(_))
+      case None     => db.run(createWithBasicAuthorityQuery(user)).map(t => DBResult.Created(t._1))
+    }
 
   def createOrUpdateWithBasicAuthority(
       systemId: String,
@@ -258,7 +263,8 @@ final class UserDaoImpl @Inject() (
       enrollment: Option[String]
   ): Future[DBResult[UserDb]] = {
     for {
-      user <- makeUserModel(
+      existing <- registrationAccount(systemId)
+      user     <- makeUserModel(
         systemId,
         campusId,
         lastname,
@@ -268,7 +274,7 @@ final class UserDaoImpl @Inject() (
         registrationId,
         enrollment
       )
-      res <- createOrUpdateWithBasicAuthority(user)
+      res <- saveRegistration(user, existing)
     } yield res
   }
 
@@ -288,7 +294,7 @@ final class UserDaoImpl @Inject() (
     val requesterIdFilter       = idFilter(requesterId)
 
     val buddy = for {
-      requestee <- filterBy(List(requesteeSystemIdFilter))
+      requestee <- filterBy(List(requesteeSystemIdFilter, statusFilter(StudentStatus)))
       requester <- filterBy(List(requesterIdFilter))
       sameDegree = requestee.enrollment === requester.enrollment
     } yield (requestee, sameDegree.getOrElse(false))

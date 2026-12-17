@@ -6,6 +6,7 @@ import scala.concurrent.ExecutionContext
 
 import dao.helper.JsonSql._
 import dao.helper.NoEntityFound
+import database.helper.LdapUserStatus.StudentStatus
 import database.LwmPostgresProfile.api._
 import slick.jdbc.GetResult
 import utils.Ops.ensure
@@ -39,6 +40,21 @@ object LabworkScope {
     """.as[Boolean]).flatMap(open => ensure(course.isDefined || open, "registration for this labwork is closed"))
 
   def lock(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] = lock(labwork, Some(course))
+
+  /** A student can only submit or revise an application for their degree, with partners from that degree. */
+  def lockRegistration(labwork: UUID, students: Set[UUID])(implicit ctx: ExecutionContext): DBIO[Unit] =
+    one(sql"""
+      select l."SUBSCRIBABLE" and not l."PUBLISHED", (
+        select count(*) from "USERS" u
+        where u."ID" = any(${students.toSeq}) and u."ENROLLMENT" = l."DEGREE"
+          and u."STATUS" = ${StudentStatus.label} and u."INVALIDATED" is null
+      ) = ${students.size}
+      from "LABWORK" l where l."ID" = $labwork and l."INVALIDATED" is null
+      for no key update
+    """.as[(Boolean, Boolean)]).flatMap {
+      case (open, eligible) =>
+        ensure(open, "registration for this labwork is closed") >> ensure(eligible, "invalid applicant or partner")
+    }
 
   def header(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[LabworkHeader] =
     one(sql"""

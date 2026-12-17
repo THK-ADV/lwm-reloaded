@@ -41,6 +41,7 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
   private val newcomer  = user("newcomer", StudentStatus, Some(degree.id))
   private val assistant = user("assistant", StudentStatus, Some(degree.id))
   private val former    = user("former", EmployeeStatus)
+  private val adminRole = RoleDb(LWMRole.Admin.label)
   private val admin     = user("admin", EmployeeStatus)
   private val exAdmin   = user("exAdmin", EmployeeStatus)
   private val employee  = user("employee", EmployeeStatus)
@@ -121,6 +122,18 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
         async(dao.reportCards(viewer.id, student.id).failed)(_ shouldBe a[NoSuchElementException])
       }
 
+    "hide profiles outside the viewer's courses, including with a legacy course-bound admin grant" in {
+      val legacy = AuthorityDb(assistant.id, adminRole.id, Some(courseC.id))
+      runAsyncSequence(TableQuery[AuthorityTable].forceInsert(legacy))
+      search(assistant)(visible(_) shouldBe List("B" -> Seq("currentB")))
+      async(dao.reportCards(assistant.id, newcomer.id).failed)(_ shouldBe a[NoSuchElementException])
+      runAsyncSequence(
+        TableQuery[AuthorityTable].filter(_.id === legacy.id).delete,
+        TableQuery[LabworkApplicationTable].forceInsert(LabworkApplicationDb(currentB.id, newcomer.id, Set.empty))
+      )
+      search(assistant, newcomer)(visible(_) shouldBe empty)
+    }
+
     "fail for unknown students and searching users" in {
       async(dao.reportCards(admin.id, UUID.randomUUID).failed)(_ shouldBe a[NoSuchElementException])
       async(dao.reportCards(UUID.randomUUID, student.id).failed)(_ shouldBe a[NoSuchElementException])
@@ -175,7 +188,7 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
   }
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] = {
-    val adminRole                                                                               = RoleDb(LWMRole.Admin.label)
+
     val role                                                                                    = RoleDb(LWMRole.CourseEmployee.label)
     val retiredAdmin                                                                            = adminRole.copy(id = UUID.randomUUID, invalidated = Some(stamp))
     val retiredRole                                                                             = role.copy(id = UUID.randomUUID, invalidated = Some(stamp))

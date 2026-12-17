@@ -46,7 +46,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
     DBIO.seq(
       TableQuery[DegreeTable].forceInsertAll(degrees),
-      TableQuery[UserTable].forceInsertAll(employees ++ students),
+      TableQuery[UserTable].forceInsertAll(employees ++ students.map(_.copy(enrollment = Some(lab.degree)))),
       TableQuery[SemesterTable].forceInsertAll(semesters),
       TableQuery[CourseTable].forceInsertAll(courses),
       TableQuery[RoomTable].forceInsertAll(rooms),
@@ -281,6 +281,14 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       async(timetableDao.updateIn(course.id, timetable.copy(entries = Set(late))))(raw =>
         (json(raw) \ "entries" \\ "dayIndex").map(_.as[Int]) shouldBe Seq(2)
       )
+    }
+
+    "leave a local blacklist intact while another course still uses it" in {
+      create()
+      val other = timetable.copy(labwork = foreign.id, id = UUID.randomUUID)
+      async(timetableDao.createIn(otherCourse.id, other))(_ => ())
+      async(timetableDao.removeBlacklist(course.id, timetable.id, local.id))(blacklists(_) shouldBe Seq("global"))
+      runAsync(TableQuery[BlacklistTable].filter(b => b.id === local.id && b.isValid).exists.result)(_ shouldBe true)
     }
 
     "lose a blacklist, which is invalidated unless it is global" in {
