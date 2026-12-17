@@ -12,7 +12,6 @@ import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
 import dao.helper.NoEntityFound
 import dao.helper.TableFilter
-import dao.helper.UuidColumn._
 import database._
 import models._
 import models.helper.TimetablePlan
@@ -179,18 +178,16 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
   protected override val databaseExpander: Option[DatabaseExpander[TimetableDb]] = Some(
     new DatabaseExpander[TimetableDb] {
 
-      override def expandCreationOf(entities: Seq[TimetableDb]) = {
-        val timetableEntries = entities.flatMap { timetable =>
-          timetable.entries.map { entry =>
-            TimetableEntryDb(
-              timetable.id,
-              entry.room,
-              entry.supervisor,
-              entry.dayIndex,
-              entry.start.sqlTime,
-              entry.end.sqlTime
-            )
-          }
+      override def expandCreationOf(entity: TimetableDb) = {
+        val timetableEntries = entity.entries.map { entry =>
+          TimetableEntryDb(
+            entity.id,
+            entry.room,
+            entry.supervisor,
+            entry.dayIndex,
+            entry.start.sqlTime,
+            entry.end.sqlTime
+          )
         }
 
         DBIO.seq(
@@ -198,18 +195,17 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
           timetableEntrySupervisorQuery ++= timetableEntries.flatMap { entry =>
             entry.supervisor.map(supervisor => TimetableEntrySupervisor(entry.id, supervisor))
           },
-          timetableBlacklistQuery ++= entities.flatMap(t => t.localBlacklist.map(bl => TimetableBlacklist(t.id, bl)))
+          timetableBlacklistQuery ++= entity.localBlacklist.map(TimetableBlacklist(entity.id, _))
         )
       }
 
-      override def expandDeleteOf(entities: Seq[TimetableDb]) = {
-        val ids              = entities.map(_.id)
-        val timetableEntries = timetableEntryQuery.filter(_.timetable.isAnyOf(ids))
+      override def expandDeleteOf(entity: TimetableDb) = {
+        val timetableEntries = timetableEntryQuery.filter(_.timetable === entity.id)
 
         DBIO.seq(
           timetableEntrySupervisorQuery.filter(_.timetableEntry in timetableEntries.map(_.id)).delete,
           timetableEntries.delete,
-          timetableBlacklistQuery.filter(_.timetable.isAnyOf(ids)).delete
+          timetableBlacklistQuery.filter(_.timetable === entity.id).delete
         )
       }
     }

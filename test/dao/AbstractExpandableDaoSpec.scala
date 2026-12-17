@@ -1,5 +1,8 @@
 package dao
 
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.Future
+
 import database.UniqueTable
 import models.UniqueDbEntity
 import models.UniqueEntity
@@ -40,7 +43,7 @@ abstract class AbstractExpandableDaoSpec[T <: Table[
     s"update few $name's by expanding" in {
       val updated = update(toAdd.take(numberOfUpdates))
 
-      async(dao.updateMany(updated))(_ should contain theSameElementsAs updated)
+      async(Future.traverse(updated)(dao.update))(_ should contain theSameElementsAs updated)
       assertEverythingOf(updated, isDefined = true)
     }
 
@@ -48,7 +51,7 @@ abstract class AbstractExpandableDaoSpec[T <: Table[
       val toDelete             = toAdd.slice(numberOfUpdates, numberOfUpdates + numberOfDeletions)
       val remainingAfterDelete = toAdd.drop(numberOfUpdates + numberOfDeletions)
 
-      async(dao.invalidateMany(toDelete.map(_.id)))(_.size shouldBe toDelete.size)
+      async(Future.traverse(toDelete)(e => dao.invalidate(e.id)))(_.size shouldBe toDelete.size)
       assertEverythingOf(toDelete, isDefined = false)
       assertEverythingOf(remainingAfterDelete, isDefined = true)
     }

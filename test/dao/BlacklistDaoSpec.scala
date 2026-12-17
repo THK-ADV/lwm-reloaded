@@ -5,6 +5,7 @@ import java.time.LocalTime
 import java.util.UUID
 
 import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
 
 import base.DateGenerator
 import dao.helper.ModelAlreadyExists
@@ -42,7 +43,7 @@ final class BlacklistDaoSpec extends AbstractDaoSpec[BlacklistTable, BlacklistDb
   private def removeAll() =
     for {
       all <- dao.get()
-      _   <- dao.invalidateMany(all.map(_.id).toList)
+      _   <- Future.traverse(all)(b => dao.invalidate(b.id))
     } yield ()
 
   "A BlacklistDaoSpec also" should {

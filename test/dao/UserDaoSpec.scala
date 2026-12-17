@@ -2,6 +2,8 @@ package dao
 
 import java.util.UUID
 
+import scala.concurrent.Future
+
 import dao.helper.DBResult
 import dao.helper.TableFilter.idFilter
 import dao.UserDao._
@@ -508,7 +510,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       async(dao.buddyResult(student.id, buddy.systemId, labwork.id))(
         _ shouldBe Allowed(buddy.toUniqueEntity)
       )
-      async(dao.labworkApplicationDao.invalidateMany(lapps.map(_.id)))(
+      async(Future.traverse(lapps)(l => dao.labworkApplicationDao.invalidate(l.id)))(
         _.size shouldBe lapps.size
       )
     }

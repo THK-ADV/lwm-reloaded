@@ -19,37 +19,22 @@ trait Invalidated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] 
 
   final def invalidate(id: UUID): Future[DbModel] = db.run(invalidateSingle(id))
 
-  final def invalidateMany(ids: List[UUID]): Future[List[DbModel]] = db.run(invalidateManyQuery(ids))
-
-  /** Invalidates all entities or none of them. Fails if an id is unknown, already invalid or repeated. */
-  final def invalidateManyQuery(ids: List[UUID]): DBIOAction[List[DbModel], NoStream, Effect.All] =
-    (for {
-      found <- filterValidOnly(byIds(ids)).result
-      _     <- if (found.sizeCompare(ids) == 0) invalidateRows(found) else DBIO.failed(NoEntityFound)
-      byId = found.iterator.map(e => e.id -> e).toMap
-    } yield ids.map(byId)).transactionally
-
   final def invalidateSingle(id: UUID): DBIOAction[DbModel, NoStream, Effect.All] =
     invalidateSingleQuery(filterValidOnly(_.id === id))
 
+  /** Fails if the entity was invalidated since it was read. */
   final def invalidateSingleQuery(query: Query[T, DbModel, Seq]): DBIOAction[DbModel, NoStream, Effect.All] =
-    query.exactlyOne(entity => invalidateRows(Seq(entity)).map(_ => entity)).transactionally
+    query.exactlyOne { entity =>
+      val now = LocalDateTime.now.timestamp
 
-  /** Has to run in a transaction. Fails if an entity was invalidated since it was read. */
-  protected final def invalidateRows(entities: Seq[DbModel]): DBIOAction[Any, NoStream, Effect.Write] = {
-    val now = LocalDateTime.now.timestamp
-
-    for {
-      updated <- filterValidOnly(byIds(entities.map(_.id)))
-        .map(t => (t.lastModified, t.invalidated))
-        .update((now, Some(now)))
-      _ <- if (updated == entities.size) expand(_.expandDeleteOf(entities)) else DBIO.failed(NoEntityFound)
-    } yield ()
-  }
+      for {
+        updated <- filterValidOnly(_.id === entity.id)
+          .map(t => (t.lastModified, t.invalidated))
+          .update((now, Some(now)))
+        _ <- if (updated == 1) expand(_.expandDeleteOf(entity)) else DBIO.failed(NoEntityFound)
+      } yield entity
+    }.transactionally
 
   final def deleteHardQuery(id: UUID): FixedSqlAction[Int, NoStream, Effect.Write] =
-    deleteManyHardQuery(List(id))
-
-  final def deleteManyHardQuery(ids: List[UUID]): FixedSqlAction[Int, NoStream, Effect.Write] =
-    byIds(ids).delete
+    tableQuery.filter(_.id === id).delete
 }

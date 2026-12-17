@@ -8,7 +8,6 @@ import scala.concurrent.Future
 
 import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
-import dao.helper.UuidColumn._
 import database._
 import models._
 import models.helper.Applicant
@@ -138,11 +137,11 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
   protected override val databaseExpander: Option[DatabaseExpander[LabworkApplicationDb]] = Some(
     new DatabaseExpander[LabworkApplicationDb] {
 
-      override def expandCreationOf(entities: Seq[LabworkApplicationDb]) =
-        lappFriendQuery ++= entities.flatMap(l => l.friends.map(f => LabworkApplicationFriend(l.id, f)))
+      override def expandCreationOf(entity: LabworkApplicationDb) =
+        lappFriendQuery ++= entity.friends.map(LabworkApplicationFriend(entity.id, _))
 
-      override def expandDeleteOf(entities: Seq[LabworkApplicationDb]) =
-        lappFriendQuery.filter(_.labworkApplication.isAnyOf(entities.map(_.id))).delete
+      override def expandDeleteOf(entity: LabworkApplicationDb) =
+        lappFriendQuery.filter(_.labworkApplication === entity.id).delete
     }
   )
 

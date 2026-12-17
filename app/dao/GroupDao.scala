@@ -9,7 +9,6 @@ import scala.concurrent.Future
 import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
 import dao.helper.TableFilter
-import dao.helper.UuidColumn._
 import database._
 import models._
 import models.helper.GroupMember
@@ -82,11 +81,11 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, Group] {
   protected override val databaseExpander: Option[DatabaseExpander[GroupDb]] = Some(
     new DatabaseExpander[GroupDb] {
 
-      override def expandCreationOf(entities: Seq[GroupDb]) =
-        groupMembershipQuery ++= entities.flatMap(g => g.members.map(s => GroupMembership(g.id, s)))
+      override def expandCreationOf(entity: GroupDb) =
+        groupMembershipQuery ++= entity.members.map(GroupMembership(entity.id, _))
 
-      override def expandDeleteOf(entities: Seq[GroupDb]) =
-        groupMembershipQuery.filter(_.group.isAnyOf(entities.map(_.id))).delete
+      override def expandDeleteOf(entity: GroupDb) =
+        groupMembershipQuery.filter(_.group === entity.id).delete
     }
   )
 }

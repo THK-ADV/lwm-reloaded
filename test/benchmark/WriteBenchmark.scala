@@ -12,9 +12,7 @@ import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
 import dao._
-import dao.helper.TableFilter.labworkFilter
 import database._
-import models._
 import org.apache.commons.io.FileUtils
 import play.api.Application
 import service.backup.BackupService
@@ -23,7 +21,7 @@ import utils.date.DateTimeOps._
 
 /**
  * Measures the write operations shared by all DAOs and the nightly backup. Point it at a disposable copy of
- * representative data, see README. Every write is measured on the labwork with the most report cards.
+ * representative data, see README. The endpoints measure the other writes.
  */
 object WriteBenchmark {
 
@@ -47,84 +45,14 @@ object WriteBenchmark {
   }
 
   private def writes(app: Application, measure: Measure): Unit = {
-    val cardDao       = app.injector.instanceOf(classOf[ReportCardEntryDao])
-    val evaluationDao = app.injector.instanceOf(classOf[ReportCardEvaluationDao])
-    val groupDao      = app.injector.instanceOf(classOf[GroupDao])
-    val scheduleDao   = app.injector.instanceOf(classOf[ScheduleEntryDao])
-    val blacklistDao  = app.injector.instanceOf(classOf[BlacklistDao])
-    val roomDao       = app.injector.instanceOf(classOf[RoomDao])
-
-    val labwork = await(
-      cardDao.db.run(
-        cardDao
-          .filterValidOnly(_ => true)
-          .filter(c => scheduleDao.tableQuery.filter(s => s.labwork === c.labwork && s.invalidated.isEmpty).exists)
-          .groupBy(_.labwork)
-          .map { case (id, cards) => (id, cards.length) }
-          .sortBy { case (id, n) => (n.desc, id) }
-          .result
-          .head
-      )
-    )._1
-    val course = await(cardDao.db.run(TableQuery[LabworkTable].filter(_.id === labwork).map(_.course).result.head))
-
-    def cards  = cardDao.db.run(cardDao.withEntryTypes(cardDao.filterBy(List(labworkFilter(labwork)))))
-    def copies =
-      cards.map(_.toList.map { c =>
-        val id = UUID.randomUUID
-        c.copy(entryTypes = c.entryTypes.map(_.copy(reportCardEntry = id, id = UUID.randomUUID)), id = id)
-      })
-    def groups =
-      groupDao
-        .get(List(labworkFilter(labwork)), atomic = false)
-        .map(_.toList.map(g => GroupDb(g.label, g.labwork, g.members, id = g.id)))
-    def schedule =
-      scheduleDao
-        .get(List(labworkFilter(labwork)), atomic = false)
-        .map(_.toList.collect {
-          case s: ScheduleEntry =>
-            ScheduleEntryDb(
-              s.labwork,
-              s.start.sqlTime,
-              s.end.sqlTime,
-              s.date.sqlDate,
-              s.room,
-              s.supervisor,
-              s.group,
-              id = s.id
-            )
-        })
-
-    def invalidateCards() = cards.flatMap(cs => cardDao.invalidateMany(cs.map(_.id).toList))
-
-    measure("create report cards")(for {
-      fresh <- copies
-      _     <- invalidateCards()
-    } yield fresh)(cardDao.createMany(_).map(_.size))
-    measure("update report cards")(cards.map(_.toList))(cardDao.updateMany(_).map(_.size))
-    measure("invalidate report cards", (fresh: List[ReportCardEntryDb]) => cardDao.createMany(fresh))(copies)(_ =>
-      invalidateCards().map(_.size)
-    )
-
-    measure("upsert evaluations")(
-      evaluationDao.db.run(evaluationDao.filterValidOnly(_ => true).take(2000).result)
-    )(evaluationDao.createOrUpdateMany(_).map(_.size))
-
-    measure("replace groups and schedule")(groups.zip(schedule)) {
-      case (gs, ss) =>
-        val ids = gs.map(_.id -> UUID.randomUUID).toMap
-        for {
-          _ <- scheduleDao.deleteSchedule(course, labwork)
-          _ <- groupDao.createMany(gs.map(g => g.copy(id = ids(g.id))))
-          _ <- scheduleDao.createMany(ss.map(s => s.copy(group = ids(s.group), id = UUID.randomUUID)))
-        } yield gs.size + ss.size
-    }
+    val blacklistDao = app.injector.instanceOf(classOf[BlacklistDao])
+    val roomDao      = app.injector.instanceOf(classOf[RoomDao])
 
     val holidays = (0 until 12).toList.map(i => LocalDate.of(1999, 1, 1).plusDays(i))
     measure("create holidays, all new")(
       blacklistDao
         .get(List(b => b.date <= holidays.last.sqlDate))
-        .flatMap(old => blacklistDao.invalidateMany(old.map(_.id).toList))
+        .flatMap(old => Future.traverse(old)(b => blacklistDao.invalidate(b.id)))
         .map(_ => holidays.map(BlacklistDb.entireDay("benchmark", _, global = true)))
     )(blacklistDao.createManyPartial(_).map(_.count(_.isSuccess)))
     measure("create holidays, all existing")(
@@ -140,10 +68,8 @@ object WriteBenchmark {
   private class Measure(selected: String => Boolean) {
     private val threads = ManagementFactory.getThreadMXBean.asInstanceOf[com.sun.management.ThreadMXBean]
 
-    /** Only `operation` is timed. `restore` gets the prepared value and brings the data back for the next run. */
-    def apply[A](name: String, restore: A => Future[Any] = (_: A) => Future.unit)(prepare: => Future[A])(
-        operation: A => Future[Int]
-    ): Unit =
+    /** Only `operation` is timed. */
+    def apply[A](name: String)(prepare: => Future[A])(operation: A => Future[Int]): Unit =
       if (selected(name)) {
         val samples = (0 until runs + runs / 2).map { _ =>
           val input  = await(prepare)
@@ -154,7 +80,6 @@ object WriteBenchmark {
           val millis    = (System.nanoTime - start) / 1e6
           val sql       = statements.get
           val allocated = threads.getTotalThreadAllocatedBytes - before
-          await(restore(input))
           (millis, sql, allocated / 1024, entities)
         }
         val measured                           = samples.takeRight(runs).sortBy(_._1)

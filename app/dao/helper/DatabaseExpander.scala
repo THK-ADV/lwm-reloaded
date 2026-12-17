@@ -4,12 +4,12 @@ import models.UniqueDbEntity
 import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
 
-/** Writes the rows of other tables that belong to an entity. The number of statements must not depend on `entities`. */
+/** Writes the rows of other tables that belong to an entity. */
 trait DatabaseExpander[DbModel <: UniqueDbEntity] {
-  def expandCreationOf(entities: Seq[DbModel]): DBIOAction[Any, NoStream, Write]
+  def expandCreationOf(entity: DbModel): DBIOAction[Any, NoStream, Write]
 
-  def expandDeleteOf(entities: Seq[DbModel]): DBIOAction[Any, NoStream, Write]
+  def expandDeleteOf(entity: DbModel): DBIOAction[Any, NoStream, Write]
 
-  def expandUpdateOf(entities: Seq[DbModel]): DBIOAction[Any, NoStream, Write] =
-    expandDeleteOf(entities) >> expandCreationOf(entities)
+  def expandUpdateOf(entity: DbModel): DBIOAction[Any, NoStream, Write] =
+    expandDeleteOf(entity) >> expandCreationOf(entity)
 }
