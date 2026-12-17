@@ -53,7 +53,7 @@ class KeycloakApiService @Inject() (
       .post(authPayload)
       .flatMap(r => parseBearerToken(r.json))
 
-  def fetchUser[A](user: A)(username: A => String) = {
+  def fetchUser[A](user: A)(username: A => String): Future[(A, JsResult[KeycloakUser])] = {
     def go(token: String) =
       ws.url(usersUrl)
         .withHttpHeaders(
@@ -72,6 +72,6 @@ class KeycloakApiService @Inject() (
   ): JsResult[KeycloakUser] =
     users.flatMap {
       case h :: Nil => JsSuccess(h)
-      case xs       => JsError(s"expect exactly one user, but found: $xs")
+      case xs       => JsError(s"expect exactly one user, but found ${xs.size}")
     }
 }

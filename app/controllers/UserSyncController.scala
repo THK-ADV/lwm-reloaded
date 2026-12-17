@@ -6,7 +6,6 @@ import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
 
-import org.apache.pekko.actor.ActorSystem
 import controllers.helper.AttributeFilter
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
@@ -20,7 +19,6 @@ import play.api.mvc.ControllerComponents
 import security.LWMRole.Admin
 import security.LWMRole.God
 import security.SecurityActionChain
-import service.actor.UserSyncActor
 import service.UserSyncService
 
 @Singleton
@@ -30,7 +28,6 @@ class UserSyncController @Inject() (
     val securedAction: SecurityActionChain,
     val syncService: UserSyncService,
     val userDao: UserDao,
-    val system: ActorSystem,
     implicit val context: ExecutionContext
 ) extends AbstractController(cc)
     with Secured
@@ -59,11 +56,12 @@ class UserSyncController @Inject() (
       }
     })
 
+  /** Answers as soon as the sync has started, because it takes a while for all users. */
   def syncAll =
     contextFrom(Update).asyncAction(log { _ =>
       userDao
         .get(atomic = false)
-        .map(xs => UserSyncActor.sync(system, syncService, xs))
+        .map(syncService.fetchAndUpdateUsers)
         .jsonResult { _ =>
           Ok("sync started")
         }
