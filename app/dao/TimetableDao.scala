@@ -1,6 +1,5 @@
 package dao
 
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.Inject
@@ -116,33 +115,33 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
     import database.LwmPostgresProfile.api._
     import JsonSql._
 
-    implicit val getEntry: GetResult[(LocalDate, TimetableEntry)] = GetResult(
-      using r =>
-        (
-          r.nextDate().localDate,
-          TimetableEntry(r.<<[Seq[UUID]].toSet, r.<<, r.<<, r.nextTime().localTime, r.nextTime().localTime)
-        )
+    implicit val getEntry: GetResult[TimetableEntry] = GetResult(
+      using r => TimetableEntry(r.<<[Seq[UUID]].toSet, r.<<, r.<<, r.nextTime().localTime, r.nextTime().localTime)
     )
     implicit val getInterval: GetResult[Interval] =
       GetResult(using r => Interval(r.nextDate().localDate, r.nextTime().localTime, r.nextTime().localTime))
 
     db.run(for {
+      tables <- sql"""
+        select "ID", "START" from "TIMETABLE"
+        where "LABWORK" = $labwork and "INVALIDATED" is null limit 2
+      """.as[(UUID, java.sql.Date)]
+      _ <- ensure(tables.nonEmpty, "timetable entries must be set")
+      _ <- ensure(tables.size == 1, "more than one timetable found")
+      (id, start) = tables.head
       entries <- sql"""
-        select t."START", array(
+        select array(
           select s."SUPERVISOR" from "TIMETABLE_ENTRY_SUPERVISOR" s where s."TIMETABLE_ENTRY" = e."ID"
         ), e."ROOM", e."DAY_INDEX", e."START", e."END"
-        from "TIMETABLE" t
-        join "TIMETABLE_ENTRY" e on e."TIMETABLE" = t."ID"
-        where t."LABWORK" = $labwork and t."INVALIDATED" is null
-      """.as[(LocalDate, TimetableEntry)]
+        from "TIMETABLE_ENTRY" e where e."TIMETABLE" = $id
+      """.as[TimetableEntry]
       _       <- ensure(entries.nonEmpty, "timetable entries must be set")
       blocked <- sql"""
-        select b."DATE", b."START", b."END" from "TIMETABLE" t
-        join "TIMETABLE_BLACKLIST" x on x."TIMETABLE" = t."ID"
+        select b."DATE", b."START", b."END" from "TIMETABLE_BLACKLIST" x
         join "BLACKLIST" b on b."ID" = x."BLACKLIST"
-        where t."LABWORK" = $labwork and t."INVALIDATED" is null
+        where x."TIMETABLE" = $id
       """.as[Interval]
-    } yield TimetablePlan(entries.head._1, entries.map(_._2), blocked))
+    } yield TimetablePlan(start.localDate, entries, blocked))
   }
 
   protected override def toUniqueEntity(query: Query[TimetableTable, TimetableDb, Seq]): Future[Seq[Timetable]] = {

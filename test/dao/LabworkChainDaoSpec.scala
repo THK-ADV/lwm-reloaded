@@ -243,6 +243,15 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       async(timetableDao.ofLabwork(otherCourse.id, lab.id))(_.value shouldBe "null")
     }
 
+    "reject multiple valid timetables even if only one has entries" in {
+      create()
+      val extra = timetable.copy(id = UUID.randomUUID)
+      runAsyncSequence(TableQuery[TimetableTable].forceInsert(extra))
+      failing("more than one timetable found")(timetableDao.planOf(lab.id))
+      async(timetableDao.invalidate(extra.id))(_ => ())
+      async(timetableDao.planOf(lab.id))(_.entries should contain theSameElementsAs Vector(slot, late))
+    }
+
     "be the input of a schedule" in {
       failing("timetable entries must be set")(timetableDao.planOf(lab.id))
       create()
