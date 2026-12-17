@@ -103,7 +103,7 @@ class GroupServiceSpec extends AnyWordSpec with TestBaseDefinition {
       testCount(10)
       testCount(20)
       testRange(13, 15)
-      testRange(18, 19)
+      testRange(18, 20)
     }
   }
 }
