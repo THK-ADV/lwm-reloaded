@@ -7,6 +7,7 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import controllers.helper.JsonParser
+import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
 import controllers.helper.Secured
@@ -32,6 +33,7 @@ final class LwmServiceController @Inject() (
     val serviceDao: LwmServiceDao,
     implicit val executionContext: ExecutionContext
 ) extends AbstractController(cc)
+    with RequestOps
     with Secured
     with SecureControllerContext
     with ResultOps
@@ -60,8 +62,12 @@ final class LwmServiceController @Inject() (
 
   def evaluateExplicit(course: String) =
     restrictedContext(course)(Create).asyncAction { request =>
-      changed[ExplicitEvaluationRequest](request)("evaluations") { r =>
-        serviceDao.evaluateExplicit(UUID.fromString(course), r.student, r.labwork, r.group, r.kind)
+      Future.fromTry(parseJson[ExplicitEvaluationRequest](request)).flatMap { r =>
+        if (request.currentUser.exists(_.id != r.student))
+          serviceDao
+            .evaluateExplicit(UUID.fromString(course), r.student, r.labwork, r.group, r.kind)
+            .jsonResult(n => ok(Json.obj("evaluations" -> n)))
+        else Future.successful(Forbidden)
       }
     }
 

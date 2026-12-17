@@ -52,7 +52,7 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
   private def write(course: UUID, timetable: TimetableDb)(action: TimetableDb => DBIO[TimetableDb]): Future[RawJson] =
     transaction(LabworkScope.lock(course, timetable.labwork) >> action(timetable) >> json(timetable.id))
 
-  /** Takes a blacklist off the timetable. A blacklist that is not global belongs to the timetable and is invalidated. */
+  /** Takes a blacklist off the timetable. Only invalidate local blacklists after their last use. */
   def removeBlacklist(course: UUID, timetable: UUID, blacklist: UUID): Future[RawJson] = {
     val now      = LocalDateTime.now.timestamp
     val existing = filterBy(List(idFilter(timetable), courseFilter(course)))
@@ -65,6 +65,7 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
       _       <- existing.map(_.lastModified).update(now)
       _       <- blacklistQuery
         .filter(b => b.id === blacklist && !b.global && b.isValid)
+        .filterNot(b => timetableBlacklistQuery.filter(_.blacklist === b.id).exists)
         .map(b => (b.lastModified, b.invalidated))
         .update((now, Some(now)))
       result <- json(timetable)

@@ -7,6 +7,7 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import controllers.helper.RequestOps
+import controllers.helper.ResultOps
 import dao.AuthorityDao
 import play.api.libs.json.Json
 import play.api.mvc.ActionRefiner
@@ -38,7 +39,7 @@ class AuthorityAction @Inject() (authorityDao: AuthorityDao)(implicit val execut
       .recover {
         case AuthorityDao.InvalidatedUser =>
           Left(Forbidden(Json.obj("status" -> "KO", "message" -> AuthorityDao.InvalidatedUser.getMessage)))
-        case t => Left(error(t.getLocalizedMessage))
+        case t => Left(error(ResultOps.clientMessage(t)))
       }
 
   private def error(message: String): Result =

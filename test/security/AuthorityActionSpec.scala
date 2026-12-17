@@ -34,7 +34,7 @@ class AuthorityActionSpec
   "A AuthorityActionSpec" should {
 
     "continue when authorities are found" in {
-      val user = CurrentUser(UUID.randomUUID, Seq(Grant("role", Some(UUID.randomUUID))))
+      val user = CurrentUser(UUID.randomUUID, Seq(Grant("role", Some(UUID.randomUUID))), isStaff = false)
       when(authDaoMock.currentUser(anyString)).thenReturn(Future.successful(Some(user)))
 
       val result = authAction.invokeBlock(
@@ -69,6 +69,16 @@ class AuthorityActionSpec
         (_: AuthRequest[?]) => Future.successful(Results.Ok)
       )
       status(result) mustBe FORBIDDEN
+    }
+
+    "omit database details when resolving authorities fails" in {
+      when(authDaoMock.currentUser(anyString)).thenReturn(Future.failed(new java.sql.SQLException("private row")))
+      val result = authAction.invokeBlock(
+        IdRequest(FakeRequest(), "systemId value"),
+        (r: AuthRequest[?]) => Future.successful(Results.Ok)
+      )
+      status(result) mustBe INTERNAL_SERVER_ERROR
+      (contentAsString(result) must not).include("private row")
     }
 
     "fail when an exception is thrown" in {

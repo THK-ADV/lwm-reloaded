@@ -12,6 +12,7 @@ import scala.util.Success
 import auth.OAuthAuthorization
 import auth.UserToken
 import controllers.helper.RequestOps
+import controllers.helper.ResultOps
 import play.api.libs.json.Json
 import play.api.mvc._
 import play.api.mvc.Results.BadRequest
@@ -41,5 +42,5 @@ case class AuthorizationAction @Inject() (auth: OAuthAuthorization)(val parser: 
       }
 
   private def message(error: Throwable) =
-    Json.obj("status" -> "KO", "message" -> error.getLocalizedMessage)
+    Json.obj("status" -> "KO", "message" -> ResultOps.clientMessage(error))
 }

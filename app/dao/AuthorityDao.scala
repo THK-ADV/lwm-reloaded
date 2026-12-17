@@ -31,9 +31,17 @@ object AuthorityDao extends TableFilter[AuthorityTable] {
 
   case object InvalidatedUser extends Exception("user account is inactive")
 
-  private[dao] val validGrants =
+  // Older installations can contain basic roles assigned through a course. Ignore them on every read.
+  private val activeGrants =
     """"AUTHORITIES" a join "ROLES" r on r."ID" = a."ROLE"
       |  and a."INVALIDATED" is null and r."INVALIDATED" is null""".stripMargin
+
+  private val courseLabels = courseRelated.map(_.label).mkString("'", "', '", "'")
+  private val validScope   =
+    s"""((a."COURSE" is null and r."LABEL" in ('${Admin.label}', '${EmployeeRole.label}', '${StudentRole.label}'))
+       |  or (a."COURSE" is not null and r."LABEL" in ($courseLabels)))""".stripMargin
+
+  private[dao] val validGrants = s"$activeGrants and $validScope"
 
   private val validAuthorities =
     s"""from $validGrants
@@ -64,7 +72,7 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
   def deleteFromCourse(course: UUID, id: UUID): Future[AuthorityDb] = {
     val query = for {
       q <- tableQuery if q.isValid && q.id === id && courseFilter(course)(q)
-      r <- q.roleFk if !isBasicRole(r)
+      r <- q.roleFk if RoleDao.courseRelated(r)
     } yield q
 
     val action = query.forUpdate.result.headOption.flatMap {
@@ -79,9 +87,6 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     db.run(action.transactionally)
   }
 
-  private def isBasicRole(r: RoleTable) =
-    r.label === StudentRole.label || r.label === EmployeeRole.label
-
   def createAssociatedAuthorities(course: CourseDb) = {
     (for {
       courseManager <- roleDao.byRoleLabelQuery(CourseManager.label) if courseManager.isDefined
@@ -93,26 +98,28 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
   /**
    * The user with the given system id and their valid roles. System ids are compared case-insensitively and are not
    * unique. Should several records match, user and roles come from one of them: active accounts first, then those with a
-   * role, the exact match and the lowest id. Unknown users and accounts without a role return `None`. If all matches are
-   * inactive it fails with `InvalidatedUser`, so that the client does not offer registration.
+   * role, the exact match and the lowest id. Validate the scope only after selecting the account so that ignoring
+   * malformed grants cannot switch identities. Only unknown users return `None` and trigger registration.
+   * Inactive accounts fail with `InvalidatedUser`. Active accounts without valid grants have no permissions.
    */
   def currentUser(systemId: String): Future[Option[CurrentUser]] = {
     import JsonSql._
     import database.LwmPostgresProfile.api._
 
     val query = sql"""
-      select u."ID", u."INVALIDATED" is null as active, r."LABEL", a."COURSE" from "USERS" u
-      left join (#$validGrants) on a."USER" = u."ID"
+      select u."ID", u."INVALIDATED" is null as active, u."STATUS" in #${UserDao.staffStatuses},
+        case when #$validScope then r."LABEL" end, a."COURSE"
+      from "USERS" u
+      left join (#$activeGrants) on a."USER" = u."ID"
       where lower(u."SYSTEM_ID") = lower($systemId)
       order by active desc, a."ID" is null, u."SYSTEM_ID" = $systemId desc, u."ID"
-    """.as[(UUID, Boolean, Option[String], Option[UUID])]
+    """.as[(UUID, Boolean, Boolean, Option[String], Option[UUID])]
 
     db.run(query).map { rows =>
-      rows.headOption.flatMap {
-        case (_, false, _, _)    => throw InvalidatedUser
-        case (id, _, Some(_), _) =>
-          Some(CurrentUser(id, rows.collect { case (`id`, _, Some(role), course) => Grant(role, course) }))
-        case _ => None
+      rows.headOption.map {
+        case (_, false, _, _, _)  => throw InvalidatedUser
+        case (id, _, staff, _, _) =>
+          CurrentUser(id, rows.collect { case (`id`, _, _, Some(role), course) => Grant(role, course) }, staff)
       }
     }
   }

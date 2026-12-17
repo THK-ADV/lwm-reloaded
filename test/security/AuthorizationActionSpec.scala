@@ -57,6 +57,17 @@ class AuthorizationActionSpec extends PlaySpec with GuiceOneAppPerSuite with Lwm
       contentAsString(result).contains("some message") mustBe true
     }
 
+    "keep stored data out of errors even when the action handles a failed database operation" in {
+      val token = UserToken("id", "first", "last", "systemId", "campusId", "email", "status", None, None)
+      when(authMock.authorized(any)).thenReturn(Future.successful(token))
+      val errors = List(new java.sql.SQLException("private row"), dao.helper.ModelAlreadyExists("input", "private row"))
+      errors.foreach { error =>
+        val result = call(authAction.async(_ => Future.failed(error)), FakeRequest())
+        status(result) mustEqual BAD_REQUEST
+        (contentAsString(result) must not).include("private row")
+      }
+    }
+
     "not blame the login when the request of a known user fails" in {
       val token = UserToken("id", "first", "last", "systemId", "campusId", "email", "status", None, None)
       when(authMock.authorized(any)).thenReturn(Future.successful(token))

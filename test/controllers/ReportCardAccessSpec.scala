@@ -97,6 +97,60 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
         FORBIDDEN
     }
 
+    "deny students access to evaluations, including downloads" in {
+      val path = s"/courses/${mine.course}/labworks/${mine.id}/reportCardEvaluations"
+      status(send(owner, GET, path)) shouldBe FORBIDDEN
+      status(send(owner, GET, s"$path/sheet")) shouldBe FORBIDDEN
+      status(send(owner, POST, path)) shouldBe FORBIDDEN
+      status(send(manager, GET, path)) shouldBe OK
+    }
+
+    "prevent grading oneself individually, in a batch or by explicit evaluation" in {
+      val root                = s"/courses/${mine.course}"
+      val batchPath           = s"$root/labworks/${mine.id}/reportCardEntryTypes"
+      val task                = AssignmentEntryDb(mine.id, 0, myCard.label, Set.empty, 1)
+      val team                = GroupDb("A", mine.id, Set.empty)
+      val otherCard           = card(mine).copy(student = mate.id)
+      val otherType           = ReportCardEntryTypeDb(otherCard.id, "Testat")
+      val types               = TableQuery[ReportCardEntryTypeTable].filter(_.id.inSet(List(myType.id, otherType.id)))
+      def batch(users: UUID*) =
+        Some(
+          Json.obj(
+            "users"           -> users,
+            "assignmentEntry" -> task.id,
+            "entryType"       -> "Testat",
+            "bool"            -> false
+          )
+        )
+      def explicit(student: UUID) =
+        Some(Json.obj("student" -> student, "labwork" -> mine.id, "group" -> team.id, "kind" -> "fastForward"))
+      val grant = AuthorityDb(owner.id, role(CourseManager), Some(mine.course))
+      runAsyncSequence(
+        TableQuery[AuthorityTable].forceInsert(grant),
+        TableQuery[GroupTable].forceInsert(team),
+        TableQuery[GroupMembershipTable].forceInsertAll(List(owner, mate).map(u => GroupMembership(team.id, u.id))),
+        TableQuery[AssignmentEntryTable].forceInsert(task),
+        TableQuery[ReportCardEntryTable].forceInsert(otherCard),
+        TableQuery[ReportCardEntryTypeTable].forceInsert(otherType)
+      )
+      try {
+        status(send(owner, PUT, s"$root/reportCardEntryTypes/${myType.id}", Some(testat))) shouldBe NOT_FOUND
+        status(send(owner, PUT, batchPath, batch(mate.id, owner.id))) shouldBe FORBIDDEN
+        status(send(owner, PUT, s"$root/evaluateExplicit", explicit(owner.id))) shouldBe FORBIDDEN
+        runAsync(types.result)(_ should contain theSameElementsAs List(myType, otherType))
+        runAsync(TableQuery[ReportCardEvaluationTable].filter(_.user === owner.id).result)(_ shouldBe empty)
+
+        val allowed = send(owner, PUT, batchPath, batch(mate.id))
+        status(allowed) shouldBe CREATED
+        contentAsJson(allowed).as[Int] shouldBe 1
+        runAsync(types.result)(_ should contain theSameElementsAs List(myType, otherType.copy(bool = Some(false))))
+        status(send(owner, PUT, s"$root/evaluateExplicit", explicit(mate.id))) shouldBe OK
+        runAsync(TableQuery[GroupMembershipTable].filter(_.group === team.id).map(_.user).result)(
+          _ shouldBe Seq(owner.id)
+        )
+      } finally runAsyncSequence(TableQuery[AuthorityTable].filter(_.id === grant.id).delete)
+    }
+
     "create and change only the author's annotations and preserve admin access" in {
       val path          = s"/courses/${mine.course}/annotations"
       val other         = s"$path/${myRemark.id}"

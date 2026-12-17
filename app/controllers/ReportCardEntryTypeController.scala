@@ -8,6 +8,7 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import controllers.helper.JsonParser
+import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
 import controllers.helper.Secured
@@ -23,6 +24,7 @@ import security.LWMRole.CourseAssistant
 import security.LWMRole.CourseEmployee
 import security.LWMRole.CourseManager
 import security.SecurityActionChain
+import utils.Ops.OptionOps
 
 @Singleton
 class ReportCardEntryTypeController @Inject() (
@@ -32,6 +34,7 @@ class ReportCardEntryTypeController @Inject() (
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
 ) extends AbstractController(cc)
+    with RequestOps
     with Secured
     with SecureControllerContext
     with ResultOps
@@ -53,7 +56,8 @@ class ReportCardEntryTypeController @Inject() (
     restrictedContext(course.toString)(Update).asyncAction(log { request =>
       for {
         protocol <- Future.fromTry(parseJson[ReportCardEntryTypeProtocol](request))
-        updated  <- entryTypeDao.updateFields(course, id, protocol.bool, protocol.int)
+        grader   <- request.currentUser.toFuture
+        updated  <- entryTypeDao.updateFields(course, id, grader.id, protocol.bool, protocol.int)
       } yield
         if (updated > 0) ok(ReportCardEntryType(protocol.entryType, protocol.bool, protocol.int, id))
         else notFound(id.toString)
@@ -66,8 +70,14 @@ class ReportCardEntryTypeController @Inject() (
         _ <-
           if (p.bool.isDefined || p.int.isDefined) Future.unit
           else Future.failed(new Throwable("either bool or int must be set"))
-        res <- entryTypeDao.updateMany(course, labwork, p.users, p.assignmentEntry, p.entryType, p.bool, p.int)
-      } yield Created(Json.toJson(res))
+        grader <- request.currentUser.toFuture
+        result <-
+          if (p.users.contains(grader.id)) Future.successful(Forbidden)
+          else
+            entryTypeDao
+              .updateMany(course, labwork, p.users, p.assignmentEntry, p.entryType, p.bool, p.int)
+              .map(n => Created(Json.toJson(n)))
+      } yield result
     }
 
   protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {

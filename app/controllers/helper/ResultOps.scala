@@ -4,6 +4,9 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.util.control.NonFatal
 
+import dao.helper.ModelAlreadyExists
+import dao.helper.MultipleEntitiesFound
+import dao.AuthorityDao
 import models.RawJson
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
@@ -12,16 +15,23 @@ import play.api.mvc.BaseController
 import play.api.mvc.Result
 import play.api.Logger
 
+object ResultOps {
+  // Conflicts and database errors can contain the stored row, including personal data.
+  def clientMessage(throwable: Throwable): String =
+    throwable match {
+      case _: ModelAlreadyExists[?]    => "model already exists"
+      case _: MultipleEntitiesFound[?] => "multiple entities found"
+      case _: java.sql.SQLException    => "database operation failed"
+      case _                           => throwable.getMessage
+    }
+}
+
 trait ResultOps {
   self: BaseController =>
 
   private val errorLogger = Logger("httpResponse")
 
-  protected def errorJson(throwable: Throwable): JsValue =
-    Json.obj(
-      "message" -> throwable.getMessage,
-      "trace"   -> throwable.getStackTrace.map(_.toString)
-    )
+  protected def errorJson(throwable: Throwable): JsValue = msgJson(ResultOps.clientMessage(throwable))
 
   private def msgJson(msg: String): JsValue = Json.obj("message" -> msg)
 
@@ -32,7 +42,8 @@ trait ResultOps {
   protected def notFound(element: String): Result = NotFound(msgJson(s"No such element for $element"))
 
   private def recoverBadRequest(): PartialFunction[Throwable, Result] = {
-    case NonFatal(e) =>
+    case AuthorityDao.InvalidatedUser => Forbidden(errorJson(AuthorityDao.InvalidatedUser))
+    case NonFatal(e)                  =>
       errorLogger.error(e.getMessage)
       badRequest(e)
   }
@@ -98,7 +109,7 @@ trait ResultOps {
               "status"    -> status,
               "attempted" -> Json.toJson(attempted),
               "created"   -> Json.toJson(created),
-              "failed"    -> Json.toJson(throwable.map(_.getLocalizedMessage))
+              "failed"    -> Json.toJson(throwable.map(ResultOps.clientMessage))
             )
           )
         }

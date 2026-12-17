@@ -120,13 +120,45 @@ class CourseAccessSpec extends PostgresDbSpec {
       val buddies = s"/users/buddies/${degree.id}"
 
       status(route(app, FakeRequest(GET, buddies)).get) shouldBe UNAUTHORIZED
-      status(send(stranger, GET, buddies)) shouldBe CONFLICT
+      status(send(stranger.copy(systemId = "unknown"), GET, buddies)) shouldBe CONFLICT
+      status(send(stranger, GET, buddies)) shouldBe FORBIDDEN
+      status(send(stranger, GET, "/authorities")) shouldBe FORBIDDEN
       status(send(manager, GET, buddies)) shouldBe FORBIDDEN
       status(send(manager, GET, "/users")) shouldBe FORBIDDEN
       status(send(manager, GET, "/users/people")) shouldBe FORBIDDEN
       status(send(assistant, GET, s"$courseUri/users")) shouldBe FORBIDDEN
       status(send(lecturer, GET, s"$courseUri/authorities")) shouldBe FORBIDDEN
       status(send(lecturer, GET, s"$courseUri/labworks")) shouldBe FORBIDDEN
+    }
+
+    "ignore legacy course-bound admin grants on every request and in the UI" in {
+      val invalid = List(applicant, stranger).map(u => AuthorityDb(u.id, role(Admin), Some(course.id)))
+      runAsyncSequence(TableQuery[AuthorityTable].forceInsertAll(invalid))
+      try {
+        status(send(stranger, GET, "/authorities")) shouldBe FORBIDDEN
+        status(send(applicant, GET, "/users")) shouldBe FORBIDDEN
+        status(send(manager, DELETE, s"$courseUri/authorities/${invalid.head.id}")) shouldBe BAD_REQUEST
+        status(send(applicant, GET, s"$courseUri/labworks")) shouldBe FORBIDDEN
+        (read(applicant, "/authorities") \\ "label").map(_.as[String]) shouldBe Seq(StudentRole.label)
+        (read(manager, s"$courseUri/authorities") \\ "label").map(_.as[String]) should not contain (Admin.label)
+      } finally runAsyncSequence(TableQuery[AuthorityTable].filter(_.id.inSet(invalid.map(_.id))).delete)
+    }
+
+    "limit student partner selection to their degree" in {
+      read(applicant, s"/users/buddies/${otherDegree.id}") shouldBe JsArray.empty
+      val hint = read(applicant, s"/labworks/${labwork.id}/users/${applicant.id}/buddies/${stranger.systemId}")
+      (hint \\ "id") shouldBe empty
+      (hint \\ "type").map(_.as[String]) shouldBe Seq("NotExisting")
+      read(admin, s"/users/buddies/${otherDegree.id}").as[List[JsObject]] should have size 1
+    }
+
+    "reject direct registration of an inactive account" in {
+      val blocked = applicant.copy(id = UUID.randomUUID, systemId = "Blocked", invalidated = Some(course.lastModified))
+      runAsyncSequence(TableQuery[UserTable].forceInsert(blocked))
+      try {
+        status(send(blocked, POST, "/users")) shouldBe FORBIDDEN
+        status(send(blocked, GET, "/authorities")) shouldBe FORBIDDEN
+      } finally runAsyncSequence(TableQuery[UserTable].filter(_.id === blocked.id).delete)
     }
 
     "apply changed authorities to the next request" in {
@@ -254,7 +286,32 @@ class CourseAccessSpec extends PostgresDbSpec {
     }
 
     "return the students who applied in the courses of the current user" in {
-      read(assistant, s"$courseUri/users/students") shouldBe Json.arr(person(applicant))
+      val today           = java.time.LocalDate.now
+      val term            = TableQuery[SemesterTable].filter(_.id === semester.id)
+      val withdrawn       = LabworkApplicationDb(labwork.id, stranger.id, Set.empty, invalidated = Some(course.lastModified))
+      val assistantStatus = TableQuery[UserTable].filter(_.id === assistant.id).map(_.status)
+      val managerStatus   = TableQuery[UserTable].filter(_.id === manager.id).map(_.status)
+      runAsyncSequence(
+        term.map(s => (s.start, s.end)).update((today.minusDays(1).sqlDate, today.plusDays(1).sqlDate)),
+        TableQuery[LabworkApplicationTable].forceInsert(withdrawn)
+      )
+      try {
+        read(assistant, s"$courseUri/users/students") shouldBe Json.arr(person(applicant))
+        runAsyncSequence(term.map(_.end).update(today.minusDays(1).sqlDate))
+        read(assistant, s"$courseUri/users/students") shouldBe JsArray.empty
+        read(manager, s"$courseUri/users/students") shouldBe Json.arr(person(applicant))
+
+        // A change in the directory status need not have changed the basic role.
+        runAsyncSequence(assistantStatus.update(LecturerStatus.label), managerStatus.update(StudentStatus.label))
+        read(assistant, s"$courseUri/users/students") shouldBe Json.arr(person(applicant))
+        read(manager, s"$courseUri/users/students") shouldBe JsArray.empty
+      } finally
+        runAsyncSequence(
+          assistantStatus.update(assistant.status.label),
+          managerStatus.update(manager.status.label),
+          term.update(semester),
+          TableQuery[LabworkApplicationTable].filter(_.id === withdrawn.id).delete
+        )
       read(admin, s"$courseUri/users/students") shouldBe JsArray.empty
     }
 

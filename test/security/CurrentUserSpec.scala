@@ -12,7 +12,7 @@ class CurrentUserSpec extends AnyWordSpec with Matchers {
   private val course2 = UUID.randomUUID
 
   private def user(grants: (LWMRole, Option[UUID])*) =
-    CurrentUser(UUID.randomUUID, grants.map((role, course) => Grant(role.label, course)))
+    CurrentUser(UUID.randomUUID, grants.map((role, course) => Grant(role.label, course)), isStaff = false)
 
   "A CurrentUser" should {
 
@@ -42,6 +42,15 @@ class CurrentUserSpec extends AnyWordSpec with Matchers {
       employee.isAuthorized(Some(course1), List(Admin)) shouldBe false
       employee.isAuthorized(Some(course1), List.empty) shouldBe false
       user().isAuthorized(None, List(StudentRole)) shouldBe false
+    }
+
+    "ignore basic roles with a course and course roles without a course" in {
+      val invalid = user(Admin -> Some(course1), EmployeeRole -> Some(course1), CourseManager -> None)
+      invalid.isAuthorized(None, List(Admin)) shouldBe false
+      invalid.isAuthorized(Some(course1), List(Admin, EmployeeRole)) shouldBe false
+      invalid.isAuthorized(Some(course2), List(CourseManager)) shouldBe false
+      invalid.isAuthorized(None, List(CourseManager)) shouldBe false
+      invalid.courses shouldBe empty
     }
 
     "know the courses without duplicates" in {
