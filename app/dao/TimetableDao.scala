@@ -59,7 +59,8 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
     val existing = filterBy(List(idFilter(timetable), courseFilter(course)))
 
     transaction(for {
-      _       <- existing.map(_.id).result.headOption.flatMap(_.fold[DBIO[UUID]](DBIO.failed(NoEntityFound))(DBIO.successful))
+      labwork <- existing.map(_.labwork).result.headOption
+      _       <- labwork.fold[DBIO[Unit]](DBIO.failed(NoEntityFound))(LabworkScope.lock(course, _))
       removed <- timetableBlacklistQuery.filter(b => b.timetable === timetable && b.blacklist === blacklist).delete
       _       <- ensure(removed > 0, "blacklist is not a local blacklist of the timetable")
       _       <- existing.map(_.lastModified).update(now)

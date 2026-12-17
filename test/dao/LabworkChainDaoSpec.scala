@@ -3,6 +3,8 @@ package dao
 import java.time.LocalDateTime
 import java.util.UUID
 
+import scala.concurrent.Future
+
 import base.DateGenerator
 import base.PostgresDbSpec
 import dao.helper.ModelAlreadyExists
@@ -269,6 +271,19 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       failing("blacklist is not a local blacklist of the timetable")(
         timetableDao.removeBlacklist(course.id, timetable.id, global.id)
       )
+    }
+
+    "be saved while others remove its blacklists" in {
+      val days       = (0 until 40).toList
+      val holidays   = days.map(i => BlacklistDb.entireDay(s"holiday $i", day.plusDays(i), global = true))
+      val everything = timetable.copy(localBlacklist = holidays.map(_.id).toSet)
+
+      runAsyncSequence(TableQuery[BlacklistTable].forceInsertAll(holidays))
+      async(timetableDao.createIn(course.id, everything))(_ => ())
+
+      val saves    = days.map(_ => timetableDao.updateIn(course.id, everything))
+      val removals = holidays.map(h => timetableDao.removeBlacklist(course.id, timetable.id, h.id))
+      async(Future.sequence(saves ++ removals))(_ should have size 80)
     }
   }
 
