@@ -20,7 +20,6 @@ import service.actor.BlacklistApiServiceActor
 import service.actor.SemesterCreationActor
 import service.backup.BackupService
 import service.backup.PSQLBackupService
-import slick.jdbc.JdbcProfile
 import slick.jdbc.PostgresProfile.api._
 
 class Module(environment: Environment, implicit val config: Configuration) extends AbstractModule with ConfigReader {
@@ -48,7 +47,6 @@ class Module(environment: Environment, implicit val config: Configuration) exten
     bind(classOf[MailerService]).toProvider(classOf[MailerServiceProvider])
     bind(classOf[KeycloakApiConfig]).toProvider(classOf[KeycloakApiConfigProvider])
 
-    bindSingleton(classOf[AssignmentEntryService], classOf[AssignmentEntryServiceImpl])
     bindSingleton(classOf[SecurityActionChain], classOf[SecurityActionChainImpl])
   }
 
@@ -114,6 +112,5 @@ class Module(environment: Environment, implicit val config: Configuration) exten
 
   private def bindDatabase(): Unit = {
     bind(classOf[Database]).toProvider(classOf[DatabaseProvider])
-    bind(classOf[JdbcProfile]).toProvider(classOf[JdbcProfileProvider])
   }
 }

@@ -19,8 +19,6 @@ trait Invalidated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] 
 
   final def invalidate(id: UUID): Future[DbModel] = db.run(invalidateSingle(id))
 
-  final def invalidateManyEntities(entities: List[DbModel]): Future[List[DbModel]] = invalidateMany(entities.map(_.id))
-
   final def invalidateMany(ids: List[UUID]): Future[List[DbModel]] = db.run(invalidateManyQuery(ids))
 
   /** Invalidates all entities or none of them. Fails if an id is unknown, already invalid or repeated. */
@@ -54,7 +52,4 @@ trait Invalidated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] 
 
   final def deleteManyHardQuery(ids: List[UUID]): FixedSqlAction[Int, NoStream, Effect.Write] =
     byIds(ids).delete
-
-  final def deleteHard(ids: List[UUID]): Future[Int] =
-    db.run(deleteManyHardQuery(ids))
 }

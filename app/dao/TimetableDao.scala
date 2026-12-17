@@ -214,13 +214,6 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
       }
     }
   )
-
-  protected override val schemas: List[PostgresProfile.DDL] = List(
-    tableQuery.schema,
-    timetableBlacklistQuery.schema,
-    timetableEntryQuery.schema,
-    timetableEntrySupervisorQuery.schema
-  )
 }
 
 final class TimetableDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext) extends TimetableDao

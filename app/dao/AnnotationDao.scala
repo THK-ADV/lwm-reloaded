@@ -13,7 +13,7 @@ import models.AnnotationLike
 import models.AnnotationLike.Annotation
 import models.AnnotationLike.AnnotationAtom
 import models.RawJson
-import slick.jdbc.JdbcProfile
+import slick.jdbc.PostgresProfile.api._
 import slick.jdbc.PostgresProfile.api.Database
 
 object AnnotationDao {
@@ -38,13 +38,11 @@ trait AnnotationDao extends AbstractDao[AnnotationTable, AnnotationDb, Annotatio
 
 final class AnnotationDaoImpl @Inject() (
     val db: Database,
-    val profile: JdbcProfile,
     implicit val executionContext: ExecutionContext,
 ) extends AnnotationDao {
 
   import dao.helper.TableFilter.reportCardEntryFilter
   import dao.helper.TableFilter.userFilter
-  import profile.api._
   import utils.date.DateTimeOps.SqlTimestampConverter
 
   override val tableQuery = TableQuery[AnnotationTable]

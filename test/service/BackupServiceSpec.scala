@@ -22,6 +22,9 @@ final class BackupServiceSpec extends PostgresDbSpec {
   private implicit val applicationWrites: Writes[LabworkApplication] = Json.writes[LabworkApplication]
   private implicit val cardWrites: Writes[ReportCardEntry]           = Json.writes[ReportCardEntry]
   private implicit val scheduleWrites: Writes[ScheduleEntry]         = Json.writes[ScheduleEntry]
+  private implicit val groupWrites: Writes[Group]                    = Json.writes[Group]
+  private implicit val slotWrites: Writes[TimetableEntry]            = Json.writes[TimetableEntry]
+  private implicit val timetableWrites: Writes[Timetable]            = Json.writes[Timetable]
 
   private val service    = app.injector.instanceOf(classOf[BackupService])
   private val destFolder = Files.createTempDirectory("lwm-backup-test-").toFile

@@ -21,6 +21,4 @@ trait AbstractDao[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, 
 
   /** Runs both actions in one transaction. */
   final def zip[A, B](a: DBIO[A], b: DBIO[B]): Future[(A, B)] = transaction(a.zip(b))
-
-  final def createSchema: Future[Unit] = db.run(DBIO.seq(schemas.map(_.create)*).transactionally)
 }

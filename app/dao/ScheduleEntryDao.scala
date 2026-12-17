@@ -197,11 +197,6 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
         scheduleEntrySupervisorQuery.filter(_.scheduleEntry.isAnyOf(entities.map(_.id))).delete
     }
   )
-
-  protected override val schemas: List[PostgresProfile.DDL] = List(
-    tableQuery.schema,
-    scheduleEntrySupervisorQuery.schema
-  )
 }
 
 final class ScheduleEntryDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext)

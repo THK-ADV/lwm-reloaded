@@ -13,7 +13,7 @@ abstract class AbstractExpandableDaoSpec[T <: Table[
     extends AbstractDaoSpec[T, DbModel, LwmModel] {
 
   private def assertEverythingOf(dbModel: List[DbModel], isDefined: Boolean): Unit = {
-    async(dao.getMany(dbModel.map(_.id), atomic = false)) {
+    async(dao.filter(_.id.inSet(dbModel.map(_.id)), atomic = false)) {
       _ should contain theSameElementsAs (if (isDefined) dbModel.map(_.toUniqueEntity) else Nil)
     }
 
@@ -48,7 +48,7 @@ abstract class AbstractExpandableDaoSpec[T <: Table[
       val toDelete             = toAdd.slice(numberOfUpdates, numberOfUpdates + numberOfDeletions)
       val remainingAfterDelete = toAdd.drop(numberOfUpdates + numberOfDeletions)
 
-      async(dao.invalidateManyEntities(toDelete))(_.size shouldBe toDelete.size)
+      async(dao.invalidateMany(toDelete.map(_.id)))(_.size shouldBe toDelete.size)
       assertEverythingOf(toDelete, isDefined = false)
       assertEverythingOf(remainingAfterDelete, isDefined = true)
     }

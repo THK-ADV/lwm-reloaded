@@ -21,10 +21,6 @@ object AssignmentEntryProtocol {
   implicit val reads: Reads[AssignmentEntryProtocol] = Json.reads[AssignmentEntryProtocol]
 }
 
-object AssignmentEntry {
-  implicit val writes: Writes[AssignmentEntry] = Json.writes[AssignmentEntry]
-}
-
 object AssignmentEntryType {
 
   lazy val all         = Set(Attendance, Certificate, Bonus, Supplement)
@@ -34,6 +30,4 @@ object AssignmentEntryType {
   lazy val Supplement  = AssignmentEntryType("Zusatzleistung")
 
   implicit val reads: Reads[AssignmentEntryType] = Json.reads[AssignmentEntryType]
-
-  implicit val writes: Writes[AssignmentEntryType] = Json.writes[AssignmentEntryType]
 }

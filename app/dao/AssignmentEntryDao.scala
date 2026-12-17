@@ -166,11 +166,6 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
         assignmentEntryTypeQuery.filter(_.assignmentEntry.isAnyOf(entities.map(_.id))).delete
     }
   )
-
-  protected override val schemas: List[PostgresProfile.DDL] = List(
-    tableQuery.schema,
-    assignmentEntryTypeQuery.schema
-  )
 }
 
 final class AssignmentEntryDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext)

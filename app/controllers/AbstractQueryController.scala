@@ -52,13 +52,6 @@ abstract class AbstractQueryController[T <: Table[
       }
     }
 
-  def count(secureContext: SecureContext = contextFrom(GetAll)) =
-    secureContext.asyncAction { implicit request =>
-      allWithFilter { (filter, defaults) =>
-        abstractDao.count(filter, defaults.valid, defaults.lastModified).jsonResult
-      }
-    }
-
   protected def allWithFilter(
       f: (List[TableFilterPredicate], DefaultAttributes) => Future[Result]
   )(implicit request: Request[AnyContent]): Future[Result] = {
@@ -110,11 +103,7 @@ abstract class AbstractQueryController[T <: Table[
 
     def makeUserFilter[A <: UserIdTable]: Try[A => Rep[Boolean]] = string.uuid.map(userFilter)
 
-    def makeRoomFilter[A <: RoomIdTable]: Try[A => Rep[Boolean]] = string.uuid.map(roomFilter)
-
     def makeEntryTypeFilter[A <: EntryTypeTable]: Try[A => Rep[Boolean]] = Success(entryTypeFilter(string))
-
-    def makeGroupFilter[A <: GroupIdTable]: Try[A => Rep[Boolean]] = string.uuid.map(groupFilter)
   }
 
 }

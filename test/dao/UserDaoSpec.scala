@@ -117,7 +117,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         .filter(u => u.status == StudentStatus && u.enrollment.get == degree.id)
         .map(_.toUniqueEntity)
       val possibleUsers2 = dbUser
-        .filter(u => u.firstname.contains("5") && u.lastname.contains("5"))
+        .filter(u => u.lastname.contains("5"))
         .map(_.toUniqueEntity)
       val possibleUsers3 =
         dbUser.filter(_.systemId == "10").map(_.toUniqueEntity)
@@ -135,7 +135,6 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       async(
         dao.get(
           List(
-            firstnameFilter("5"),
             lastnameFilter("5")
           ),
           atomic = false
@@ -154,7 +153,6 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       async(
         dao.get(
           List(
-            firstnameFilter("3"),
             lastnameFilter("3"),
             systemIdFilter("4")
           ),

@@ -15,7 +15,6 @@ import security.Grant
 import security.LWMRole._
 import slick.dbio.Effect
 import slick.jdbc.PostgresProfile.api._
-import slick.sql.FixedSqlAction
 
 object AuthorityDao extends TableFilter[AuthorityTable] {
 
@@ -46,17 +45,6 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
   override val tableQuery: TableQuery[AuthorityTable] = TableQuery[AuthorityTable]
 
   protected def roleDao: RoleDao
-
-  def isAdmin(user: UUID): Future[Boolean] =
-    db.run(filterValidOnly(a => a.user === user && a.hasRole(Admin.label)).exists.result)
-
-  def deleteCourseManagerQuery(course: CourseDb): FixedSqlAction[Int, NoStream, Effect.Write] = {
-    filterValidOnly { a =>
-      a.user === course.lecturer &&
-      a.course.map(_ === course.id).getOrElse(false) &&
-      a.roleFk.filter(_.label === CourseManager.label).exists
-    }.delete
-  }
 
   def createBasicAuthorityFor(
       user: UserDb
@@ -95,14 +83,6 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
       courseManagerAuth = AuthorityDb(course.lecturer, courseManager.head.id, Some(course.id))
       created <- createQuery(courseManagerAuth)
     } yield created).transactionally
-  }
-
-  def deleteAssociatedAuthorities(course: CourseDb) = {
-    deleteCourseManagerQuery(course)
-  }
-
-  def updateAssociatedAuthorities(oldCourse: CourseDb, newCourse: CourseDb) = {
-    deleteAssociatedAuthorities(oldCourse).zip(createAssociatedAuthorities(newCourse)).transactionally
   }
 
   /**

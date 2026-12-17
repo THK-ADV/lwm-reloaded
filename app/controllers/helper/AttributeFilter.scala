@@ -17,12 +17,9 @@ trait AttributeFilter {
 
   protected type QueryString = Map[String, Seq[String]]
 
-  protected final def extractAttributes(
-      queryString: QueryString,
-      defaultAtomic: Boolean = true
-  ): (QueryString, DefaultAttributes) = {
+  protected final def extractAttributes(queryString: QueryString): (QueryString, DefaultAttributes) = {
     val defaults = DefaultAttributes(
-      atomic = atomicOf(queryString, defaultAtomic),
+      atomic = atomicOf(queryString, default = true),
       valid = boolOf(queryString)(validAttribute).getOrElse(true),
       lastModified = valueOf(queryString)(lastModifiedAttribute).flatMap(_.toLongOption).map(_.toString)
     )

@@ -430,7 +430,7 @@ abstract class AbstractDaoSpec[T <: Table[
       async(dao.createMany(dbEntities))(
         _ should contain theSameElementsAs dbEntities
       )
-      async(dao.getMany(dbEntities.map(_.id), atomic = false))(
+      async(dao.filter(_.id.inSet(dbEntities.map(_.id)), atomic = false))(
         _.map(_.id) should contain theSameElementsAs dbEntities.map(_.id)
       )
     }

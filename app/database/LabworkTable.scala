@@ -24,12 +24,6 @@ class LabworkTable(tag: Tag)
 
   def published = column[Boolean]("PUBLISHED")
 
-  def semesterFk = foreignKey("SEMESTERS_fkey", semester, TableQuery[SemesterTable])(_.id)
-
-  def courseFk = foreignKey("COURSES_fkey", course, TableQuery[CourseTable])(_.id)
-
-  def degreeFk = foreignKey("DEGREES_fkey", degree, TableQuery[DegreeTable])(_.id)
-
   override def * =
     (label, description, semester, course, degree, subscribable, published, lastModified, invalidated, id)
       .mapTo[LabworkDb]

@@ -50,7 +50,7 @@ final class ReportCardEntryTypeDaoSpec
       )
 
     def values(types: ReportCardEntryTypeDb*)(expected: (Option[Boolean], Int)*) =
-      async(dao.getMany(types.map(_.id).toList)) { updated =>
+      async(dao.filter(_.id.inSet(types.map(_.id)))) { updated =>
         val byId = updated.map(t => t.id -> (t.bool, t.int)).toMap
         types.map(t => byId(t.id)) shouldBe expected
       }

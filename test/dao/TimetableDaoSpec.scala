@@ -77,14 +77,16 @@ final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, T
     val timetableEntries = dao.timetableEntryQuery.filter(_.timetable === dbModel.id)
 
     DBIO.seq(
-      dao.timetableBlacklistQuery.filter(_.timetable === dbModel.id).flatMap(_.blacklistFk).result.map { blacklists =>
-        blacklists.map(_.id).toSet should contain theSameElementsAs (if (isDefined) dbModel.localBlacklist
-                                                                     else Set.empty)
+      dao.timetableBlacklistQuery.filter(_.timetable === dbModel.id).map(_.blacklist).result.map { blacklists =>
+        blacklists.toSet should contain theSameElementsAs (if (isDefined) dbModel.localBlacklist
+                                                           else Set.empty)
       },
       timetableEntries.result.map { entries =>
-        entries.map(_.toTimetableEntry).toSet should contain theSameElementsAs (if (isDefined)
-                                                                                  dbModel.entries.map(_.copy(Set.empty))
-                                                                                else Set.empty)
+        entries
+          .map(e => TimetableEntry(e.supervisor, e.room, e.dayIndex, e.start.localTime, e.end.localTime))
+          .toSet should contain theSameElementsAs (if (isDefined)
+                                                     dbModel.entries.map(_.copy(Set.empty))
+                                                   else Set.empty)
       },
       dao.timetableEntrySupervisorQuery
         .filter(_.timetableEntry.in(timetableEntries.map(_.id)))

@@ -11,7 +11,6 @@ import scala.util.Success
 import base.DateGenerator
 import base.PostgresDbSpec
 import database._
-import models.ReportCardEntry
 import models.ReportCardEntryDescription
 import models.ReportCardSummary
 import play.api.libs.json.JsObject
@@ -35,7 +34,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
 
     runAsyncSequence(
       TableQuery[AnnotationTable].delete,
-      dao.rescheduledQuery.delete,
+      TableQuery[ReportCardRescheduledTable].delete,
       dao.entryTypeQuery.delete,
       dao.tableQuery.delete,
       TableQuery[ScheduleEntryTable].delete,
@@ -170,7 +169,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
         dao.tableQuery.forceInsertAll(List(ordinary, second, movedOut, movedIn, stranger, removed)),
         dao.entryTypeQuery.forceInsert(entryType),
         // The latest move decides: the last card was first moved away and then into this slot.
-        dao.rescheduledQuery.forceInsertAll(
+        TableQuery[ReportCardRescheduledTable].forceInsertAll(
           List(move(movedOut, otherDay, 1), move(movedIn, slot, 3), move(movedIn, otherDay, 2))
         ),
         TableQuery[GroupTable].forceInsert(group),
@@ -231,7 +230,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
         cardOn(day, 8)(student, labs.find(_.id != lab.id).get)
       )(testat)
       runAsyncSequence(
-        dao.rescheduledQuery.forceInsertAll(List(laterMove, earlierMove)),
+        TableQuery[ReportCardRescheduledTable].forceInsertAll(List(laterMove, earlierMove)),
         TableQuery[AnnotationTable]
           .forceInsertAll(List(note, note.copy(id = UUID.randomUUID, invalidated = Some(note.lastModified))))
       )
@@ -332,7 +331,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       val customSlot = cardOn(day, 14)(students(5))
       insertCards(removed(cardOn(day, 8)(students(6))) :: late :: past :: early*)()
       runAsyncSequence(
-        dao.rescheduledQuery.forceInsertAll(
+        TableQuery[ReportCardRescheduledTable].forceInsertAll(
           List(
             move(early.head, late),
             move(past, late),

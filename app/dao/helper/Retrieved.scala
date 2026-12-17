@@ -38,56 +38,20 @@ trait Retrieved[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, Lw
     filterBy(filter, validOnly, sinceLastModified)
       .retrieve(atomic)
 
-  final def getByQuery(
-      query: Query[T, DbModel, Seq],
-      atomic: Boolean = true,
-      validOnly: Boolean = true,
-      sinceLastModified: Option[String] = None
-  ): Future[Seq[LwmModel]] =
-    query
-      .filterBy(validOnly, sinceLastModified)
-      .retrieve(atomic)
+  final def getByQuery(query: Query[T, DbModel, Seq], atomic: Boolean = true): Future[Seq[LwmModel]] =
+    filterValidOnly(query).retrieve(atomic)
 
-  final def getMany(
-      ids: List[UUID],
-      atomic: Boolean = true,
-      validOnly: Boolean = true,
-      sinceLastModified: Option[String] = None
-  ): Future[Seq[LwmModel]] =
-    getByQuery(byIds(ids), atomic, validOnly, sinceLastModified)
+  final def getSingle(id: UUID, atomic: Boolean = true): Future[Option[LwmModel]] =
+    getSingleWhere(_.id === id, atomic)
 
-  final def getSingle(
-      id: UUID,
-      atomic: Boolean = true,
-      validOnly: Boolean = true,
-      sinceLastModified: Option[String] = None
-  ): Future[Option[LwmModel]] =
-    getSingleWhere(_.id === id, atomic, validOnly, sinceLastModified)
+  final def getSingleWhere(where: T => Rep[Boolean], atomic: Boolean = true): Future[Option[LwmModel]] =
+    filterValidOnly(where).take(1).retrieve(atomic).map(_.headOption)
 
-  final def getSingleWhere(
-      where: T => Rep[Boolean],
-      atomic: Boolean = true,
-      validOnly: Boolean = true,
-      sinceLastModified: Option[String] = None
-  ): Future[Option[LwmModel]] =
-    tableQuery.filter(where).filterBy(validOnly, sinceLastModified).take(1).retrieve(atomic).map(_.headOption)
+  final def filter(where: T => Rep[Boolean], atomic: Boolean = true): Future[Seq[LwmModel]] =
+    getByQuery(tableQuery.filter(where), atomic)
 
-  final def filter(
-      where: T => Rep[Boolean],
-      atomic: Boolean = true,
-      validOnly: Boolean = true,
-      sinceLastModified: Option[String] = None
-  ): Future[Seq[LwmModel]] =
-    getByQuery(tableQuery.filter(where), atomic, validOnly, sinceLastModified)
-
-  final def count(
-      filter: List[T => Rep[Boolean]],
-      validOnly: Boolean = true,
-      sinceLastModified: Option[String] = None
-  ): Future[Int] = {
-    val action = filterBy(filter, validOnly, sinceLastModified).length
-    db.run(action.result)
-  }
+  final def count(filter: List[T => Rep[Boolean]]): Future[Int] =
+    db.run(filterBy(filter).length.result)
 
   final def filterValidOnly(where: T => Rep[Boolean]): Query[T, DbModel, Seq] =
     filterValidOnly(tableQuery.filter(where))

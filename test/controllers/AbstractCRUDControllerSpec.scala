@@ -22,6 +22,8 @@ class AbstractCRUDControllerSpec extends DatabaseSpec with MockitoSugar with Res
 
   implicit override val profile: JdbcProfile = _root_.slick.jdbc.PostgresProfile
 
+  import profile.api._
+
   val dao = new FakeAbstractDao(
     db,
     app.injector.instanceOf(classOf[ExecutionContext])
@@ -47,7 +49,7 @@ class AbstractCRUDControllerSpec extends DatabaseSpec with MockitoSugar with Res
   protected override def beforeAll(): Unit = {
     super.beforeAll()
 
-    async(dao.createSchema)(_ => ())
+    runAsyncSequence(dao.tableQuery.schema.create)
     async(dao.createMany(items))(_ => ())
   }
 

@@ -38,8 +38,7 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
 
   override val tableQuery = TableQuery[ReportCardEntryTable]
 
-  val entryTypeQuery: TableQuery[ReportCardEntryTypeTable]     = TableQuery[ReportCardEntryTypeTable]
-  val rescheduledQuery: TableQuery[ReportCardRescheduledTable] = TableQuery[ReportCardRescheduledTable]
+  val entryTypeQuery: TableQuery[ReportCardEntryTypeTable] = TableQuery[ReportCardEntryTypeTable]
 
   def attendeeEmailAddressesOf(labwork: UUID) = {
     val query = for {
@@ -411,11 +410,6 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
       override def expandUpdateOf(entities: Seq[ReportCardEntryDb]) =
         DBIO.successful(()) // entry only
     }
-  )
-
-  protected override val schemas: List[PostgresProfile.DDL] = List(
-    tableQuery.schema,
-    entryTypeQuery.schema
   )
 }
 

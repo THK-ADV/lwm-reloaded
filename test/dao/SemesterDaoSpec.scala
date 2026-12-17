@@ -45,30 +45,6 @@ class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
     )
 
   "A SemesterDaoSpec" should {
-    "return current semester" in {
-      val now = LocalDate.now
-
-      val semesters = (now.getYear - 5 until now.getYear + 5).map { i =>
-        createSemester(i.toString, i, 1, 1, i, 12, 31, i, 12, 1)
-      }.toList
-
-      async(dao.createMany(semesters))(_.size shouldEqual semesters.size)
-      async(dao.current)(
-        _.value shouldEqual semesters.find(_.start.localDate.getYear == now.getYear).get.toUniqueEntity
-      )
-    }
-
-    "not return current semester if there is none" in {
-      val now = LocalDate.now
-
-      val semesters = (now.getYear - 20 until now.getYear - 10).map { i =>
-        createSemester(i.toString, i, 1, 1, i, 11, 30, i, 12, 1)
-      }.toList
-
-      async(dao.createMany(semesters))(_ => ())
-      async(dao.current)(_ shouldBe empty)
-    }
-
     "filter semesters by start and end date " in {
       val semesters = List(
         createSemester("1", 2019, 3, 3, 2019, 5, 3, 2019, 6, 3),

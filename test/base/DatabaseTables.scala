@@ -1,4 +1,4 @@
-package database.helper
+package base
 
 import database._
 import slick.jdbc.JdbcProfile

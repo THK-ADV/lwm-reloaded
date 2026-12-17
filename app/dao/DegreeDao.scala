@@ -1,28 +1,17 @@
 package dao
 
-import java.util.UUID
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import dao.helper.TableFilter
+import dao.helper.TableFilter.abbreviationFilter
 import database.DegreeDb
 import database.DegreeTable
 import models.Degree
 import slick.jdbc.PostgresProfile.api._
 
-object DegreeDao extends TableFilter[DegreeTable] {
-  def idFilter(id: UUID): TableFilterPredicate = TableFilter.idFilter(id)
-
-  def labelFilter(label: String): TableFilterPredicate = TableFilter.labelFilterLike(label)
-
-  def abbreviationFilter(abbreviation: String): TableFilterPredicate = TableFilter.abbreviationFilter(abbreviation)
-}
-
 trait DegreeDao extends AbstractDao[DegreeTable, DegreeDb, Degree] {
-
-  import DegreeDao.abbreviationFilter
 
   override val tableQuery: TableQuery[DegreeTable] = TableQuery[DegreeTable]
 

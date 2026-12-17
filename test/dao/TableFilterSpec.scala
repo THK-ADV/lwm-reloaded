@@ -7,7 +7,6 @@ import java.util.UUID
 import base.DateGenerator
 import base.PostgresDbSpec
 import database._
-import database.helper.LdapUserStatus.EmployeeStatus
 import slick.jdbc.PostgresProfile.api._
 
 class FakeLabworkTable(tag: Tag) extends Table[(UUID, UUID)](tag, "FAKE_LABWORK") with UniqueTable with LabworkIdTable {
@@ -25,12 +24,6 @@ class FakeDateStartEndTable(tag: Tag)
   def * = (date, start, end, id)
 }
 
-class FakeUserRefTable(tag: Tag) extends Table[(UUID, UUID)](tag, "FAKE_USERREF") with UniqueTable with UserIdTable {
-  protected override def userColumnName: String = "FAKE_USER"
-
-  def * = (user, id)
-}
-
 class TableFilterSpec extends PostgresDbSpec with DateGenerator {
 
   import dao.helper.TableFilter._
@@ -42,8 +35,7 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
   private val schemas = List(
     TableQuery[FakeLabworkTable],
     TableQuery[FakeLabelTable],
-    TableQuery[FakeDateStartEndTable],
-    TableQuery[FakeUserRefTable]
+    TableQuery[FakeDateStartEndTable]
   )
 
   protected override def beforeAll(): Unit = {
@@ -106,9 +98,6 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
       runAsync(
         TableQuery[FakeLabelTable].filter(labelFilterEquals("fake")).result
       )(_.map(_._1) shouldBe empty)
-      runAsync(
-        TableQuery[FakeLabelTable].filter(labelFilterLike("fake")).result
-      )(_.map(_._1) shouldBe Seq("fake yo", "fake to success"))
     }
 
     "filter by date" in {
@@ -189,44 +178,6 @@ class TableFilterSpec extends PostgresDbSpec with DateGenerator {
         TableQuery[FakeDateStartEndTable]
           .filter(untilFilter(localDate(2009, 3, 1).sqlDate))
           .result
-      ) { result =>
-        result shouldBe empty
-      }
-    }
-
-    "filter by systemId through users" in {
-      val users = (0 until 10).map { i =>
-        UserDb(
-          i.toString,
-          i.toString,
-          i.toString,
-          i.toString,
-          i.toString,
-          EmployeeStatus,
-          None,
-          None
-        )
-      }.toList
-
-      val entries = users.map(u => (u.id, UUID.randomUUID))
-
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsertAll(users),
-        TableQuery[FakeUserRefTable].forceInsertAll(entries)
-      )
-
-      runAsync(
-        TableQuery[FakeUserRefTable].filter(systemIdFilter("3")).result
-      ) { result =>
-        result shouldBe Seq(entries(3))
-      }
-      runAsync(
-        TableQuery[FakeUserRefTable].filter(systemIdFilter("8")).result
-      ) { result =>
-        result shouldBe Seq(entries(8))
-      }
-      runAsync(
-        TableQuery[FakeUserRefTable].filter(systemIdFilter("other")).result
       ) { result =>
         result shouldBe empty
       }

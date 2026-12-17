@@ -27,9 +27,6 @@ object UserDao extends TableFilter[UserTable] {
   def enrollmentFilter(enrollment: UUID): TableFilterPredicate =
     _.enrollment.map(_ === enrollment).getOrElse(false)
 
-  def firstnameFilter(firstname: String): TableFilterPredicate =
-    _.firstname.toLowerCase.like(s"%${firstname.toLowerCase}%")
-
   def lastnameFilter(lastname: String): TableFilterPredicate =
     _.lastname.toLowerCase.like(s"%${lastname.toLowerCase}%")
 

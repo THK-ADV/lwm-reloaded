@@ -146,11 +146,6 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
     }
   )
 
-  protected override val schemas: List[PostgresProfile.DDL] = List(
-    tableQuery.schema,
-    lappFriendQuery.schema
-  )
-
   protected override def rejection(entity: LabworkApplicationDb): Option[Throwable] =
     Option.when(entity.friends.contains(entity.applicant))(
       new Throwable(s"user with id ${entity.applicant} can't be an applicant and friend for this own application")

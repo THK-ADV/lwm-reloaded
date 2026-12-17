@@ -1,6 +1,5 @@
 package base
 
-import database.helper.DatabaseTables
 import slick.jdbc.JdbcProfile
 
 abstract class PostgresDbSpec extends DatabaseSpec with DatabaseTables {

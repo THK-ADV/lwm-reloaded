@@ -34,8 +34,6 @@ class TimetableBlacklistTable(tag: Tag)
     with TimetableIdTable {
   def blacklist = column[UUID]("BLACKLIST")
 
-  def blacklistFk = foreignKey("BLACKLISTS_fkey", blacklist, TableQuery[BlacklistTable])(_.id)
-
   override def * = (timetable, blacklist, id).mapTo[TimetableBlacklist]
 }
 
@@ -67,8 +65,6 @@ class TimetableEntrySupervisorTable(tag: Tag)
 
   def timetableEntry = column[UUID]("TIMETABLE_ENTRY")
 
-  def timetableEntryFk = foreignKey("TIMETABLE_ENTRIES_fkey", timetableEntry, TableQuery[TimetableEntryTable])(_.id)
-
   override def * = (timetableEntry, user, id).mapTo[TimetableEntrySupervisor]
 }
 
@@ -92,9 +88,7 @@ case class TimetableEntryDb(
     start: Time,
     end: Time,
     id: UUID = UUID.randomUUID
-) extends UniqueEntity {
-  def toTimetableEntry = TimetableEntry(supervisor, room, dayIndex, start.localTime, end.localTime)
-}
+) extends UniqueEntity
 
 case class TimetableEntrySupervisor(timetableEntry: UUID, supervisor: UUID, id: UUID = UUID.randomUUID)
     extends UniqueEntity

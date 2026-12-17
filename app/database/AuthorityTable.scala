@@ -14,15 +14,11 @@ class AuthorityTable(tag: Tag) extends Table[AuthorityDb](tag, "AUTHORITIES") wi
 
   def course = column[Option[UUID]]("COURSE")
 
-  def courseFk = foreignKey("COURSES_fkey", course, TableQuery[CourseTable])(_.id.?)
-
   def roleFk = foreignKey("ROLES_fkey", role, TableQuery[RoleTable])(_.id)
 
   override def * = (user, role, course, lastModified, invalidated, id).mapTo[AuthorityDb]
 
   protected override def userColumnName: String = "USER"
-
-  def hasRole(label: String) = roleFk.filter(_.label === label).exists
 }
 
 case class AuthorityDb(

@@ -19,16 +19,10 @@ case class TimetableProtocol(labwork: UUID, entries: Set[TimetableEntry], start:
 
 case class TimetableEntry(supervisor: Set[UUID], room: UUID, dayIndex: Int, start: LocalTime, end: LocalTime)
 
-object Timetable {
-  implicit val writes: Writes[Timetable] = Json.writes[Timetable]
-}
-
 object TimetableProtocol {
   implicit val reads: Reads[TimetableProtocol] = Json.reads[TimetableProtocol]
 }
 
 object TimetableEntry {
   implicit val reads: Reads[TimetableEntry] = Json.reads[TimetableEntry]
-
-  implicit val writes: Writes[TimetableEntry] = Json.writes[TimetableEntry]
 }

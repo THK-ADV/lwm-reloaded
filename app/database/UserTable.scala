@@ -27,9 +27,6 @@ class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
 
   def status = column[String]("STATUS")
 
-  def degreeFk =
-    foreignKey("DEGREES_fkey", enrollment, TableQuery[DegreeTable])(_.id.?)
-
   override def * =
     (
       systemId,

@@ -65,7 +65,6 @@ final class AttributeFilterSpec extends AnyWordSpec with TestBaseDefinition with
       val invalid = Map(atomicAttribute -> Seq("x"), validAttribute -> Seq.empty, lastModifiedAttribute -> Seq("x"))
       extractAttributes(invalid) shouldBe (Map.empty, DefaultAttributes(atomic = false))
       extractAttributes(Map(atomicAttribute -> Seq.empty))._2.atomic shouldBe false
-      extractAttributes(Map.empty, defaultAtomic = false)._2.atomic shouldBe false
       extractAttributes(Map(lastModifiedAttribute -> Seq("+001", "2")))._2.lastModified shouldBe Some("1")
     }
 

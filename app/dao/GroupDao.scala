@@ -89,11 +89,6 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, Group] {
         groupMembershipQuery.filter(_.group.isAnyOf(entities.map(_.id))).delete
     }
   )
-
-  protected override val schemas: List[PostgresProfile.DDL] = List(
-    tableQuery.schema,
-    groupMembershipQuery.schema
-  )
 }
 
 final class GroupDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext) extends GroupDao
