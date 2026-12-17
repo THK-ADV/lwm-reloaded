@@ -54,7 +54,9 @@ object EndpointBenchmark {
       user: String,
       requests: Seq[Call],
       renewed: Option[() => Seq[Call]] = None
-  )
+  ) {
+    def readsOnly: Boolean = requests.forall(_._1 == GET)
+  }
 
   private case class Sample(
       name: String,
@@ -96,15 +98,20 @@ object EndpointBenchmark {
       if (sys.env.contains("BENCH_CAPTURE")) Nil
       else
         run(application(url, plain)) { app =>
-          val timed = scenarios.zip(counted).map {
-            case (s, (bytes, sql, read)) =>
-              val sample = measure(app, s, bytes, sql, read)
-              println(format(sample))
-              sample
-          }
+          def time(selected: Seq[(Scenario, (Long, Long, Long))]) =
+            selected.map {
+              case (s, (bytes, sql, read)) =>
+                val sample = measure(app, s, bytes, sql, read)
+                println(format(sample))
+                sample
+            }
+
+          val (reads, writes) = scenarios.zip(counted).partition(_._1.readsOnly)
+          val timedReads      = time(reads)
+          // The writes leave other data behind, e.g. ungraded report cards.
           if (only.forall(_.matches("mixed load")))
             println(f"mixed load, 16 clients: ${throughput(app, all)}%.1f requests/s")
-          timed
+          timedReads ++ time(writes)
         }
     plain.close()
     counting.close()
@@ -161,7 +168,7 @@ object EndpointBenchmark {
 
   private def throughput(app: Application, scenarios: Seq[Scenario]): Double = {
     import scala.concurrent.ExecutionContext.Implicits.global
-    val reads                        = scenarios.filter(_.requests.forall(_._1 == GET)).toVector
+    val reads                        = scenarios.filter(_.readsOnly).toVector
     val deadline                     = 20.seconds.fromNow
     val done                         = new AtomicLong
     def client(i: Int): Future[Unit] =
@@ -182,7 +189,7 @@ object EndpointBenchmark {
   /** Reads of one scenario run in parallel, as the browser sends them. Returns the size of all response bodies. */
   private def call(app: Application, s: Scenario): Long = {
     import scala.concurrent.ExecutionContext.Implicits.global
-    if (s.requests.forall(_._1 == GET))
+    if (s.readsOnly)
       Await.result(Future.traverse(s.requests)(request(app, s.user, _)), 2.minutes).sum
     else s.renewed.fold(s.requests)(_()).map(r => Await.result(request(app, s.user, r), 2.minutes)).sum
   }
