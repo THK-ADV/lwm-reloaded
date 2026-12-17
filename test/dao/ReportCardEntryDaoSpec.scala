@@ -144,13 +144,17 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       )
       val otherDay = slot.copy(date = date.plusDays(7).sqlDate, id = UUID.randomUUID)
 
-      val ordinary  = card(students.head, lab, 0, slot)
-      val second    = card(students.head, lab, 1, otherDay)
-      val movedOut  = card(students(1), lab, 0, slot)
-      val movedIn   = card(students(2), lab, 1, otherDay)
-      val stranger  = card(students(3), lab, 0, slot)
-      val removed   = card(students(4), lab, 0, slot).copy(invalidated = Some(slot.lastModified))
-      val entryType = ReportCardEntryTypeDb(ordinary.id, "Testat", Some(true), 3)
+      val sibling     = lab.copy(id = UUID.randomUUID)
+      val foreign     = lab.copy(course = otherCourse, id = UUID.randomUUID)
+      val sameSlot    = card(students.head, sibling, 0, slot)
+      val foreignMove = card(students(3), foreign, 0, otherDay)
+      val ordinary    = card(students.head, lab, 0, slot)
+      val second      = card(students.head, lab, 1, otherDay)
+      val movedOut    = card(students(1), lab, 0, slot)
+      val movedIn     = card(students(2), sibling, 1, otherDay)
+      val stranger    = card(students(3), lab, 0, slot)
+      val removed     = card(students(4), lab, 0, slot).copy(invalidated = Some(slot.lastModified))
+      val entryType   = ReportCardEntryTypeDb(ordinary.id, "Testat", Some(true), 3)
 
       def move(card: ReportCardEntryDb, to: ScheduleEntryDb, minute: Int) =
         ReportCardRescheduledDb(
@@ -166,11 +170,20 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
         AnnotationDb(ordinary.id, employees(1).id, "old", invalidated = Some(slot.lastModified))
 
       runAsyncSequence(
-        dao.tableQuery.forceInsertAll(List(ordinary, second, movedOut, movedIn, stranger, removed)),
+        TableQuery[LabworkTable].forceInsertAll(List(sibling, foreign)),
+        dao.tableQuery.forceInsertAll(
+          List(ordinary, second, movedOut, movedIn, stranger, removed, sameSlot, foreignMove)
+        ),
         dao.entryTypeQuery.forceInsert(entryType),
         // The latest move decides: the last card was first moved away and then into this slot.
         TableQuery[ReportCardRescheduledTable].forceInsertAll(
-          List(move(movedOut, otherDay, 1), move(movedIn, slot, 3), move(movedIn, otherDay, 2))
+          List(
+            move(movedOut, otherDay, 1),
+            move(movedIn, slot, 3),
+            move(movedIn, otherDay, 2),
+            move(foreignMove, slot, 1),
+            move(second, slot, 1).copy(invalidated = Some(slot.lastModified))
+          )
         ),
         TableQuery[GroupTable].forceInsert(group),
         TableQuery[GroupMembershipTable]
@@ -206,6 +219,10 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       }
 
       async(dao.participantsOf(otherCourse, slot.id))(_.value shouldBe "[]")
+      runAsyncSequence(
+        TableQuery[ScheduleEntryTable].filter(_.id === slot.id).map(_.invalidated).update(Some(slot.lastModified))
+      )
+      async(dao.participantsOf(lab.course, slot.id))(_.value shouldBe "[]")
     }
 
     "return the report card of the student with moves and annotations" in {

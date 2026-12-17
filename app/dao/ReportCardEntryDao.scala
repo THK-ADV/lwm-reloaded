@@ -69,11 +69,11 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
       with slot as materialized (
         select s.* from "SCHEDULE_ENTRY" s
         join "LABWORK" l on l."ID" = s."LABWORK"
-        where s."ID" = $scheduleEntry and l."COURSE" = $course
+        where s."ID" = $scheduleEntry and s."INVALIDATED" is null and l."COURSE" = $course
       ), cards as materialized (
         select r.* from slot
         join "GROUP_MEMBERSHIP" m on m."GROUP" = slot."GROUP"
-        join "REPORT_CARD_ENTRY" r on r."STUDENT" = m."STUDENT"
+        join "REPORT_CARD_ENTRY" r on r."STUDENT" = m."STUDENT" and r."LABWORK" = slot."LABWORK"
           and (r."DATE", r."START", r."END", r."ROOM") = (slot."DATE", slot."START", slot."END", slot."ROOM")
         where r."INVALIDATED" is null
         union
@@ -81,7 +81,7 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
         join "REPORT_CARD_RESCHEDULED" m
           on (m."DATE", m."START", m."END", m."ROOM") = (slot."DATE", slot."START", slot."END", slot."ROOM")
         join "REPORT_CARD_ENTRY" r on r."ID" = m."REPORT_CARD_ENTRY"
-        where r."INVALIDATED" is null
+        where r."INVALIDATED" is null and m."INVALIDATED" is null
       )
       select coalesce(json_agg(json_build_object(
         'entry', json_build_object(
@@ -107,7 +107,7 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
       )), '[]')
       from cards r
       cross join slot
-      join "LABWORK" l on l."ID" = r."LABWORK"
+      join "LABWORK" l on l."ID" = r."LABWORK" and l."COURSE" = $course
       join "USERS" u on u."ID" = r."STUDENT"
     """.as[RawJson].head)
   }
