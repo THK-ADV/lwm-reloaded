@@ -177,6 +177,8 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] = {
     val adminRole                                                                               = RoleDb(LWMRole.Admin.label)
     val role                                                                                    = RoleDb(LWMRole.CourseEmployee.label)
+    val retiredAdmin                                                                            = adminRole.copy(id = UUID.randomUUID, invalidated = Some(stamp))
+    val retiredRole                                                                             = role.copy(id = UUID.randomUUID, invalidated = Some(stamp))
     def authority(u: UserDb, r: RoleDb, course: Option[CourseDb], invalidated: Boolean = false) =
       AuthorityDb(u.id, r.id, course.map(_.id), invalidated = Option.when(invalidated)(stamp))
 
@@ -186,13 +188,15 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
         .forceInsertAll(List(student, newcomer, assistant, former, admin, exAdmin, employee, lecturer)),
       TableQuery[SemesterTable].forceInsertAll(List(current, past)),
       TableQuery[RoomTable].forceInsertAll(List(room, newRoom)),
-      TableQuery[RoleTable].forceInsertAll(List(adminRole, role)),
+      TableQuery[RoleTable].forceInsertAll(List(adminRole, role, retiredAdmin, retiredRole)),
       TableQuery[CourseTable].forceInsertAll(List(courseA, courseB, courseC)),
       TableQuery[LabworkTable].forceInsertAll(labworks),
       TableQuery[AuthorityTable].forceInsertAll(
         List(
           authority(admin, adminRole, None),
           authority(exAdmin, adminRole, None, invalidated = true),
+          authority(exAdmin, retiredAdmin, None),
+          authority(former, retiredRole, Some(courseB)),
           authority(student, role, None),
           authority(former, role, Some(courseB), invalidated = true),
           authority(employee, role, Some(courseB)),

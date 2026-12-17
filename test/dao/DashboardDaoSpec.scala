@@ -241,6 +241,7 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] = {
     val role                                                                          = RoleDb(LWMRole.CourseEmployee.label)
+    val retired                                                                       = role.copy(id = UUID.randomUUID, invalidated = Some(stamp))
     def authority(u: UserDb, course: CourseDb, invalidated: Option[Timestamp] = None) =
       AuthorityDb(u.id, role.id, Some(course.id), invalidated = invalidated)
 
@@ -249,11 +250,12 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
       TableQuery[UserTable].forceInsertAll(List(student, twin, friend, employee, lecturer, stranger)),
       TableQuery[SemesterTable].forceInsertAll(List(current, past)),
       TableQuery[RoomTable].forceInsertAll(List(room, newRoom)),
-      TableQuery[RoleTable].forceInsert(role),
+      TableQuery[RoleTable].forceInsertAll(List(role, retired)),
       TableQuery[CourseTable].forceInsertAll(List(courseA, courseB)),
       TableQuery[LabworkTable].forceInsertAll(List(published, open, old, foreign, removed)),
       TableQuery[AuthorityTable].forceInsertAll(
         List(
+          AuthorityDb(stranger.id, retired.id, Some(courseA.id)),
           authority(friend, courseA),
           authority(employee, courseA),
           authority(employee, courseB, invalidated = Some(stamp)),

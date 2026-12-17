@@ -38,12 +38,12 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
       with viewer as materialized (
         select u."STATUS", s."ID" as "SEMESTER",
           exists (
-            select from "AUTHORITIES" a join "ROLES" r on r."ID" = a."ROLE"
-            where a."USER" = u."ID" and a."INVALIDATED" is null and r."LABEL" = ${Admin.label}
+            select from #${AuthorityDao.validGrants}
+            where a."USER" = u."ID" and r."LABEL" = ${Admin.label}
           ) as is_admin,
           array(
-            select a."COURSE" from "AUTHORITIES" a
-            where a."USER" = u."ID" and a."INVALIDATED" is null and a."COURSE" is not null
+            select a."COURSE" from #${AuthorityDao.validGrants}
+            where a."USER" = u."ID" and a."COURSE" is not null
           ) as courses
         from "USERS" u cross join "SEMESTERS" s
         where u."ID" = $user and u."INVALIDATED" is null

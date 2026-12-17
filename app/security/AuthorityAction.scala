@@ -12,6 +12,7 @@ import play.api.libs.json.Json
 import play.api.mvc.ActionRefiner
 import play.api.mvc.Result
 import play.api.mvc.Results.Conflict
+import play.api.mvc.Results.Forbidden
 import play.api.mvc.Results.InternalServerError
 
 @Singleton
@@ -35,6 +36,8 @@ class AuthorityAction @Inject() (authorityDao: AuthorityDao)(implicit val execut
           )
       }
       .recover {
+        case AuthorityDao.InvalidatedUser =>
+          Left(Forbidden(Json.obj("status" -> "KO", "message" -> AuthorityDao.InvalidatedUser.getMessage)))
         case t => Left(error(t.getLocalizedMessage))
       }
 

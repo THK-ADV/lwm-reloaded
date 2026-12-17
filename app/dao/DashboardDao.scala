@@ -55,7 +55,7 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
         join "GROUP" g on g."ID" = e."GROUP"
         where e."INVALIDATED" is null and l."SEMESTER" = viewer."SEMESTER"
           and l."COURSE" in (
-            select a."COURSE" from "AUTHORITIES" a where a."USER" = viewer."ID" and a."INVALIDATED" is null
+            select a."COURSE" from ${AuthorityDao.validGrants} where a."USER" = viewer."ID"
           )
           and (not viewer.own_entries_only or exists (
             select from "SCHEDULE_ENTRY_SUPERVISOR" v

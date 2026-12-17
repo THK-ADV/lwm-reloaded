@@ -289,6 +289,46 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       )
     }
 
+    "prefer the account with a role if several share a system id" in {
+      val first  = UserDb("twice" + UUID.randomUUID, "", "", "", "", EmployeeStatus, None, None, id = new UUID(0, 3))
+      val second = first.copy(id = new UUID(0, 4))
+
+      runAsyncSequence(
+        TableQuery[UserTable].forceInsertAll(List(first, second)),
+        dao.tableQuery.forceInsert(AuthorityDb(second.id, employeeRole.id))
+      )
+
+      async(dao.currentUser(first.systemId))(_.map(_.id) shouldBe Some(second.id))
+    }
+
+    "prefer an active account over an inactive exact match and exclude inactive roles" in {
+      val active   = employees.head.copy(systemId = "active", id = UUID.randomUUID)
+      val inactive = active.copy(systemId = "ACTIVE", id = UUID.randomUUID, invalidated = Some(active.lastModified))
+      val retired  = courseManager.copy(id = UUID.randomUUID, invalidated = Some(active.lastModified))
+      val course   = courses.head.id
+      runAsyncSequence(
+        TableQuery[UserTable].forceInsertAll(List(active, inactive)),
+        TableQuery[RoleTable].forceInsert(retired),
+        dao.tableQuery.forceInsertAll(
+          List(
+            AuthorityDb(inactive.id, adminRole.id),
+            AuthorityDb(active.id, employeeRole.id),
+            AuthorityDb(active.id, retired.id, Some(course))
+          )
+        )
+      )
+
+      async(dao.currentUser(inactive.systemId))(
+        _ shouldBe Some(CurrentUser(active.id, Seq(Grant(EmployeeRole.label, None))))
+      )
+      async(dao.ofCourse(course))(_.value shouldBe "[]")
+      async(dao.ofUser(active.id))(_.value should not include courseManager.label)
+      runAsyncSequence(
+        TableQuery[UserTable].filter(_.id === active.id).map(_.invalidated).update(Some(active.lastModified))
+      )
+      async(dao.currentUser(active.systemId).failed)(_ shouldBe AuthorityDao.InvalidatedUser)
+    }
+
     "know no current user without valid authorities" in {
       val user      = UserDb(UUID.randomUUID.toString, "", "", "", "", EmployeeStatus, None, None)
       val authority = AuthorityDb(user.id, employeeRole.id)

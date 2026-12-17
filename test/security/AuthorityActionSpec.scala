@@ -62,6 +62,15 @@ class AuthorityActionSpec
       contentAsJson(result) mustBe Json.obj("status" -> "KO", "message" -> s"no user found with systemId $systemId")
     }
 
+    "forbid inactive accounts without triggering registration" in {
+      when(authDaoMock.currentUser("inactive")).thenReturn(Future.failed(AuthorityDao.InvalidatedUser))
+      val result = authAction.invokeBlock(
+        IdRequest(FakeRequest(), "inactive"),
+        (_: AuthRequest[?]) => Future.successful(Results.Ok)
+      )
+      status(result) mustBe FORBIDDEN
+    }
+
     "fail when an exception is thrown" in {
       when(authDaoMock.currentUser(anyString)).thenReturn(Future.failed(new Throwable("some message")))
 

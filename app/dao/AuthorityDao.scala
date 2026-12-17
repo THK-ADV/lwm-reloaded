@@ -29,12 +29,17 @@ object AuthorityDao extends TableFilter[AuthorityTable] {
        |  'course', case when c."ID" is not null then
        |    json_build_object('id', c."ID", 'abbreviation', c."ABBREVIATION") end))""".stripMargin
 
+  case object InvalidatedUser extends Exception("user account is inactive")
+
+  private[dao] val validGrants =
+    """"AUTHORITIES" a join "ROLES" r on r."ID" = a."ROLE"
+      |  and a."INVALIDATED" is null and r."INVALIDATED" is null""".stripMargin
+
   private val validAuthorities =
-    """from "AUTHORITIES" a
-      |join "USERS" u on u."ID" = a."USER"
-      |join "ROLES" r on r."ID" = a."ROLE"
-      |left join "COURSES" c on c."ID" = a."COURSE"
-      |where a."INVALIDATED" is null""".stripMargin
+    s"""from $validGrants
+       |join "USERS" u on u."ID" = a."USER"
+       |left join "COURSES" c on c."ID" = a."COURSE"
+       |where u."INVALIDATED" is null""".stripMargin
 }
 
 trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
@@ -86,26 +91,28 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
   }
 
   /**
-   * The user with the given system id and their valid roles, or `None` without any. System ids are compared
-   * case-insensitively and are not unique. Should several records match, user and roles come from one of them: the exact
-   * match first, then the lowest id, the same as `UserDao.getBySystemId`.
+   * The user with the given system id and their valid roles. System ids are compared case-insensitively and are not
+   * unique. Should several records match, user and roles come from one of them: active accounts first, then those with a
+   * role, the exact match and the lowest id. Unknown users and accounts without a role return `None`. If all matches are
+   * inactive it fails with `InvalidatedUser`, so that the client does not offer registration.
    */
   def currentUser(systemId: String): Future[Option[CurrentUser]] = {
     import JsonSql._
     import database.LwmPostgresProfile.api._
 
     val query = sql"""
-      select u."ID", r."LABEL", a."COURSE" from "USERS" u
-      join "AUTHORITIES" a on a."USER" = u."ID" and a."INVALIDATED" is null
-      join "ROLES" r on r."ID" = a."ROLE" and r."INVALIDATED" is null
+      select u."ID", u."INVALIDATED" is null as active, r."LABEL", a."COURSE" from "USERS" u
+      left join (#$validGrants) on a."USER" = u."ID"
       where lower(u."SYSTEM_ID") = lower($systemId)
-      order by u."SYSTEM_ID" = $systemId desc, u."ID"
-    """.as[(UUID, String, Option[UUID])]
+      order by active desc, a."ID" is null, u."SYSTEM_ID" = $systemId desc, u."ID"
+    """.as[(UUID, Boolean, Option[String], Option[UUID])]
 
     db.run(query).map { rows =>
-      rows.headOption.map {
-        case (id, _, _) =>
-          CurrentUser(id, rows.collect { case (`id`, role, course) => Grant(role, course) })
+      rows.headOption.flatMap {
+        case (_, false, _, _)    => throw InvalidatedUser
+        case (id, _, Some(_), _) =>
+          Some(CurrentUser(id, rows.collect { case (`id`, _, Some(role), course) => Grant(role, course) }))
+        case _ => None
       }
     }
   }
