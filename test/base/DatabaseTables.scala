@@ -1,4 +1,4 @@
-package database.helper
+package base
 
 import database._
 import slick.jdbc.JdbcProfile
@@ -39,8 +39,4 @@ trait DatabaseTables {
       TableQuery[ScheduleEntryTable],
       TableQuery[ScheduleEntrySupervisorTable]
     )
-
-  protected def createAction(): DBIOAction[Unit, NoStream, Effect.Schema] = DBIO.seq(tables.map(_.schema.create)*)
-
-  protected def dropAction(): DBIOAction[Unit, NoStream, Effect.Schema] = DBIO.seq(tables.reverse.map(_.schema.drop)*)
 }

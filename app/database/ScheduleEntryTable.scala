@@ -43,9 +43,6 @@ class ScheduleEntryTable(tag: Tag)
         )
       )
   }
-
-  def containsSupervisor(supervisor: UUID) =
-    TableQuery[ScheduleEntrySupervisorTable].filter(e => e.scheduleEntry === id && e.user === supervisor).exists
 }
 
 class ScheduleEntrySupervisorTable(tag: Tag)
@@ -55,8 +52,6 @@ class ScheduleEntrySupervisorTable(tag: Tag)
   protected override def userColumnName: String = "SUPERVISOR"
 
   def scheduleEntry = column[UUID]("SCHEDULE_ENTRY")
-
-  def scheduleEntryFk = foreignKey("SCHEDULE_ENTRIES_fkey", scheduleEntry, TableQuery[ScheduleEntryTable])(_.id)
 
   override def * = (scheduleEntry, user, id).mapTo[ScheduleEntrySupervisor]
 }

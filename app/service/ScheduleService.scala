@@ -1,132 +1,152 @@
 package service
 
-import java.time.LocalDate
 import java.util.UUID
 
+import scala.collection.immutable.BitSet
 import scala.util.Random
 
-import models._
 import models.genesis.Conflict
-import models.genesis.ScheduleEntryGen
-import models.genesis.ScheduleGen
+import models.genesis.PlannedEntry
+import models.genesis.PlannedGroup
+import models.genesis.RivalEntry
+import models.genesis.SchedulePlan
+import models.genesis.SchedulePreview
+import models.helper.TimetableDateEntry
+import models.helper.TimetablePlan
 import utils.date.DateTimeOps.Interval
 import utils.Genesis
 import utils.Genesis.Candidate
 import utils.Genesis.Evaluation
 
+object ScheduleService {
+
+  /** A group during generation. Students are numbered, so shared members are found with bit operations. */
+  private[service] final case class Team(group: Int, members: BitSet)
+
+  private[service] final case class Clash(slot: Int, team: Team, members: BitSet)
+
+  /**
+   * The order in which the groups attend every assignment: the appointment `i` belongs to the team `i % size`. Hence all
+   * groups have the same number of appointments and keep their members over the semester.
+   */
+  private[service] type Rotation = Vector[Team]
+}
+
 final class ScheduleService(pops: Int, gens: Int, elite: Int) {
-  private type Plan = Candidate[ScheduleGen, Conflict]
+  import ScheduleService._
+
+  private type Plan = Candidate[Rotation, Clash]
 
   def generate(
       labwork: UUID,
-      timetable: Vector[TimetableEntry],
-      start: LocalDate,
-      blacklists: Vector[Blacklist],
-      groups: Vector[Group],
-      assignments: Vector[AssignmentEntry],
-      competitors: Vector[ScheduleGen],
+      timetable: TimetablePlan,
+      groups: Vector[PlannedGroup],
+      durations: Vector[Int],
+      rivals: Vector[RivalEntry],
       populationSize: Option[Int] = None,
       generations: Option[Int] = None,
       eliteSize: Option[Int] = None
-  ): (Candidate[ScheduleGen, Conflict], Int) = {
-    val slots = TimetableService.appointments(timetable, start, blacklists, assignments, groups.size)
-    val size  = populationSize.getOrElse(pops)
+  ): SchedulePreview = {
+    val slots    = TimetableService.appointments(timetable, durations, groups.size)
+    val students = groups.flatMap(_.members).distinct
+    val numberOf = students.zipWithIndex.toMap
+    val teams    = groups.indices.map(i => Team(i, BitSet.fromSpecific(groups(i).members.map(numberOf)))).toVector
+    val size     = populationSize.getOrElse(pops)
     require(size > 0, "population size must be positive")
-    val population = Vector.fill(size) {
-      val order   = Random.shuffle(groups)
-      val entries = Vector.tabulate(slots.size) { index =>
-        val slot = slots(index)
-        ScheduleEntryGen(slot.start, slot.end, slot.date, slot.room, slot.supervisor, order(index % order.size))
-      }
-      ScheduleGen(labwork, entries)
-    }
 
-    val evaluate = evaluator(population.head, competitors, assignments.size)
-    Genesis.evolve(population, generations.getOrElse(gens), eliteSize.getOrElse(elite))(evaluate, mutate, crossover)
+    val (best, fitness) = Genesis.evolve(
+      Vector.fill(size)(Random.shuffle(teams)),
+      generations.getOrElse(gens),
+      eliteSize.getOrElse(elite)
+    )(evaluator(slots, rivals, numberOf), mutate, crossover)
+
+    val planned = best.value
+      .map(team => groups(team.group).copy(members = team.members.iterator.map(students).toSet))
+    val entries = slots.zipWithIndex.map {
+      case (slot, i) =>
+        PlannedEntry(slot.date, slot.start, slot.end, slot.room, slot.supervisor, planned(i % planned.size).id)
+    }
+    val conflicts = best.evaluation.errors.map { clash =>
+      val slot = slots(clash.slot)
+      val name = groups(clash.team.group).label
+      Conflict(slot.date, slot.start, slot.end, name, clash.members.iterator.map(students).toVector)
+    }
+    SchedulePreview(SchedulePlan(labwork, planned, entries), conflicts, fitness)
   }
 
   private def pick[A](values: Vector[A]): A = values(Random.nextInt(values.size))
 
-  private def otherGroup(schedule: ScheduleGen, group: Group): Group = {
-    val alternatives = schedule.entries.filterNot(_.group.id == group.id)
-    if (alternatives.isEmpty) group else pick(alternatives).group
+  private def pick(members: BitSet): Int = members.iterator.drop(Random.nextInt(members.size)).next()
+
+  private def otherPosition(teams: Rotation, position: Int): Int =
+    if (teams.size == 1) position else (position + 1 + Random.nextInt(teams.size - 1)) % teams.size
+
+  private def swapTeams(teams: Rotation, left: Int): Rotation = {
+    val right = otherPosition(teams, left)
+    teams.updated(left, teams(right)).updated(right, teams(left))
   }
 
-  private def swapGroups(schedule: ScheduleGen, left: Group): ScheduleGen = {
-    val right = otherGroup(schedule, left)
-    schedule.copy(entries = schedule.entries.map { entry =>
-      if (entry.group.id == left.id) entry.copy(group = right)
-      else if (entry.group.id == right.id) entry.copy(group = left)
-      else entry
-    })
-  }
+  private def exchange(teams: Rotation, left: Int, right: Int): Rotation =
+    teams.map { team =>
+      val hasLeft = team.members(left)
+      if (hasLeft == team.members(right)) team
+      else team.copy(members = if (hasLeft) team.members - left + right else team.members - right + left)
+    }
 
-  private def exchange(schedule: ScheduleGen, left: UUID, right: UUID): ScheduleGen =
-    schedule.copy(entries = schedule.entries.map { entry =>
-      val members = entry.group.members
-      if (members.contains(left) == members.contains(right)) entry
-      else {
-        val swapped = if (members.contains(left)) members - left + right else members - right + left
-        entry.copy(group = entry.group.copy(members = swapped))
-      }
-    })
-
-  private def mutate(plan: Plan, destructive: Boolean): ScheduleGen = {
-    val schedule = plan.value
-    if (!destructive) swapGroups(schedule, pick(schedule.entries).group)
-    else if (plan.evaluation.errors.isEmpty) schedule
+  private def mutate(plan: Plan, destructive: Boolean): Rotation = {
+    val teams = plan.value
+    if (!destructive) swapTeams(teams, Random.nextInt(teams.size))
+    else if (plan.evaluation.errors.isEmpty) teams
     else {
-      val conflict = pick(plan.evaluation.errors)
-      val other    = otherGroup(schedule, conflict.group)
-      exchange(schedule, pick(conflict.members), pick(other.members.toVector))
+      val clash = pick(plan.evaluation.errors)
+      val other = teams(otherPosition(teams, clash.slot % teams.size))
+      exchange(teams, pick(clash.members), pick(other.members))
     }
   }
 
-  private def crossover(left: Plan, right: Plan, destructive: Boolean): (ScheduleGen, ScheduleGen) = {
-    def exchangeMember(plan: Plan, other: ScheduleGen): ScheduleGen =
+  private def crossover(left: Plan, right: Plan, destructive: Boolean): (Rotation, Rotation) = {
+    def exchangeMember(plan: Plan, other: Rotation): Rotation =
       if (plan.evaluation.errors.isEmpty) plan.value
       else {
         val student = pick(pick(plan.evaluation.errors).members)
-        val partner = other.entries.find(e => !e.group.members.contains(student)).getOrElse(pick(other.entries))
-        exchange(plan.value, student, partner.group.members.head)
+        val partner = other.find(!_.members(student)).getOrElse(pick(other))
+        exchange(plan.value, student, partner.members.head)
       }
+
+    def swapClash(plan: Plan): Rotation = swapTeams(plan.value, pick(plan.evaluation.errors).slot % plan.value.size)
 
     if (destructive) (exchangeMember(left, right.value), exchangeMember(right, left.value))
     else if (left.evaluation.errors.isEmpty || right.evaluation.errors.isEmpty) (left.value, right.value)
-    else
-      (
-        swapGroups(left.value, pick(left.evaluation.errors).group),
-        swapGroups(right.value, pick(right.evaluation.errors).group)
-      )
+    else (swapClash(left), swapClash(right))
   }
 
+  /** The score weighs the double-booked students with the number of affected appointments. */
   private[service] def evaluator(
-      template: ScheduleGen,
-      competitors: Vector[ScheduleGen],
-      appointments: Int
-  ): ScheduleGen => Evaluation[Conflict] = {
+      slots: Vector[TimetableDateEntry],
+      rivals: Vector[RivalEntry],
+      numberOf: Map[UUID, Int]
+  ): Rotation => Evaluation[Clash] = {
     // All candidates have the same slots. Only the first overlap per competing entry counts.
-    val slots     = template.entries.indices.groupBy(i => template.entries(i).date)
-    val intervals = template.entries.map(e => Interval(e.date, e.start, e.end))
-    val overlaps  = competitors.iterator
-      .flatMap(_.entries)
-      .flatMap { rival =>
-        val interval = Interval(rival.date, rival.start, rival.end)
-        slots.get(rival.date).flatMap(_.find(i => interval.overlaps(intervals(i)))).map(_ -> rival.group.members)
-      }
-      .toVector
-      .reverse
+    val slotsOf   = slots.indices.groupBy(i => slots(i).date)
+    val intervals = slots.map(s => Interval(s.date, s.start, s.end))
+    val overlaps  = rivals.flatMap { rival =>
+      val interval = Interval(rival.date, rival.start, rival.end)
+      for {
+        candidates <- slotsOf.get(rival.date)
+        slot       <- candidates.find(i => interval.overlaps(intervals(i)))
+        members = BitSet.fromSpecific(rival.members.flatMap(numberOf.get))
+        if members.nonEmpty
+      } yield (slot, members)
+    }.reverse
 
-    schedule => {
-      val counts    = schedule.entries.groupMapReduce(_.group)(_ => 1)(_ + _)
-      val penalty   = if (counts.valuesIterator.forall(_ == appointments)) 0 else 1000
-      val conflicts = overlaps.flatMap {
-        case (index, members) =>
-          val entry  = schedule.entries(index)
-          val shared = entry.group.members.intersect(members)
-          Option.when(shared.nonEmpty)(Conflict(entry, shared.toVector, entry.group))
+    teams => {
+      val clashes = overlaps.flatMap {
+        case (slot, members) =>
+          val team   = teams(slot % teams.size)
+          val shared = team.members & members
+          Option.when(shared.nonEmpty)(Clash(slot, team, shared))
       }
-      Evaluation(conflicts, (penalty + conflicts.iterator.map(_.members.size).sum) * conflicts.size)
+      Evaluation(clashes, clashes.iterator.map(_.members.size).sum * clashes.size)
     }
   }
 }

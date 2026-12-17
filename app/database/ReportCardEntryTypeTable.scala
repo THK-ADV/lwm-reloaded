@@ -21,9 +21,6 @@ class ReportCardEntryTypeTable(tag: Tag)
 
   def reportCardEntryFk = foreignKey("REPORT_CARD_ENTRY_fkey", reportCardEntry, TableQuery[ReportCardEntryTable])(_.id)
 
-  def joinReportCardEntry(f: ReportCardEntryTable => Rep[Boolean]) =
-    reportCardEntryFk.filter(e => e.isValid && e.id === reportCardEntry && f(e))
-
   override def * = (reportCardEntry, entryType, bool, int, lastModified, invalidated, id).mapTo[ReportCardEntryTypeDb]
 }
 

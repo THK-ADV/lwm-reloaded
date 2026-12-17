@@ -38,9 +38,6 @@ class LabworkApplicationFriendTable(tag: Tag)
     with UserIdTable {
   def labworkApplication = column[UUID]("LABWORKAPPLICATION")
 
-  def labworkApplicationFk =
-    foreignKey("LABWORKAPPLICATIONS_fkey", labworkApplication, TableQuery[LabworkApplicationTable])(_.id)
-
   override def * = (labworkApplication, user, lastModified, invalidated, id).mapTo[LabworkApplicationFriend]
 
   protected override def userColumnName: String = "FRIEND"

@@ -1,125 +1,79 @@
 package controllers
 
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import scala.util.Failure
-import scala.util.Try
 
-import dao._
-import database.AssignmentEntryDb
-import database.AssignmentEntryTable
-import models.AssignmentEntryLike
+import controllers.helper.JsonParser
+import controllers.helper.ResultOps
+import controllers.helper.SecureControllerContext
+import controllers.helper.Secured
+import dao.AssignmentEntryDao
+import dao.AuthorityDao
 import models.AssignmentEntryProtocol
-import play.api.libs.json.Writes
-import play.api.mvc.AnyContent
+import play.api.libs.json.Json
+import play.api.mvc.AbstractController
 import play.api.mvc.ControllerComponents
-import play.api.mvc.Request
 import security.LWMRole.CourseEmployee
 import security.LWMRole.CourseManager
 import security.SecurityActionChain
-import service.AssignmentEntryService
-
-object AssignmentEntryController {
-  lazy val labworkAttribute = "labwork"
-  lazy val courseAttribute  = "course"
-}
 
 @Singleton
 final class AssignmentEntryController @Inject() (
     cc: ControllerComponents,
     val authorityDao: AuthorityDao,
-    val service: AssignmentEntryService,
+    assignmentEntryDao: AssignmentEntryDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
-) extends AbstractQueryController[AssignmentEntryTable, AssignmentEntryDb, AssignmentEntryLike](
-      cc
-    ) {
+) extends AbstractController(cc)
+    with Secured
+    with SecureControllerContext
+    with ResultOps
+    with JsonParser {
 
-  protected override val abstractDao: AbstractDao[AssignmentEntryTable, AssignmentEntryDb, AssignmentEntryLike] =
-    service.dao
-
-  protected implicit override val writes: Writes[AssignmentEntryLike] = AssignmentEntryLike.writes
-
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
-    case Create | Update | Delete => SecureBlock(restrictionId, List(CourseManager))
-    case Get | GetAll             => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
-  }
-
-  def takeover(course: String) =
-    restrictedContext(course)(Create).asyncAction { request =>
-      val result: Future[Seq[AssignmentEntryLike]] = for {
-        json    <- Future.fromTry(unwrap(request))
-        srcId   <- Future.fromTry(asTry(uuid(json.\("srcLabwork"))))
-        destId  <- Future.fromTry(asTry(uuid(json.\("destLabwork"))))
-        created <- service.takeover(srcId, destId)
-        atomic = isAtomic(default = false)(using request)
-        entries <-
-          if (atomic)
-            abstractDao.getMany(created.iterator.map(_.id).toList)
-          else
-            Future.successful(created)
-      } yield entries
-
-      result.created
+  def allFrom(course: String, labwork: UUID) =
+    restrictedContext(course)(GetAll).asyncAction { _ =>
+      assignmentEntryDao.ofLabwork(UUID.fromString(course), labwork).rawResult
     }
-
-  private def writeEntry(request: Request[AnyContent])(
-      action: AssignmentEntryProtocol => Future[AssignmentEntryLike]
-  ): Future[AssignmentEntryLike] =
-    for {
-      protocol <- Future.fromTry(parseJson[AssignmentEntryProtocol](request))
-      entry    <- action(protocol)
-      result   <- responseModel(entry.id, entry)(using request)
-    } yield result
 
   def createFrom(course: String) =
     restrictedContext(course)(Create).asyncAction { request =>
-      writeEntry(request)(service.create).created
+      Future
+        .fromTry(parseJson[AssignmentEntryProtocol](request))
+        .flatMap(assignmentEntryDao.createIn(UUID.fromString(course), _))
+        .rawCreated
     }
 
-  def updateFrom(course: String, id: String) =
+  def updateFrom(course: String, id: UUID) =
     restrictedContext(course)(Update).asyncAction { request =>
-      id.uuidF.flatMap(uuid => writeEntry(request)(service.update(uuid, _))).jsonResult
+      Future
+        .fromTry(parseJson[AssignmentEntryProtocol](request))
+        .flatMap(assignmentEntryDao.updateIn(UUID.fromString(course), id, _))
+        .rawResult
     }
 
-  def invalidateFrom(course: String, id: String) =
-    restrictedContext(course)(Delete).asyncAction { _ =>
-      id.uuidF.flatMap(service.invalidate).jsonResult
-    }
-
-  def allFrom(course: String) =
-    restrictedContext(course)(GetAll).asyncAction { request =>
-      import controllers.AssignmentEntryController.courseAttribute
-
-      all(NonSecureBlock)(request.appending(courseAttribute -> Seq(course)))
-    }
-
-  def getFrom(course: String, id: String) =
-    restrictedContext(course)(Get).asyncAction { request =>
-      get(id, NonSecureBlock)(request)
-    }
-
-  def insert(course: String, index: String) =
-    restrictedContext(course)(Update).asyncAction { request =>
+  def takeover(course: String) =
+    restrictedContext(course)(Create).asyncAction { request =>
       (for {
-        protocol <- Future.fromTry(parseJson[AssignmentEntryProtocol](request))
-        idx      <- Future.fromTry(Try(index.toInt))
-        entries  <- service.insert(protocol, idx)
-      } yield entries).jsonResult
+        json    <- Future.fromTry(unwrap(request))
+        source  <- Future.fromTry(asTry(uuid(json.\("srcLabwork"))))
+        target  <- Future.fromTry(asTry(uuid(json.\("destLabwork"))))
+        entries <- assignmentEntryDao.takeover(UUID.fromString(course), source, target)
+      } yield entries).rawCreated
+    }
+
+  def invalidateFrom(course: String, id: UUID) =
+    restrictedContext(course)(Delete).asyncAction { _ =>
+      assignmentEntryDao.removeFrom(UUID.fromString(course), id).jsonResult(_ => ok(Json.obj("id" -> id)))
     }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = forbiddenAction()
 
-  protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] = {
-    import AssignmentEntryController._
-
-    (attribute, value) match {
-      case (`courseAttribute`, course)   => course.makeCourseFilter
-      case (`labworkAttribute`, labwork) => labwork.makeLabworkFilter
-      case _                             => Failure(new Throwable(s"Unknown attribute $attribute"))
-    }
+  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+    case Create | Update | Delete => SecureBlock(restrictionId, List(CourseManager))
+    case GetAll                   => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
   }
 }

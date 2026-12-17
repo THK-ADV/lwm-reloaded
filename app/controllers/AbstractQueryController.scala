@@ -52,13 +52,6 @@ abstract class AbstractQueryController[T <: Table[
       }
     }
 
-  def count(secureContext: SecureContext = contextFrom(GetAll)) =
-    secureContext.asyncAction { implicit request =>
-      allWithFilter { (filter, defaults) =>
-        abstractDao.count(filter, defaults.valid, defaults.lastModified).jsonResult
-      }
-    }
-
   protected def allWithFilter(
       f: (List[TableFilterPredicate], DefaultAttributes) => Future[Result]
   )(implicit request: Request[AnyContent]): Future[Result] = {
@@ -80,6 +73,13 @@ abstract class AbstractQueryController[T <: Table[
         model <- abstractDao.getSingle(uuid, atomic)
       } yield model).jsonResult(id)
     }
+
+  /**
+   * Course roles are checked against the path only. Answers 404 if nothing matches, e.g. because the addressed element
+   * is part of another course.
+   */
+  protected final def ifFound(matches: Future[Int], id: UUID)(result: => Future[Result]): Future[Result] =
+    matches.flatMap(n => if (n > 0) result else Future.successful(notFound(id.toString)))
 
   protected implicit class AbstractTableFilter(string: String) {
 
@@ -103,26 +103,7 @@ abstract class AbstractQueryController[T <: Table[
 
     def makeUserFilter[A <: UserIdTable]: Try[A => Rep[Boolean]] = string.uuid.map(userFilter)
 
-    def makeRoomFilter[A <: RoomIdTable]: Try[A => Rep[Boolean]] = string.uuid.map(roomFilter)
-
     def makeEntryTypeFilter[A <: EntryTypeTable]: Try[A => Rep[Boolean]] = Success(entryTypeFilter(string))
-
-    def makeReportCardEntryFilter[A <: ReportCardEntryIdTable]: Try[A => Rep[Boolean]] =
-      string.uuid.map(reportCardEntryFilter)
-
-    def makeUserByReportCardEntryFilter[A <: ReportCardEntryIdTable]: Try[A => Rep[Boolean]] =
-      string.uuid.map(userByReportCardEntryFilter)
-
-    def makeLabworkByReportCardEntryFilter[A <: ReportCardEntryIdTable]: Try[A => Rep[Boolean]] =
-      string.uuid.map(labworkByReportCardEntryFilter)
-
-    def makeCourseByReportCardEntryFilter[A <: ReportCardEntryIdTable]: Try[A => Rep[Boolean]] =
-      string.uuid.map(courseByReportCardEntryFilter)
-
-    def makeRoomByReportCardEntryFilter[A <: ReportCardEntryIdTable]: Try[A => Rep[Boolean]] =
-      string.uuid.map(roomByReportCardEntryFilter)
-
-    def makeGroupFilter[A <: GroupIdTable]: Try[A => Rep[Boolean]] = string.uuid.map(groupFilter)
   }
 
 }

@@ -8,12 +8,6 @@ import play.api.libs.json.JsPath
 import play.api.libs.json.Json
 import play.api.libs.json.Writes
 
-trait StudentLike extends User {
-  def registrationId: String
-
-  def enrollmentId: UUID
-}
-
 case class Student(
     systemId: String,
     campusId: String,
@@ -23,9 +17,7 @@ case class Student(
     registrationId: String,
     enrollment: UUID,
     id: UUID = UUID.randomUUID
-) extends StudentLike {
-  override def enrollmentId = enrollment
-
+) extends User {
   override def status = LdapUserStatus.StudentStatus
 }
 
@@ -38,9 +30,7 @@ case class StudentAtom(
     registrationId: String,
     enrollment: Degree,
     id: UUID
-) extends StudentLike {
-  override def enrollmentId = enrollment.id
-
+) extends User {
   override def status = LdapUserStatus.StudentStatus
 }
 

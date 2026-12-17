@@ -10,7 +10,7 @@ import models._
 import slick.dbio.Effect.Write
 
 final class AbstractReportCardEntryDaoSpec
-    extends AbstractExpandableDaoSpec[ReportCardEntryTable, ReportCardEntryDb, ReportCardEntryLike] {
+    extends AbstractExpandableDaoSpec[ReportCardEntryTable, ReportCardEntryDb, ReportCardEntry] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
@@ -20,22 +20,6 @@ final class AbstractReportCardEntryDaoSpec
 
   private lazy val privateLabs     = populateLabworks(20)(semesters, courses, degrees)
   private lazy val privateStudents = populateStudents(100)(degrees)
-
-  def reportCardEntryAtom(
-      entry: ReportCardEntryDb
-  )(labworks: List[LabworkDb], students: List[UserDb], rooms: List[RoomDb]) =
-    ReportCardEntryAtom(
-      students.find(_.id == entry.student).get.toUniqueEntity,
-      labworks.find(_.id == entry.labwork).get.toUniqueEntity,
-      entry.label,
-      entry.date.localDate,
-      entry.start.localTime,
-      entry.end.localTime,
-      rooms.find(_.id == entry.room).get.toUniqueEntity,
-      entry.entryTypes.map(_.toUniqueEntity),
-      entry.assignmentIndex,
-      entry.id
-    )
 
   protected override def name: String = "reportCardEntry"
 
@@ -63,8 +47,6 @@ final class AbstractReportCardEntryDaoSpec
 
   protected override val dbEntities: List[ReportCardEntryDb] = reportCardEntries
 
-  protected override val lwmAtom: ReportCardEntryLike = reportCardEntryAtom(dbEntity)(labworks, students, rooms)
-
   protected override val dependencies: DBIOAction[Unit, NoStream, Write] = DBIO.seq(
     TableQuery[DegreeTable].forceInsertAll(degrees),
     TableQuery[UserTable].forceInsertAll(employees ++ students ++ privateStudents),
@@ -85,9 +67,6 @@ final class AbstractReportCardEntryDaoSpec
       r.copy(label = "updated", date = r.date.localDate.plusDays(1).sqlDate, room = takeOneOf(rooms).id)
     )
   }
-
-  protected override def atom(dbModel: ReportCardEntryDb): ReportCardEntryLike =
-    reportCardEntryAtom(dbModel)(privateLabs, privateStudents, rooms)
 
   protected override def expanderSpecs(
       dbModel: ReportCardEntryDb,

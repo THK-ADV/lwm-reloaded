@@ -20,9 +20,6 @@ import service.actor.BlacklistApiServiceActor
 import service.actor.SemesterCreationActor
 import service.backup.BackupService
 import service.backup.PSQLBackupService
-import service.dashboard.DashboardService
-import service.dashboard.DashboardServiceImpl
-import slick.jdbc.JdbcProfile
 import slick.jdbc.PostgresProfile.api._
 
 class Module(environment: Environment, implicit val config: Configuration) extends AbstractModule with ConfigReader {
@@ -50,10 +47,6 @@ class Module(environment: Environment, implicit val config: Configuration) exten
     bind(classOf[MailerService]).toProvider(classOf[MailerServiceProvider])
     bind(classOf[KeycloakApiConfig]).toProvider(classOf[KeycloakApiConfigProvider])
 
-    bindSingleton(classOf[AssignmentEntryService], classOf[AssignmentEntryServiceImpl])
-    bindSingleton(classOf[ReportCardEntryService], classOf[ReportCardEntryServiceImpl])
-    bindSingleton(classOf[DashboardService], classOf[DashboardServiceImpl])
-    bindSingleton(classOf[StudentSearchService], classOf[StudentSearchServiceImpl])
     bindSingleton(classOf[SecurityActionChain], classOf[SecurityActionChainImpl])
   }
 
@@ -78,6 +71,7 @@ class Module(environment: Environment, implicit val config: Configuration) exten
     bindSingleton(classOf[TimetableDao], classOf[TimetableDaoImpl])
     bindSingleton(classOf[UserDao], classOf[UserDaoImpl])
     bindSingleton(classOf[DashboardDao], classOf[DashboardDaoImpl])
+    bindSingleton(classOf[StudentSearchDao], classOf[StudentSearchDaoImpl])
     bindSingleton(classOf[LwmServiceDao], classOf[LwmServiceDaoImpl])
     bindSingleton(classOf[AnnotationDao], classOf[AnnotationDaoImpl])
   }
@@ -118,7 +112,5 @@ class Module(environment: Environment, implicit val config: Configuration) exten
 
   private def bindDatabase(): Unit = {
     bind(classOf[Database]).toProvider(classOf[DatabaseProvider])
-    bind(classOf[JdbcProfile]).toProvider(classOf[JdbcProfileProvider])
-    bind(classOf[DatabaseCloseHook]).asEagerSingleton()
   }
 }

@@ -1,13 +1,11 @@
 package service.sheet
 
 import java.time.format.DateTimeFormatter
-import java.util.UUID
 
 import scala.util.Try
 
-import models.LabworkAtom
-import models.ReportCardEvaluationAtom
-import models.Student
+import models.Graduate
+import models.GraduatesLabwork
 import org.apache.commons.io.output.ByteArrayOutputStream
 import org.apache.poi.hssf.usermodel.HSSFSheet
 import org.apache.poi.ss.usermodel.BorderStyle
@@ -18,13 +16,13 @@ import org.apache.poi.ss.util.RegionUtil
 object ExaminationOfficeExport extends DefaultExportTemplate {
 
   def createSheet(
-      evals: Seq[ReportCardEvaluationAtom],
-      labwork: LabworkAtom,
+      graduates: Seq[Graduate],
+      labwork: GraduatesLabwork,
       firstName: String,
       lastName: String
   ): Try[ByteArrayOutputStream] = {
-    val content = hasPassed.andThen(merge).andThen(toContent)(evals)
-    val sheet   = Sheet(labwork.degree.label, defaultHeader(labwork), rowHeader(), content, defaultFooter())
+    val header = defaultHeader(labwork.course, labwork.lecturer, labwork.degree)
+    val sheet  = Sheet(labwork.degree, header, rowHeader(), content(graduates), defaultFooter())
 
     SheetService.createSheet(sheet) { sheet0 =>
       createClosing(sheet0, signature(firstName, lastName), sheet.rowContent.size, sheet.rowContent.head.size)
@@ -59,27 +57,17 @@ object ExaminationOfficeExport extends DefaultExportTemplate {
     )
   }
 
-  private def hasPassed(evals: Seq[ReportCardEvaluationAtom]): Map[UUID, Seq[ReportCardEvaluationAtom]] =
-    evals.groupBy(_.student.id).filter(_._2.forall(_.bool))
-
-  private def merge(evals: Map[UUID, Seq[ReportCardEvaluationAtom]]): List[ReportCardEvaluationAtom] = {
-    evals.map(t => t._2.maxBy(_.lastModified)).toList
-  }
-
-  private def toContent(evals: List[ReportCardEvaluationAtom]): List[List[Row]] =
-    evals
-      .sortBy(a => (a.student.lastname, a.student.firstname))
-      .zipWithIndex
-      .map {
-        case (eval, index) =>
-          List(
-            Row((index + 1).toString),
-            Row(eval.student.lastname),
-            Row(eval.student.firstname),
-            Row(eval.student.asInstanceOf[Student].registrationId.dropRight(2)),
-            Row(eval.lastModified.format(DateTimeFormatter.ofPattern("dd.MM.yy"))),
-          )
-      }
+  private def content(graduates: Seq[Graduate]): List[List[Row]] =
+    graduates.iterator.zipWithIndex.map {
+      case (graduate, index) =>
+        List(
+          Row((index + 1).toString),
+          Row(graduate.lastname),
+          Row(graduate.firstname),
+          Row(graduate.registrationId.dropRight(2)),
+          Row(graduate.lastModified.format(DateTimeFormatter.ofPattern("dd.MM.yy"))),
+        )
+    }.toList
 
   private def signature(firstName: String, lastName: String): Signature =
     Signature(s"Für die Richtigkeit der Angaben: ${firstName.charAt(0)}. ${lastName}")

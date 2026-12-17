@@ -1,13 +1,8 @@
 package dao
 
-import java.util.UUID
-
-import scala.concurrent.Future
-
 import base.PostgresDbSpec
 import database.helper.LdapUserStatus._
 import database.RoleDb
-import models.Authority
 import security.LWMRole
 import security.LWMRole._
 import slick.dbio.Effect.Write
@@ -25,10 +20,6 @@ class RoleDaoSpec extends PostgresDbSpec {
   def employeeRole = roles.find(_.label == EmployeeRole.label).get
 
   def adminRole = roles.find(_.label == Admin.label).get
-
-  def courseEmployeeRole = roles.find(_.label == CourseEmployee.label).get
-
-  def courseStudentRole = roles.find(_.label == CourseAssistant.label).get
 
   "A RoleDaoSpec" should {
 
@@ -53,45 +44,6 @@ class RoleDaoSpec extends PostgresDbSpec {
         dao.byRoleLabelQuery(God.label).map(_ shouldBe None),
         dao.byRoleLabelQuery("other").map(_ shouldBe None)
       )
-    }
-
-    "always pass authority validation if the user is an admin" in {
-      val auths = List(Authority(UUID.randomUUID, adminRole.id))
-
-      val results = Future.sequence(LWMRole.all.map(role => dao.isAuthorized(Some(UUID.randomUUID), List(role))(auths)))
-      async(results)(_.reduce(_ && _) shouldBe true)
-    }
-
-    "always deny authority validation if god is requested" in {
-      val user  = UUID.randomUUID
-      val auths = roles.map(r => Authority(user, r.id))
-
-      async(dao.isAuthorized(None, List(God))(auths))(_ shouldBe false)
-    }
-
-    "check authority validation in different cases" in {
-      val course1 = UUID.randomUUID
-      val course2 = UUID.randomUUID
-      val auths   = List(
-        Authority(UUID.randomUUID, employeeRole.id),
-        Authority(UUID.randomUUID, courseEmployeeRole.id, Some(course1)),
-        Authority(UUID.randomUUID, courseStudentRole.id, Some(course2))
-      )
-
-      async(dao.isAuthorized(None, List(EmployeeRole, StudentRole))(auths))(_ shouldBe true)
-      async(dao.isAuthorized(Some(course1), List(CourseEmployee))(auths))(_ shouldBe true)
-      async(dao.isAuthorized(Some(course1), List(CourseEmployee, CourseAssistant))(auths))(_ shouldBe true)
-      async(dao.isAuthorized(Some(course1), List(EmployeeRole, CourseEmployee))(auths))(_ shouldBe true)
-      async(dao.isAuthorized(Some(course2), List(CourseEmployee, CourseAssistant))(auths))(_ shouldBe true)
-      async(dao.isAuthorized(Some(course2), List(EmployeeRole, CourseEmployee))(auths))(_ shouldBe false)
-      async(dao.isAuthorized(Some(UUID.randomUUID), List(CourseEmployee, CourseAssistant))(auths))(_ shouldBe false)
-      async(dao.isAuthorized(None, List(StudentRole))(auths))(_ shouldBe false)
-      async(dao.isAuthorized(None, List(CourseManager))(auths))(_ shouldBe false)
-      async(dao.isAuthorized(None, List(Admin))(auths))(_ shouldBe false)
-      async(dao.isAuthorized(Some(course1), List(Admin))(auths))(_ shouldBe false)
-      async(dao.isAuthorized(Some(UUID.randomUUID), List.empty)(auths))(_ shouldBe false)
-      async(dao.isAuthorized(None, List.empty)(auths))(_ shouldBe false)
-      async(dao.isAuthorized(None, List(StudentRole))(Seq.empty))(_ shouldBe false)
     }
   }
 

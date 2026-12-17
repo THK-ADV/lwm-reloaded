@@ -1,12 +1,10 @@
 package controllers.serviceResource
 
+import java.util.UUID
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import scala.util.Failure
-import scala.util.Success
-import scala.util.Try
 
 import controllers.helper.JsonParser
 import controllers.helper.ResultOps
@@ -14,11 +12,12 @@ import controllers.helper.SecureControllerContext
 import controllers.helper.Secured
 import dao.AuthorityDao
 import dao.LwmServiceDao
-import database.GroupMembership
 import play.api.libs.json.Json
-import play.api.libs.json.OWrites
+import play.api.libs.json.Reads
 import play.api.mvc.AbstractController
+import play.api.mvc.AnyContent
 import play.api.mvc.ControllerComponents
+import play.api.mvc.Request
 import play.api.mvc.Result
 import security.LWMRole.Admin
 import security.LWMRole.CourseEmployee
@@ -38,26 +37,32 @@ final class LwmServiceController @Inject() (
     with ResultOps
     with JsonParser {
 
-  private implicit def membershipWrites: OWrites[GroupMembership] = Json.writes[GroupMembership]
-
   def insertStudentToGroup(course: String) =
     restrictedContext(course)(Create).asyncAction { request =>
-      mapJson(parseJson[GroupChangeRequest](request))(insertIntoGroup)
+      changed[GroupChangeRequest](request)("reportCardEntries") { r =>
+        serviceDao.insertStudentToGroup(UUID.fromString(course), r.student, r.labwork, r.group)
+      }
     }
 
   def removeStudentFromGroup(course: String) =
     restrictedContext(course)(Delete).asyncAction { request =>
-      mapJson(parseJson[GroupChangeRequest](request))(removeFromGroup)
+      changed[GroupChangeRequest](request)("reportCardEntries") { r =>
+        serviceDao.removeStudentFromGroup(UUID.fromString(course), r.student, r.labwork, r.group)
+      }
     }
 
   def moveStudentToGroup(course: String) =
     restrictedContext(course)(Update).asyncAction { request =>
-      mapJson(parseJson[GroupMovingRequest](request))(moveToGroup)
+      changed[GroupMovingRequest](request)("reportCardEntries") { r =>
+        serviceDao.moveStudentToGroup(UUID.fromString(course), r.student, r.labwork, r.srcGroup, r.destGroup)
+      }
     }
 
   def evaluateExplicit(course: String) =
     restrictedContext(course)(Create).asyncAction { request =>
-      mapJson(parseJson[ExplicitEvaluationRequest](request))(evalExplicit)
+      changed[ExplicitEvaluationRequest](request)("evaluations") { r =>
+        serviceDao.evaluateExplicit(UUID.fromString(course), r.student, r.labwork, r.group, r.kind)
+      }
     }
 
   def mergeUsers() =
@@ -80,52 +85,9 @@ final class LwmServiceController @Inject() (
       serviceDao.usersWithoutRegistrationId().jsonResult
     }
 
-  private def insertIntoGroup(request: GroupChangeRequest): Future[Result] =
-    serviceDao.insertStudentToGroup(request.student, request.labwork, request.group).jsonResult {
-      case (membership, app, cards, _) =>
-        ok(
-          "labworkApplication" -> Json.toJson(app),
-          "membership"         -> Json.toJson(membership),
-          "reportCardEntries"  -> Json.toJson(cards)
-        )
-    }
-
-  private def removeFromGroup(request: GroupChangeRequest): Future[Result] =
-    serviceDao.removeStudentFromGroup(request.student, request.labwork, request.group).jsonResult {
-      case (groupDeleted, deleteApp, deletedCards) =>
-        ok(
-          "changedMembership"  -> Json.toJson(groupDeleted),
-          "labworkApplication" -> Json.toJson(deleteApp),
-          "reportCardEntries"  -> Json.toJson(deletedCards)
-        )
-    }
-
-  private def moveToGroup(request: GroupMovingRequest): Future[Result] =
-    serviceDao.moveStudentToGroup(request.student, request.labwork, request.srcGroup, request.destGroup).jsonResult {
-      case (groupDeleted, newMembership, _, _, updatedCards) =>
-        ok(
-          "changedMembership"        -> Json.toJson(groupDeleted),
-          "newMembership"            -> Json.toJson(newMembership),
-          "updatedReportCardEntries" -> Json.toJson(updatedCards)
-        )
-    }
-
-  private def evalExplicit(request: ExplicitEvaluationRequest): Future[Result] =
-    serviceDao.evaluateExplicit(request.student, request.labwork, request.group, request.kind).jsonResult {
-      case (evals, group) =>
-        ok(
-          "evals" -> Json.toJson(evals),
-          "group" -> Json.toJson(group)
-        )
-    }
-
-  private def mapJson[A](json: Try[A])(f: A => Future[Result]): Future[Result] =
-    json match {
-      case Success(r) =>
-        f(r)
-      case Failure(e) =>
-        badRequest.andThen(Future.successful)(e)
-    }
+  /** Answers with the number of changed `items`. */
+  private def changed[A: Reads](request: Request[AnyContent])(items: String)(f: A => Future[Int]): Future[Result] =
+    Future.fromTry(parseJson[A](request)).flatMap(f).jsonResult(n => ok(Json.obj(items -> n)))
 
   protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
     case Update          => SecureBlock(restrictionId, List(CourseEmployee, CourseManager))

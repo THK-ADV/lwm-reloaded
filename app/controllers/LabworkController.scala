@@ -5,29 +5,22 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-import scala.util.Failure
-import scala.util.Try
+import scala.concurrent.Future
 
 import dao._
 import database.LabworkDb
 import database.LabworkTable
+import logger.AccessLoggingAction.log
 import models._
 import play.api.libs.json.Reads
 import play.api.libs.json.Writes
 import play.api.mvc.Action
 import play.api.mvc.AnyContent
 import play.api.mvc.ControllerComponents
+import play.api.mvc.Request
 import security.LWMRole._
 import security.SecurityActionChain
-
-object LabworkController {
-  lazy val labelAttribute        = "label"
-  lazy val degreeAttribute       = "degree"
-  lazy val semesterAttribute     = "semester"
-  lazy val courseAttribute       = "course"
-  lazy val subscribableAttribute = "subscribable"
-  lazy val publishedAttribute    = "published"
-}
+import utils.Ops.OptionOps
 
 @Singleton
 final class LabworkController @Inject() (
@@ -35,58 +28,52 @@ final class LabworkController @Inject() (
     val authorityDao: AuthorityDao,
     val abstractDao: LabworkDao,
     val securedAction: SecurityActionChain
-) extends AbstractCRUDController[LabworkProtocol, LabworkTable, LabworkDb, LabworkLike](cc) {
+) extends AbstractCRUDController[LabworkProtocol, LabworkTable, LabworkDb, Labwork](cc) {
 
-  import controllers.LabworkController._
+  import scala.concurrent.ExecutionContext.Implicits.global
 
-  protected implicit override val writes: Writes[LabworkLike] = LabworkLike.writes
+  protected implicit override val writes: Writes[Labwork] = Labwork.writes
 
   protected implicit override val reads: Reads[LabworkProtocol] = LabworkProtocol.reads
 
-  def allWithDegree(degree: String): Action[AnyContent] =
-    contextFrom(GetAll).asyncAction { request =>
-      all(NonSecureBlock)(request.appending(degreeAttribute -> Seq(degree)))
+  def createFrom(course: UUID) =
+    restrictedContext(course.toString)(Create).asyncAction(log { request =>
+      save(course, None, abstractDao.create)(request).rawCreated
+    })
+
+  def updateFrom(course: UUID, id: UUID) =
+    restrictedContext(course.toString)(Update).asyncAction(log { request =>
+      save(course, Some(id), abstractDao.update)(request).rawResult
+    })
+
+  /** The course of the path counts, because it is the one the user is authorized for. */
+  private def save(course: UUID, id: Option[UUID], action: LabworkDb => Future[LabworkDb])(
+      request: Request[AnyContent]
+  ): Future[RawJson] =
+    for {
+      protocol <- Future.fromTry(parseJson[LabworkProtocol](request))
+      labwork  <- action(toDbModel(protocol.copy(course = course), id))
+      details  <- abstractDao.details(course, labwork.id)
+      json     <- details.toFuture
+    } yield json
+
+  def allFrom(course: UUID, semester: Option[UUID]) =
+    restrictedContext(course.toString)(GetAll).asyncAction { request =>
+      // Assistants see the labworks, but not how many students applied.
+      val withApplications =
+        request.currentUser.exists(_.isAuthorized(Some(course), List(CourseManager, CourseEmployee)))
+      abstractDao.ofCourse(course, semester, withApplications).rawResult
     }
 
-  def createFrom(course: String) =
-    restrictedContext(course)(Create).asyncAction { request =>
-      create(NonSecureBlock)(request)
-    }
-
-  def updateFrom(course: String, id: String) =
-    restrictedContext(course)(Update).asyncAction { request =>
-      update(id, NonSecureBlock)(request)
-    }
-
-  def allFrom(course: String): Action[AnyContent] =
-    restrictedContext(course)(GetAll).asyncAction { request =>
-      all(NonSecureBlock)(request.appending(courseAttribute -> Seq(course)))
-    }
-
-  def getFrom(course: String, id: String): Action[AnyContent] =
-    restrictedContext(course)(Get).asyncAction { request =>
-      get(id, NonSecureBlock)(request)
+  def getFrom(course: UUID, id: UUID) =
+    restrictedContext(course.toString)(Get).asyncAction { _ =>
+      abstractDao.details(course, id).rawResult(id.toString)
     }
 
   def invalidateFrom(course: String, id: String): Action[AnyContent] =
     restrictedContext(course)(Delete).asyncAction { request =>
       invalidate(id, NonSecureBlock)(request)
     }
-
-  protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] = {
-    import LabworkController._
-    import dao.LabworkDao._
-
-    (attribute, value) match {
-      case (`labelAttribute`, l)        => l.makeLabelEqualsFilter
-      case (`degreeAttribute`, d)       => d.uuid.map(degreeFilter)
-      case (`semesterAttribute`, s)     => s.uuid.map(semesterFilter)
-      case (`courseAttribute`, c)       => c.uuid.map(courseFilter)
-      case (`subscribableAttribute`, s) => s.boolean.map(subscribableFilter)
-      case (`publishedAttribute`, p)    => p.boolean.map(publishedFilter)
-      case _                            => Failure(new Throwable(s"Unknown attribute $attribute"))
-    }
-  }
 
   protected override def toDbModel(protocol: LabworkProtocol, existingId: Option[UUID]): LabworkDb = {
     import utils.date.DateTimeOps.LocalDateTimeConverter
@@ -105,8 +92,7 @@ final class LabworkController @Inject() (
   }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
-    case Get | GetAll => PartialSecureBlock(List(StudentRole))
-    case _            => PartialSecureBlock(List(God))
+    case _ => PartialSecureBlock(List(God))
   }
 
   protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {

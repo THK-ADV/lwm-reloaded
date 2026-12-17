@@ -37,13 +37,9 @@ trait LabworkIdTable {
 
   def labworkFk = foreignKey("LABWORKS_fkey", labwork, TableQuery[LabworkTable])(_.id)
 
-  def memberOfCourse(course: UUID) = memberOfCourses(List(course))
-
-  def memberOfCourses(course: Iterable[UUID]) = labworkFk.filter(_.course.inSet(course)).exists
+  def memberOfCourse(course: UUID) = labworkFk.filter(_.course === course).exists
 
   def inSemester(id: UUID) = labworkFk.filter(_.semester === id).exists
-
-  def course() = labworkFk.flatMap(_.courseFk)
 }
 
 trait RoomIdTable {
@@ -56,8 +52,6 @@ trait RoomIdTable {
 trait TimetableIdTable {
   self: Table[?] =>
   def timetable = column[UUID]("TIMETABLE")
-
-  def timetableFk = foreignKey("TIMETABLES_fkey", timetable, TableQuery[TimetableTable])(_.id)
 }
 
 trait ReportCardEntryIdTable {
@@ -106,6 +100,4 @@ trait DateStartEndTable {
 trait GroupIdTable {
   self: Table[?] =>
   def group = column[UUID]("GROUP")
-
-  def groupFk = foreignKey("GROUP_fkey", group, TableQuery[GroupTable])(_.id)
 }

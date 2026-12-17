@@ -40,7 +40,5 @@ final class AbstractSemesterDaoSpec extends AbstractDaoSpec[SemesterTable, Semes
 
   protected override val dependencies: DBIOAction[Unit, NoStream, Write] = DBIO.seq()
 
-  protected override val lwmAtom: Semester = dbEntity.toUniqueEntity
-
   protected override val dao: SemesterDao = app.injector.instanceOf(classOf[SemesterDao])
 }

@@ -8,7 +8,6 @@ import base.LwmFakeApplication
 import controllers.helper.RequestOps
 import dao.AuthorityDao
 import dao.UserDao
-import models.Authority
 import org.mockito.Mockito._
 import org.scalatestplus.mockito.MockitoSugar
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
@@ -27,8 +26,6 @@ class AuthorityActionSpec
     with MockitoSugar
     with RequestOps {
 
-  import Authority.writes
-
   val authDaoMock = mock[AuthorityDao]
   val userDaoMock = mock[UserDao]
 
@@ -37,21 +34,24 @@ class AuthorityActionSpec
   "A AuthorityActionSpec" should {
 
     "continue when authorities are found" in {
-      val auth = Authority(UUID.randomUUID, UUID.randomUUID, Some(UUID.randomUUID), UUID.randomUUID)
-      when(authDaoMock.authoritiesFor(anyString)).thenReturn(Future.successful(Seq(auth)))
+      val user = CurrentUser(UUID.randomUUID, Seq(Grant("role", Some(UUID.randomUUID))))
+      when(authDaoMock.currentUser(anyString)).thenReturn(Future.successful(Some(user)))
 
       val result = authAction.invokeBlock(
         IdRequest(FakeRequest(), "systemId value"),
-        (r: AuthRequest[?]) => Future.successful(Results.Ok(Json.toJson(r.authorities)))
+        (r: AuthRequest[?]) => {
+          r.user mustBe user
+          r.currentUser mustBe Some(user)
+          Future.successful(Results.Ok)
+        }
       )
 
       status(result) mustBe OK
-      contentAsJson(result) mustBe Json.toJson(Seq(auth))
     }
 
     "fail with status code 'Conflict' if no authorities are found" in {
       val systemId = "inf123"
-      when(authDaoMock.authoritiesFor(systemId)).thenReturn(Future.successful(Seq.empty))
+      when(authDaoMock.currentUser(systemId)).thenReturn(Future.successful(None))
 
       val result = authAction.invokeBlock(
         IdRequest(FakeRequest(), systemId),
@@ -62,12 +62,21 @@ class AuthorityActionSpec
       contentAsJson(result) mustBe Json.obj("status" -> "KO", "message" -> s"no user found with systemId $systemId")
     }
 
+    "forbid inactive accounts without triggering registration" in {
+      when(authDaoMock.currentUser("inactive")).thenReturn(Future.failed(AuthorityDao.InvalidatedUser))
+      val result = authAction.invokeBlock(
+        IdRequest(FakeRequest(), "inactive"),
+        (_: AuthRequest[?]) => Future.successful(Results.Ok)
+      )
+      status(result) mustBe FORBIDDEN
+    }
+
     "fail when an exception is thrown" in {
-      when(authDaoMock.authoritiesFor(anyString)).thenReturn(Future.failed(new Throwable("some message")))
+      when(authDaoMock.currentUser(anyString)).thenReturn(Future.failed(new Throwable("some message")))
 
       val result = authAction.invokeBlock(
         IdRequest(FakeRequest(), "systemId value"),
-        (r: AuthRequest[?]) => Future.successful(Results.Ok(Json.toJson(r.authorities)))
+        (r: AuthRequest[?]) => Future.successful(Results.Ok)
       )
 
       status(result) mustBe INTERNAL_SERVER_ERROR

@@ -42,13 +42,6 @@ class RequestOpsSpec extends AnyWordSpec with TestBaseDefinition with RequestOps
       )
     }
 
-    "override query strings" in {
-      val fake       = FakeRequest("GET", "/fake?existing=yeah&more=yes")
-      val overridden = fake.overrideQueryString(Map("override" -> Seq("value")))
-
-      overridden.queryString shouldBe Map("override" -> Seq("value"))
-    }
-
     "extract user token if present" in {
       val fake  = FakeRequest("GET", "/")
       val token = UserToken(

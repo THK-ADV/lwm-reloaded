@@ -4,7 +4,6 @@ import java.util.UUID
 
 import play.api.libs.functional.syntax._
 import play.api.libs.json.JsPath
-import play.api.libs.json.Json
 import play.api.libs.json.Reads
 import play.api.libs.json.Writes
 
@@ -38,8 +37,6 @@ object ReportCardEntryType {
 }
 
 object ReportCardEntryTypeProtocol {
-
-  implicit val writes: Writes[ReportCardEntryTypeProtocol] = Json.writes[ReportCardEntryTypeProtocol]
 
   implicit val reads: Reads[ReportCardEntryTypeProtocol] =
     (JsPath \ "entryType")

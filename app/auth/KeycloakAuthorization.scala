@@ -7,6 +7,7 @@ import java.security.PublicKey
 import java.util.Base64
 import javax.inject.Inject
 
+import scala.concurrent.duration._
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
@@ -20,6 +21,11 @@ import service.Webservice
 
 object KeycloakAuthorization {
   private case class KeycloakCert(kid: String, n: String, e: String)
+
+  private case class SigningKeys(byId: Map[String, PublicKey], expires: Deadline)
+
+  /** Limits how long a key is accepted after the realm withdrew it. New keys are picked up at once. */
+  private val SigningKeyLifetime = 5.minutes
 
   private implicit val certReads: Reads[KeycloakCert] = Json.reads[KeycloakCert]
 
@@ -72,20 +78,32 @@ class KeycloakAuthorization @Inject() (
       case None    => Future.failed(new Throwable(message))
     }
 
-  private def getPublicKey(keyId: Option[String]): Future[PublicKey] =
-    ws.get(realm.jwksUrl) { json =>
-      (json \ "keys").as[Seq[JsValue]].flatMap(_.asOpt[KeycloakCert]).find(cert => keyId.contains(cert.kid)) match {
-        case Some(cert) =>
-          val keyFactory     = KeyFactory.getInstance("RSA")
-          val urlDecoder     = Base64.getUrlDecoder
-          val modulus        = new BigInteger(1, urlDecoder.decode(cert.n))
-          val publicExponent = new BigInteger(1, urlDecoder.decode(cert.e))
+  @volatile private var signingKeys = SigningKeys(Map.empty, Deadline.now)
 
-          keyFactory.generatePublic(
-            new RSAPublicKeySpec(modulus, publicExponent)
-          )
-        case None =>
-          throw new Throwable("No matching public key found")
+  /** Every request needs the key, so it isn't fetched from Keycloak each time. */
+  private def getPublicKey(keyId: Option[String]): Future[PublicKey] = {
+    val current = signingKeys
+    val cached  = keyId.flatMap(current.byId.get).filter(_ => current.expires.hasTimeLeft())
+
+    cached.fold(
+      fetchSigningKeys().flatMap { keys =>
+        signingKeys = keys
+        asFuture(keyId.flatMap(keys.byId.get), "No matching public key found")
       }
+    )(Future.successful)
+  }
+
+  private def fetchSigningKeys(): Future[SigningKeys] =
+    ws.get(realm.jwksUrl) { json =>
+      val certs = (json \ "keys").as[Seq[JsValue]].flatMap(_.asOpt[KeycloakCert])
+      SigningKeys(certs.map(cert => cert.kid -> toPublicKey(cert)).toMap, SigningKeyLifetime.fromNow)
     }
+
+  private def toPublicKey(cert: KeycloakCert): PublicKey = {
+    val urlDecoder     = Base64.getUrlDecoder
+    val modulus        = new BigInteger(1, urlDecoder.decode(cert.n))
+    val publicExponent = new BigInteger(1, urlDecoder.decode(cert.e))
+
+    KeyFactory.getInstance("RSA").generatePublic(new RSAPublicKeySpec(modulus, publicExponent))
+  }
 }

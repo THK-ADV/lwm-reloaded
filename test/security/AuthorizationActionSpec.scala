@@ -56,6 +56,21 @@ class AuthorizationActionSpec extends PlaySpec with GuiceOneAppPerSuite with Lwm
       status(result) mustEqual UNAUTHORIZED
       contentAsString(result).contains("some message") mustBe true
     }
+
+    "not blame the login when the request of a known user fails" in {
+      val token = UserToken("id", "first", "last", "systemId", "campusId", "email", "status", None, None)
+      when(authMock.authorized(any)).thenReturn(Future.successful(token))
+
+      val failures = List[IdRequest[AnyContent] => Future[Result]](
+        _ => Future.failed(new Throwable("bad input")),
+        _ => throw new IllegalArgumentException("bad input")
+      )
+      failures.foreach { block =>
+        val result = call(authAction.async(block), FakeRequest())
+        status(result) mustEqual BAD_REQUEST
+        (contentAsJson(result) \ "message").as[String] mustEqual "bad input"
+      }
+    }
   }
 
   override def bindings =

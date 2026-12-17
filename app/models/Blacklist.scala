@@ -23,14 +23,6 @@ object Blacklist {
   val startOfDay: LocalTime = LocalTime.MIDNIGHT
   val endOfDay: LocalTime   = startOfDay.minusSeconds(1)
 
-  def entireDay(label: String, dates: Vector[LocalDate], global: Boolean): Vector[Blacklist] = {
-    dates.map(d => entireDay(label, d, global))
-  }
-
-  def entireDay(label: String, date: LocalDate, global: Boolean): Blacklist = {
-    Blacklist(label, date, startOfDay, endOfDay, global)
-  }
-
   implicit val writes: Writes[Blacklist] = Json.writes[Blacklist]
 }
 

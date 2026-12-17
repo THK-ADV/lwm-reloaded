@@ -10,17 +10,15 @@ import dao.UserDao
 import database.ReportCardEntryTable
 import database.ReportCardEntryTypeTable
 import database.UserTable
-import slick.jdbc.JdbcProfile
+import slick.jdbc.PostgresProfile.api._
 
 @Singleton
 final class StudentQueryEngine @Inject() (
-    val profile: JdbcProfile,
     val labworkApplicationDao: LabworkApplicationDao,
     val reportCardEntryDao: ReportCardEntryDao
 ) {
 
   import Expression._
-  import profile.api._
 
   def query(expr: Expression): UserTable => Rep[Boolean] = {
     var ctx = Set.empty[Context]
@@ -113,21 +111,5 @@ final class StudentQueryEngine @Inject() (
         .map(t => t._1.user)
 
       user.id.in(q)
-    }
-}
-
-object StudentQueryEngine {
-
-  def pretty(expr: Expression): String =
-    expr match {
-      case Expression.Single(key, value) =>
-        s"($key: $value)"
-      case Expression.Combined(lhs, rhs, operator) =>
-        val op = operator match {
-          case Operator.And => "and"
-          case Operator.Or  => "or"
-        }
-
-        s"${pretty(lhs)} $op ${pretty(rhs)}"
     }
 }

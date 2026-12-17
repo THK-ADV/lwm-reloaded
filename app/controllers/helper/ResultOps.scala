@@ -4,9 +4,9 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.util.control.NonFatal
 
+import models.RawJson
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
-import play.api.libs.json.Json.JsValueWrapper
 import play.api.libs.json.Writes
 import play.api.mvc.BaseController
 import play.api.mvc.Result
@@ -28,8 +28,6 @@ trait ResultOps {
   protected def badRequest(throwable: Throwable): Result = BadRequest(errorJson(throwable))
 
   protected def ok[A](entity: A)(implicit writes: Writes[A]): Result = Ok(Json.toJson(entity))
-
-  protected def ok(fields: (String, JsValueWrapper)*): Result = Ok(Json.obj(fields*))
 
   protected def notFound(element: String): Result = NotFound(msgJson(s"No such element for $element"))
 
@@ -75,6 +73,19 @@ trait ResultOps {
         .recover(recoverBadRequest())
   }
 
+  implicit class RawResult(val future: Future[RawJson]) {
+    def rawResult(implicit executor: ExecutionContext): Future[Result] =
+      future.map(Ok(_)).recover(recoverBadRequest())
+
+    def rawCreated(implicit executor: ExecutionContext): Future[Result] =
+      future.map(Created(_)).recover(recoverBadRequest())
+  }
+
+  implicit class OptionalRawResult(val future: Future[Option[RawJson]]) {
+    def rawResult(idForMessage: String)(implicit executor: ExecutionContext): Future[Result] =
+      future.map(_.fold(notFound(idForMessage))(Ok(_))).recover(recoverBadRequest())
+  }
+
   implicit class PartialResult[A](val future: Future[(Seq[A], Seq[A], List[Throwable])]) {
     def jsonResult(implicit writes: Writes[A], executor: ExecutionContext): Future[Result] =
       future
@@ -83,10 +94,12 @@ trait ResultOps {
           val status                          = if (created.isEmpty) "KO" else if (throwable.isEmpty) "OK" else "Partial OK"
 
           ok(
-            "status"    -> status,
-            "attempted" -> Json.toJson(attempted),
-            "created"   -> Json.toJson(created),
-            "failed"    -> Json.toJson(throwable.map(_.getLocalizedMessage))
+            Json.obj(
+              "status"    -> status,
+              "attempted" -> Json.toJson(attempted),
+              "created"   -> Json.toJson(created),
+              "failed"    -> Json.toJson(throwable.map(_.getLocalizedMessage))
+            )
           )
         }
         .recover(recoverBadRequest())

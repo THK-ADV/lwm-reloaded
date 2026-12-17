@@ -39,8 +39,6 @@ class AssignmentEntryTypeTable(tag: Tag)
     with EntryTypeTable {
   def assignmentEntry = column[UUID]("ASSIGNMENT_ENTRY")
 
-  def assignmentEntryFk = foreignKey("ASSIGNMENT_ENTRIES_fkey", assignmentEntry, TableQuery[AssignmentEntryTable])(_.id)
-
   override def * = (assignmentEntry, entryType, id).mapTo[AssignmentEntryTypeDb]
 }
 

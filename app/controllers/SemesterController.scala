@@ -6,7 +6,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import scala.util.Failure
-import scala.util.Success
 import scala.util.Try
 
 import dao._
@@ -29,8 +28,6 @@ object SemesterController {
   lazy val untilAttribute        = "until"
   lazy val labelAttribute        = "label"
   lazy val abbreviationAttribute = "abbreviation"
-  lazy val selectAttribute       = "select"
-  lazy val currentValue          = "current"
 }
 
 @Singleton
@@ -53,16 +50,13 @@ final class SemesterController @Inject() (
 
   protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] =
     (attribute, value) match {
-      case (`startAttribute`, s)               => s.localDate.map(startFilter)
-      case (`endAttribute`, e)                 => e.localDate.map(endFilter)
-      case (`sinceAttribute`, s)               => s.localDate.map(sinceFilter)
-      case (`untilAttribute`, u)               => u.localDate.map(untilFilter)
-      case (`labelAttribute`, l)               => l.makeLabelEqualsFilter
-      case (`abbreviationAttribute`, a)        => a.makeAbbrevFilter
-      case (`selectAttribute`, `currentValue`) => Success(currentFilter())
-      case (`selectAttribute`, other)          =>
-        Failure(new Throwable(s"Value of $selectAttribute must be $currentValue, but was $other"))
-      case _ => Failure(new Throwable(s"Unknown attribute $attribute"))
+      case (`startAttribute`, s)        => s.localDate.map(startFilter)
+      case (`endAttribute`, e)          => e.localDate.map(endFilter)
+      case (`sinceAttribute`, s)        => s.localDate.map(sinceFilter)
+      case (`untilAttribute`, u)        => u.localDate.map(untilFilter)
+      case (`labelAttribute`, l)        => l.makeLabelEqualsFilter
+      case (`abbreviationAttribute`, a) => a.makeAbbrevFilter
+      case _                            => Failure(new Throwable(s"Unknown attribute $attribute"))
     }
 
   protected override def toDbModel(protocol: SemesterProtocol, existingId: Option[UUID]): SemesterDb =

@@ -30,8 +30,6 @@ final class ReportCardEvaluationPatternDaoSpec
 
   protected override val dbEntities: List[ReportCardEvaluationPatternDb] = reportCardEvaluationpatterns.tail
 
-  protected override val lwmAtom: ReportCardEvaluationPattern = dbEntity.toUniqueEntity
-
   protected override val dependencies = DBIO.seq(
     TableQuery[DegreeTable].forceInsertAll(degrees),
     TableQuery[UserTable].forceInsertAll(employees),

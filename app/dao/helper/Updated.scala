@@ -16,31 +16,18 @@ trait Updated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
 
   final def update(entity: DbModel): Future[DbModel] = db.run(updateQuery(entity))
 
-  final def updateMany(entities: List[DbModel]): Future[List[DbModel]] = {
-    val query = entities.map(updateQuery)
-    db.run(DBIO.sequence(query))
-  }
+  final def updateQuery(entity: DbModel): DBIOAction[DbModel, NoStream, Effect.All] = {
+    val row = filterValidOnly(_.id === entity.id)
 
-  final def updateQuery(entity: DbModel) = {
-    val query = filterValidOnly(_.id === entity.id)
-
-    val singleQuery = query.exactlyOne { existing =>
-      if (existing.id == entity.id && shouldUpdate(existing, entity))
-        (for {
-          u1 <- query.update(entity)
-          u2 <- query.map(_.lastModified).update(LocalDateTime.now.timestamp)
-        } yield u1 + u2).transactionally.map(_ => entity)
-      else
-        DBIO.failed(ModelAlreadyExists(entity, existing))
-    }
-
-    databaseExpander.fold {
-      singleQuery
-    } { expander =>
-      (for {
-        q <- singleQuery
-        e <- expander.expandUpdateOf(q)
-      } yield e).transactionally
-    }
+    (for {
+      existing <- row.forUpdate.result.headOption
+      _        <- existing match {
+        case None                                   => DBIO.failed(NoEntityFound)
+        case Some(old) if shouldUpdate(old, entity) => row.update(entity)
+        case Some(old)                              => DBIO.failed(ModelAlreadyExists(entity, old))
+      }
+      _ <- row.map(_.lastModified).update(LocalDateTime.now.timestamp)
+      _ <- expand(_.expandUpdateOf(entity))
+    } yield entity).transactionally
   }
 }

@@ -7,6 +7,7 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import dao.helper.DBResult
+import dao.helper.JsonSql
 import dao.helper.TableFilter
 import dao.helper.TableFilter.abbreviationFilter
 import dao.helper.TableFilter.idFilter
@@ -14,7 +15,6 @@ import dao.UserDao.systemIdFilter
 import database.helper.LdapUserStatus
 import database.helper.LdapUserStatus._
 import database.DegreeDb
-import database.LabworkApplicationTable
 import database.UserDb
 import database.UserTable
 import models._
@@ -27,23 +27,19 @@ object UserDao extends TableFilter[UserTable] {
   def enrollmentFilter(enrollment: UUID): TableFilterPredicate =
     _.enrollment.map(_ === enrollment).getOrElse(false)
 
-  def firstnameFilter(firstname: String): TableFilterPredicate =
-    _.firstname.toLowerCase.like(s"%${firstname.toLowerCase}%")
-
   def lastnameFilter(lastname: String): TableFilterPredicate =
     _.lastname.toLowerCase.like(s"%${lastname.toLowerCase}%")
 
   def systemIdFilter(systemId: String): TableFilterPredicate =
     _.systemId.toLowerCase === systemId.toLowerCase
 
-  def statusFilter(status: LdapUserStatus): TableFilterPredicate =
-    _.status.toLowerCase === status.label.toLowerCase
+  def statusFilter(status: LdapUserStatus): TableFilterPredicate = _.status === status.label
 
-  def applicationInCourseFilter(courses: Seq[UUID]): TableFilterPredicate =
-    u =>
-      TableQuery[LabworkApplicationTable]
-        .filter(app => app.user === u.id && app.memberOfCourses(courses))
-        .exists
+  /** `json_agg` over rows is notably cheaper than `json_build_object` for lists of thousands of people. */
+  private[dao] val validPeople =
+    """select coalesce(json_agg(p), '[]') from (
+      |  select u."ID" "id", u."SYSTEM_ID" "systemId", u."LASTNAME" "lastname", u."FIRSTNAME" "firstname"
+      |  from "USERS" u where u."INVALIDATED" is null""".stripMargin
 }
 
 trait UserDao extends AbstractDao[UserTable, UserDb, User] {
@@ -90,7 +86,22 @@ trait UserDao extends AbstractDao[UserTable, UserDb, User] {
       enrollment: Option[String]
   ): Future[DBResult[UserDb]]
 
-  def getByCampusIds(campusIds: List[String]): Future[Seq[User]]
+  /** Campus ids are compared case-insensitively. */
+  def getByCampusIds(campusIds: Seq[String]): Future[Seq[User]]
+
+  def studentsByLastname(lastnames: Seq[String]): Future[Seq[User]]
+
+  /** Every user with all attributes lwm-ui displays or filters by. `enrollment` is the label of the degree. */
+  def overview(): Future[RawJson]
+
+  /** Names and ids to choose from, limited to the given statuses and degree, if any. */
+  def people(status: Seq[LdapUserStatus], degree: Option[UUID]): Future[RawJson]
+
+  /** Names and ids of the students who ever applied for a labwork of the courses. */
+  def studentsOf(courses: Seq[UUID]): Future[RawJson]
+
+  /** System ids of the students of a degree. Other students see them, so nothing else is included. */
+  def buddies(degree: UUID): Future[RawJson]
 }
 
 final class UserDaoImpl @Inject() (
@@ -101,18 +112,76 @@ final class UserDaoImpl @Inject() (
     implicit val executionContext: ExecutionContext
 ) extends UserDao {
 
-  def getByCampusIds(campusIds: List[String]): Future[Seq[User]] =
-    toUniqueEntity(filterValidOnly(_.campusId.toLowerCase.inSet(campusIds)))
+  import UserDao.statusFilter
+  import UserDao.validPeople
+
+  def getByCampusIds(campusIds: Seq[String]): Future[Seq[User]] =
+    toUniqueEntity(filterValidOnly(_.campusId.toLowerCase.inSet(campusIds.map(_.toLowerCase).toSet)))
+
+  def studentsByLastname(lastnames: Seq[String]): Future[Seq[User]] =
+    toUniqueEntity(filterBy(List(statusFilter(StudentStatus), _.lastname.inSet(lastnames.toSet))))
+
+  def overview(): Future[RawJson] = {
+    import JsonSql._
+
+    db.run(sql"""
+      select coalesce(json_agg(p), '[]') from (
+        select u."ID" "id", u."SYSTEM_ID" "systemId", u."CAMPUS_ID" "campusId", u."LASTNAME" "lastname",
+          u."FIRSTNAME" "firstname", u."EMAIL" "email", u."REGISTRATION_ID" "registrationId", d."LABEL" "enrollment"
+        from "USERS" u left join "DEGREES" d on d."ID" = u."ENROLLMENT"
+        where u."INVALIDATED" is null
+      ) p
+    """.as[RawJson].head)
+  }
+
+  def people(status: Seq[LdapUserStatus], degree: Option[UUID]): Future[RawJson] = {
+    import JsonSql._
+    import database.LwmPostgresProfile.api._
+
+    val labels = Option.when(status.nonEmpty)(status.map(_.label))
+
+    db.run(sql"""
+      #$validPeople and ($labels::text[] is null or u."STATUS" = any($labels))
+        and ($degree::uuid is null or u."ENROLLMENT" = $degree)
+      ) p
+    """.as[RawJson].head)
+  }
+
+  def studentsOf(courses: Seq[UUID]): Future[RawJson] = {
+    import JsonSql._
+    import database.LwmPostgresProfile.api._
+
+    db.run(sql"""
+      #$validPeople and u."STATUS" = ${StudentStatus.label} and u."ID" in (
+          select a."APPLICANT" from "LABWORKAPPLICATIONS" a join "LABWORK" l on l."ID" = a."LABWORK"
+          where l."COURSE" = any($courses)
+        )
+      ) p
+    """.as[RawJson].head)
+  }
+
+  def buddies(degree: UUID): Future[RawJson] = {
+    import JsonSql._
+
+    db.run(sql"""
+      select coalesce(json_agg(p), '[]') from (
+        select "ID" "id", "SYSTEM_ID" "systemId" from "USERS"
+        where "STATUS" = ${StudentStatus.label} and "ENROLLMENT" = $degree and "INVALIDATED" is null
+      ) p
+    """.as[RawJson].head)
+  }
 
   def getBySystemId(systemId: String, atomic: Boolean): Future[Option[User]] =
-    getSingleWhere(u => u.systemId === systemId, atomic)
+    getByQuery(bySystemId(systemId), atomic).map(_.headOption)
 
   def userId(systemId: String): SqlAction[Option[UUID], NoStream, Effect.Read] =
+    bySystemId(systemId).map(_.id).result.headOption
+
+  // System ids are not unique. The same user has to be found every time.
+  private def bySystemId(systemId: String) =
     filterValidOnly(systemIdFilter(systemId))
-      .map(_.id)
+      .sortBy(u => ((u.systemId === systemId).desc, u.id))
       .take(1)
-      .result
-      .headOption
 
   def makeUserModel(
       systemId: String,
@@ -168,8 +237,8 @@ final class UserDaoImpl @Inject() (
     val result = for {
       existing        <- userId(user.systemId)
       createOrUpdated <- existing match {
-        case Some(_) =>
-          updateQuery(user).map(u => DBResult.Updated(u))
+        case Some(id) =>
+          updateQuery(user.copy(id = id)).map(u => DBResult.Updated(u))
         case None =>
           createWithBasicAuthorityQuery(user).map(t => DBResult.Created(t._1))
       }

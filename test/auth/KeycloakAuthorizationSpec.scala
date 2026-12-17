@@ -4,6 +4,7 @@ import java.security.interfaces.RSAPublicKey
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.time.Clock
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.Base64
 
 import scala.concurrent.ExecutionContext
@@ -40,10 +41,14 @@ final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinitio
     Json.obj("keys" -> Json.arr(encKey, sigKey))
   }
 
+  private val requests = new AtomicInteger
+
   private val ws = new Webservice(null, new DefaultApplicationLifecycle) {
     override def get[A](url: String)(parse: JsValue => A)(implicit executor: ExecutionContext): Future[A] =
-      if (url == "https://auth.example.org/auth/realms/LWM/protocol/openid-connect/certs") Future(parse(jwks))
-      else Future.failed(new Throwable(s"unexpected url $url"))
+      if (url == "https://auth.example.org/auth/realms/LWM/protocol/openid-connect/certs") {
+        requests.incrementAndGet()
+        Future(parse(jwks))
+      } else Future.failed(new Throwable(s"unexpected url $url"))
   }
 
   private val auth = new KeycloakAuthorization(realm, ws)
@@ -68,7 +73,7 @@ final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinitio
     generator.generateKeyPair()
   }
 
-  private def sign(claims: JsValue, keyPair: KeyPair = keyPair, expiresIn: Long = 60) =
+  private def sign(claims: JsValue, keyPair: KeyPair = keyPair, expiresIn: Long = 60, kid: String = kid) =
     JwtJson.encode(
       JwtHeader(Some(JwtAlgorithm.RS256), typ = Some("JWT"), keyId = Some(kid)),
       JwtClaim(claims.toString).expiresIn(expiresIn),
@@ -112,6 +117,17 @@ final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinitio
       )
 
       tokens.foreach(token => authorize(token).failed.futureValue shouldBe a[Throwable])
+    }
+
+    "fetch the signing keys once, but again for an unknown key" in {
+      async(authorize(sign(claims)))(_ => ())
+      val fetched = requests.get
+
+      async(authorize(sign(claims)))(_ => ())
+      requests.get shouldBe fetched
+
+      authorize(sign(claims, kid = "rotated")).failed.futureValue shouldBe a[Throwable]
+      requests.get shouldBe fetched + 1
     }
 
     "reject requests without bearer token" in {

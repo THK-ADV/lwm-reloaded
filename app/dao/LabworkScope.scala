@@ -1,0 +1,56 @@
+package dao
+
+import java.util.UUID
+
+import scala.concurrent.ExecutionContext
+
+import dao.helper.JsonSql._
+import dao.helper.NoEntityFound
+import database.LwmPostgresProfile.api._
+import slick.jdbc.GetResult
+import utils.Ops.ensure
+
+/** What sheets and mails say about a labwork. */
+case class LabworkHeader(label: String, semester: String, course: String, lecturer: String, degree: String)
+
+/** Ties the labwork of a request to the course the user is authorized for. */
+object LabworkScope {
+
+  private implicit val getHeader: GetResult[LabworkHeader] = GetResult(
+    using r => LabworkHeader(r.<<, r.<<, r.<<, r.<<, r.<<)
+  )
+
+  /** Fails unless the valid labwork belongs to the course. */
+  def check(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] =
+    one(
+      sql"""select "ID" from "LABWORK" where "ID" = $labwork and "COURSE" = $course and "INVALIDATED" is null"""
+        .as[UUID]
+    ).map(_ => ())
+
+  /**
+   * Like `check`, and holds a lock until the transaction ends, so changes to the applications, groups and schedule of a
+   * labwork run one after another. Students apply without a course, which needs an open registration.
+   */
+  def lock(labwork: UUID, course: Option[UUID])(implicit ctx: ExecutionContext): DBIO[Unit] =
+    one(sql"""
+      select "SUBSCRIBABLE" and not "PUBLISHED" from "LABWORK"
+      where "ID" = $labwork and "INVALIDATED" is null and "COURSE" = coalesce($course, "COURSE")
+      for no key update
+    """.as[Boolean]).flatMap(open => ensure(course.isDefined || open, "registration for this labwork is closed"))
+
+  def lock(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] = lock(labwork, Some(course))
+
+  def header(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[LabworkHeader] =
+    one(sql"""
+      select l."LABEL", s."ABBREVIATION", c."LABEL", u."FIRSTNAME" || ' ' || u."LASTNAME", d."LABEL"
+      from "LABWORK" l
+      join "SEMESTERS" s on s."ID" = l."SEMESTER"
+      join "COURSES" c on c."ID" = l."COURSE"
+      join "USERS" u on u."ID" = c."LECTURER"
+      join "DEGREES" d on d."ID" = l."DEGREE"
+      where l."ID" = $labwork and l."COURSE" = $course and l."INVALIDATED" is null
+    """.as[LabworkHeader])
+
+  private def one[A](query: DBIO[Vector[A]])(implicit ctx: ExecutionContext): DBIO[A] =
+    query.flatMap(_.headOption.fold[DBIO[A]](DBIO.failed(NoEntityFound))(DBIO.successful))
+}

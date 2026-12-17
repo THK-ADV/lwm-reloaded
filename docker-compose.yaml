@@ -3,7 +3,7 @@ version: '3.3'
 services:
   psql:
     container_name: lwm-db
-    image: postgres:11.4
+    image: postgres:19
     restart: always
     expose:
       - 5432
@@ -12,7 +12,7 @@ services:
       POSTGRES_PASSWORD: ${PASSWORD}
       POSTGRES_DB: ${USERNAME}
     volumes:
-      - psql_vol:/var/lib/postgresql/data
+      - psql_vol:/var/lib/postgresql
 
   backend:
     container_name: lwm-backend

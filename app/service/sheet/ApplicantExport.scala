@@ -4,16 +4,22 @@ import java.time.format.DateTimeFormatter
 
 import scala.util.Try
 
-import models.LabworkApplicationAtom
-import models.LabworkAtom
+import dao.LabworkHeader
+import models.helper.Applicant
 import org.apache.commons.io.output.ByteArrayOutputStream
 import org.apache.poi.ss.usermodel.IndexedColors
 
 object ApplicantExport extends DefaultExportTemplate {
 
-  def createSheet(apps: List[LabworkApplicationAtom], labwork: LabworkAtom): Try[ByteArrayOutputStream] = {
+  def createSheet(applicants: Seq[Applicant], labwork: LabworkHeader): Try[ByteArrayOutputStream] = {
     val sheet =
-      Sheet(s"Anmeldungen für ${labwork.label}", defaultHeader(labwork), rowHeader(), content(apps), defaultFooter())
+      Sheet(
+        s"Anmeldungen für ${labwork.label}",
+        defaultHeader(labwork.course, labwork.lecturer, labwork.degree),
+        rowHeader(),
+        content(applicants),
+        defaultFooter()
+      )
     SheetService.createSheet(sheet)(_ => ())
   }
 
@@ -33,16 +39,15 @@ object ApplicantExport extends DefaultExportTemplate {
     )
   }
 
-  private def content(apps: List[LabworkApplicationAtom]): List[List[Row]] =
-    apps.zipWithIndex
-      .map {
-        case (app, index) =>
-          List(
-            Row((index + 1).toString),
-            Row(app.applicant.systemId),
-            Row(app.applicant.lastname),
-            Row(app.applicant.firstname),
-            Row(app.lastModified.format(DateTimeFormatter.ofPattern("dd.MM.yy"))),
-          )
-      }
+  private def content(applicants: Seq[Applicant]): List[List[Row]] =
+    applicants.iterator.zipWithIndex.map {
+      case (applicant, index) =>
+        List(
+          Row((index + 1).toString),
+          Row(applicant.systemId),
+          Row(applicant.lastname),
+          Row(applicant.firstname),
+          Row(applicant.lastModified.format(DateTimeFormatter.ofPattern("dd.MM.yy"))),
+        )
+    }.toList
 }

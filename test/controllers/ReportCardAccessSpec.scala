@@ -1,0 +1,207 @@
+package controllers
+
+import java.sql.Date
+import java.sql.Time
+import java.util.UUID
+
+import scala.concurrent.Future
+
+import auth.OAuthAuthorization
+import base.HeaderAuthorization
+import base.PostgresDbSpec
+import dao.AbstractDaoSpec._
+import database._
+import play.api.inject.bind
+import play.api.inject.guice.GuiceableModule
+import play.api.libs.json.JsValue
+import play.api.libs.json.Json
+import play.api.mvc.Result
+import play.api.test.FakeRequest
+import play.api.test.Helpers._
+import security.LWMRole
+import security.LWMRole._
+
+/** Requests from a course may neither read nor change the report cards of another one. */
+final class ReportCardAccessSpec extends PostgresDbSpec {
+
+  import profile.api._
+
+  private val mine    = labworks.head
+  private val foreign = labworks.find(_.course != mine.course).get
+
+  private val manager  = employees(1)
+  private val admin    = employees(2)
+  private val owner    = students.head.copy(systemId = "owner")
+  private val stranger = students(1).copy(systemId = "stranger")
+
+  private val myCard      = card(mine)
+  private val foreignCard = card(foreign)
+  private val myType      = ReportCardEntryTypeDb(myCard.id, "Testat")
+  private val foreignType = ReportCardEntryTypeDb(foreignCard.id, "Testat")
+  private val myRemark    = AnnotationDb(myCard.id, employees.head.id, "mine")
+  private val remark      = AnnotationDb(foreignCard.id, manager.id, "foreign")
+  private val pattern     = ReportCardEvaluationPatternDb(foreign.id, "Testat", 1, "bool")
+
+  private def card(labwork: LabworkDb) =
+    ReportCardEntryDb(
+      owner.id,
+      labwork.id,
+      "Aufgabe 1",
+      Date.valueOf("2026-10-01"),
+      Time.valueOf("08:00:00"),
+      Time.valueOf("09:00:00"),
+      rooms.head.id,
+      Set.empty,
+      0
+    )
+
+  // The group of a third labwork, which the stranger shares with another student.
+  private val shared        = LabworkDb("shared", "", mine.semester, mine.course, mine.degree)
+  private val mate          = students(2).copy(systemId = "mate")
+  private val group         = GroupDb("A", shared.id, Set.empty)
+  private val strangersCard = card(shared).copy(student = stranger.id)
+  private val element       = AssignmentEntryDb(shared.id, 0, "Aufgabe 1", Set.empty, 1)
+
+  private def role(role: LWMRole) = roles.find(_.label == role.label).get.id
+
+  private def send(user: UserDb, method: String, uri: String, body: Option[JsValue] = None): Future[Result] = {
+    val request = FakeRequest(method, uri).withHeaders("X-User" -> user.systemId)
+    body.fold(route(app, request).get)(json => route(app, request.withJsonBody(json)).get)
+  }
+
+  private val testat = Json.obj("entryType" -> "Testat", "bool" -> true, "int" -> 0)
+
+  private def annotation(card: ReportCardEntryDb, author: UserDb = manager) =
+    Json.obj("reportCardEntry" -> card.id, "author" -> author.id, "message" -> "Gut")
+
+  private def reschedule(card: ReportCardEntryDb) =
+    Json.obj(
+      "reportCardEntry" -> card.id,
+      "date"            -> "2026-10-08",
+      "start"           -> "10:00:00",
+      "end"             -> "11:00:00",
+      "room"            -> rooms.head.id
+    )
+
+  private def minimum(labwork: UUID) =
+    Json.obj("labwork" -> labwork, "entryType" -> "Testat", "min" -> 2, "property" -> "bool")
+
+  "The report card endpoints" should {
+
+    "show students only their own report card" in {
+      val own = send(owner, GET, s"/labworks/${mine.id}/reportCard")
+      status(own) shouldBe OK
+      (contentAsJson(own) \ 0 \ "entry" \ "id").as[UUID] shouldBe myCard.id
+      contentAsJson(send(stranger, GET, s"/labworks/${mine.id}/reportCard")) shouldBe Json.arr()
+      status(send(owner, GET, s"/courses/${mine.course}/labworks/${mine.id}/reportCardEntries/students")) shouldBe
+        FORBIDDEN
+    }
+
+    "create and change only the author's annotations and preserve admin access" in {
+      val path          = s"/courses/${mine.course}/annotations"
+      val other         = s"$path/${myRemark.id}"
+      val foreignAuthor = Some(annotation(myCard, employees.head))
+      status(send(manager, POST, path, Some(annotation(myCard, admin)))) shouldBe FORBIDDEN
+      status(send(manager, PUT, other, foreignAuthor)) shouldBe NOT_FOUND
+      status(send(manager, DELETE, other)) shouldBe NOT_FOUND
+      status(send(admin, PUT, other, Some(annotation(myCard, admin)))) shouldBe BAD_REQUEST
+      status(send(admin, PUT, other, foreignAuthor)) shouldBe OK
+      status(send(admin, DELETE, other)) shouldBe OK
+
+      val ownBody = Some(annotation(strangersCard))
+      val created = send(manager, POST, path, ownBody)
+      status(created) shouldBe CREATED
+      val own = s"$path/${(contentAsJson(created) \ "id").as[UUID]}"
+      status(send(manager, PUT, own, ownBody)) shouldBe OK
+      status(send(manager, DELETE, own)) shouldBe OK
+    }
+
+    "only change elements of the course" in {
+      def requests(course: UUID, labwork: UUID, card: ReportCardEntryDb, entryType: ReportCardEntryTypeDb) =
+        List(
+          (PUT, s"/courses/$course/reportCardEntryTypes/${entryType.id}", testat),
+          (POST, s"/courses/$course/annotations", annotation(card)),
+          (POST, s"/courses/$course/reportCardReschedules", reschedule(card)),
+          (POST, s"/courses/$course/reportCardEvaluationPatterns", minimum(labwork))
+        )
+
+      requests(mine.course, foreign.id, foreignCard, foreignType).foreach {
+        case (method, uri, body) => status(send(manager, method, uri, Some(body))) shouldBe NOT_FOUND
+      }
+      requests(mine.course, mine.id, myCard, myType).foreach {
+        case (method, uri, body) => status(send(manager, method, uri, Some(body))) should (be(OK).or(be(CREATED)))
+      }
+
+      val annotations = s"/courses/${mine.course}/annotations/${remark.id}"
+      val patterns    = s"/courses/${mine.course}/reportCardEvaluationPatterns/${pattern.id}"
+      status(send(manager, GET, s"/courses/${mine.course}/reportCardEntries/${foreignCard.id}/annotations")) shouldBe
+        NOT_FOUND
+      status(send(manager, PUT, annotations, Some(annotation(foreignCard)))) shouldBe NOT_FOUND
+      status(send(manager, DELETE, annotations)) shouldBe NOT_FOUND
+      status(send(manager, PUT, patterns, Some(minimum(foreign.id)))) shouldBe NOT_FOUND
+      status(send(manager, DELETE, patterns)) shouldBe NOT_FOUND
+
+      runAsync(TableQuery[AnnotationTable].filter(_.reportCardEntry === foreignCard.id).result)(_ shouldBe Seq(remark))
+      runAsync(TableQuery[ReportCardEvaluationPatternTable].filter(_.labwork === foreign.id).result)(
+        _ shouldBe Seq(pattern)
+      )
+      runAsync(TableQuery[ReportCardEntryTypeTable].filter(_.bool).map(_.id).result)(_ shouldBe Seq(myType.id))
+    }
+  }
+
+  "Bad requests" should {
+
+    "answer 400 to a known user" in {
+      val course = s"/courses/${mine.course}"
+      List(
+        (PUT, s"$course/reportCardEntryTypes/${myType.id}"),
+        (POST, s"$course/annotations"),
+        (POST, s"$course/reportCardReschedules"),
+        (POST, s"$course/reportCardEvaluationPatterns")
+      ).foreach { case (method, uri) => status(send(manager, method, uri, Some(Json.obj()))) shouldBe BAD_REQUEST }
+      status(send(manager, GET, s"$course/labworks/${mine.id}/reportCardEvaluations/sheet")) shouldBe BAD_REQUEST
+    }
+  }
+
+  "Changes that answer with a single value" should {
+
+    "name it in a JSON object" in {
+      val removal = Json.obj("labwork" -> shared.id, "student" -> stranger.id, "group" -> group.id)
+      contentAsJson(send(manager, PUT, s"/courses/${mine.course}/removeFromGroup", Some(removal))) shouldBe
+        Json.obj("reportCardEntries" -> 1)
+      contentAsJson(send(manager, DELETE, s"/courses/${mine.course}/assignmentEntries/${element.id}")) shouldBe
+        Json.obj("id" -> element.id)
+      contentAsJson(
+        send(manager, DELETE, s"/courses/${mine.course}/labworks/${shared.id}/scheduleEntries")
+      ) shouldBe Json.obj("deleted" -> 0)
+    }
+  }
+
+  protected override def bindings: Seq[GuiceableModule] =
+    Seq(bind(classOf[OAuthAuthorization]).to(classOf[HeaderAuthorization]))
+
+  protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
+    DBIO.seq(
+      TableQuery[DegreeTable].forceInsertAll(degrees),
+      TableQuery[UserTable].forceInsertAll(employees ++ List(owner, stranger, mate)),
+      TableQuery[SemesterTable].forceInsertAll(semesters),
+      TableQuery[RoomTable].forceInsertAll(rooms),
+      TableQuery[CourseTable].forceInsertAll(courses),
+      TableQuery[LabworkTable].forceInsertAll(shared :: labworks),
+      TableQuery[RoleTable].forceInsertAll(roles),
+      TableQuery[AuthorityTable].forceInsertAll(
+        AuthorityDb(admin.id, role(Admin)) :: AuthorityDb(manager.id, role(CourseManager), Some(mine.course)) ::
+          List(owner, stranger).map(s => AuthorityDb(s.id, role(StudentRole)))
+      ),
+      TableQuery[ReportCardEntryTable].forceInsertAll(List(myCard, foreignCard, strangersCard)),
+      TableQuery[ReportCardEntryTypeTable].forceInsertAll(List(myType, foreignType)),
+      TableQuery[GroupTable].forceInsert(group),
+      TableQuery[GroupMembershipTable].forceInsertAll(
+        List(stranger, mate).map(student => GroupMembership(group.id, student.id))
+      ),
+      TableQuery[LabworkApplicationTable].forceInsert(LabworkApplicationDb(shared.id, stranger.id, Set.empty)),
+      TableQuery[AssignmentEntryTable].forceInsert(element),
+      TableQuery[AnnotationTable].forceInsertAll(List(myRemark, remark)),
+      TableQuery[ReportCardEvaluationPatternTable].forceInsert(pattern)
+    )
+}

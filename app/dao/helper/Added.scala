@@ -1,12 +1,12 @@
 package dao.helper
 
 import scala.concurrent.Future
+import scala.util.Failure
 import scala.util.Try
 
 import database.UniqueTable
 import models.UniqueDbEntity
 import slick.dbio.Effect
-import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
 
 trait Added[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
@@ -14,47 +14,37 @@ trait Added[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
 
   protected def existsQuery(entity: DbModel): Query[T, DbModel, Seq]
 
+  /** The reason why an entity must not be created, regardless of what is stored. */
+  protected def rejection(entity: DbModel): Option[Throwable] = None
+
   final def create(entity: DbModel): Future[DbModel] = db.run(createQuery(entity))
 
+  /** Creates all entities or none of them. */
   final def createMany(entities: List[DbModel]): Future[Seq[DbModel]] = db.run(createManyQuery(entities))
 
-  final def createManyPartial(entities: List[DbModel]): Future[List[Try[DbModel]]] = {
-    import utils.Ops.FutureOps
-    entities.map(create).asTrys
-  }
+  /** Creates the entities that do not exist yet. Any other failure than an existing entity creates nothing. */
+  final def createManyPartial(entities: List[DbModel]): Future[List[Try[DbModel]]] =
+    db.run(
+      DBIO
+        .sequence(entities.map(createQuery(_).asTry.flatMap {
+          case Failure(e) if !e.isInstanceOf[ModelAlreadyExists[?]] => DBIO.failed(e)
+          case result                                               => DBIO.successful(result)
+        }))
+        .transactionally
+    )
 
-  final def createOrUpdateMany(entities: Seq[DbModel]): Future[Seq[DbModel]] = {
-    val query  = entities.map(e => tableQuery.returning(tableQuery).insertOrUpdate(e))
-    val action = DBIO.sequence(query)
-
-    db.run(action.transactionally).map(_ => entities)
-  }
-
-  def createQuery(entity: DbModel): DBIOAction[DbModel, NoStream, Effect.Read & Write & Effect.Transactional] = {
-    val singleQuery = for {
+  final def createQuery(
+      entity: DbModel
+  ): DBIOAction[DbModel, NoStream, Effect.Read & Effect.Write & Effect.Transactional] =
+    (for {
+      _        <- rejection(entity).fold[DBIOAction[Unit, NoStream, Effect]](DBIO.successful(()))(DBIO.failed)
       existing <- existsQuery(entity).result
-      created  <-
-        if (existing.nonEmpty)
-          DBIO.failed(ModelAlreadyExists(entity, existing))
-        else
-          (tableQuery.returning(tableQuery)) += entity
-    } yield created
-
-    val expandedQuery = databaseExpander.fold {
-      singleQuery
-    } { expander =>
-      for {
-        _ <- singleQuery
-        e <- expander.expandCreationOf(entity)
-      } yield e.head
-    }
-
-    expandedQuery.transactionally
-  }
+      _        <- if (existing.isEmpty) tableQuery += entity else DBIO.failed(ModelAlreadyExists(entity, existing))
+      _        <- expand(_.expandCreationOf(entity))
+    } yield entity).transactionally
 
   final def createManyQuery(
       entities: Seq[DbModel]
-  ): DBIOAction[Seq[DbModel], NoStream, Effect.Read & Write & Effect.Transactional] = {
-    DBIO.sequence(entities.map(createQuery))
-  }
+  ): DBIOAction[Seq[DbModel], NoStream, Effect.Read & Effect.Write & Effect.Transactional] =
+    DBIO.sequence(entities.map(createQuery)).transactionally
 }

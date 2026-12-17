@@ -1,6 +1,5 @@
 package dao
 
-import java.util.UUID
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
@@ -33,8 +32,6 @@ trait RoleDao extends AbstractDao[RoleTable, RoleDb, Role] {
     filterBy(List(labelFilterEquals(entity.label)))
   }
 
-  protected override def toAtomic(query: Query[RoleTable, RoleDb, Seq]): Future[Seq[Role]] = toUniqueEntity(query)
-
   protected override def toUniqueEntity(query: Query[RoleTable, RoleDb, Seq]): Future[Seq[Role]] = {
     db.run(query.result.map(_.map(_.toUniqueEntity)))
   }
@@ -51,25 +48,6 @@ trait RoleDao extends AbstractDao[RoleTable, RoleDb, Role] {
     status match {
       case EmployeeStatus | LecturerStatus => EmployeeRole
       case StudentStatus                   => StudentRole
-    }
-
-  def isAuthorized(restricted: Option[UUID], required: List[LWMRole])(authorities: Seq[Authority]): Future[Boolean] =
-    (restricted, required) match {
-      case (_, roles) if roles contains God => Future.successful(false)
-      case (optCourse, requiredRoles)       =>
-        val userRoles           = authorities.map(_.role)
-        val restrictedUserRoles = authorities.filter(_.course == optCourse).map(_.role)
-        val requiredRoleLabels  = requiredRoles.map(_.label)
-
-        val query = filterValidOnly { r =>
-          def isAdmin: Rep[Boolean] = r.label === Admin.label && r.id.inSet(userRoles)
-
-          def hasPermission: Rep[Boolean] = r.id.inSet(restrictedUserRoles) && r.label.inSet(requiredRoleLabels)
-
-          isAdmin || hasPermission
-        }
-
-        db.run(query.exists.result)
     }
 }
 

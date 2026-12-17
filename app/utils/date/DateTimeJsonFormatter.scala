@@ -28,11 +28,6 @@ object DateTimeJsonFormatter extends DateTimeFormatterPattern {
     jsResult(triedDate)
   }
 
-  implicit val readLocalDateTime: Reads[LocalDateTime] = Reads { js =>
-    val triedDate = jsStringValue(js).flatMap(s => Try(LocalDateTime.parse(s, dateTimeFormatter)))
-    jsResult(triedDate)
-  }
-
   protected final def jsResult[A](a: Try[A]): JsResult[A] =
     a match {
       case Success(s) => JsSuccess(s)

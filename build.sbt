@@ -52,9 +52,12 @@ lazy val lwmDependencies = Seq(
 )
 
 lazy val postgresDependencies = Seq(
-  "com.typesafe.slick" %% "slick"          % slickVersion,
-  "com.typesafe.slick" %% "slick-hikaricp" % slickVersion,
-  "org.postgresql"      % "postgresql"     % "42.7.15"
+  "com.typesafe.slick"  %% "slick"                 % slickVersion,
+  "com.typesafe.slick"  %% "slick-hikaricp"        % slickVersion,
+  "com.github.tminglei" %% "slick-pg"              % "0.23.1",
+  "org.playframework"   %% "play-slick"            % "6.2.0",
+  "org.playframework"   %% "play-slick-evolutions" % "6.2.0",
+  "org.postgresql"       % "postgresql"            % "42.7.15"
 )
 
 lazy val mailDependencies = Seq(

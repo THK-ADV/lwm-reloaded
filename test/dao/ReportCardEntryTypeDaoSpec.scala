@@ -18,67 +18,83 @@ final class ReportCardEntryTypeDaoSpec
   import AbstractDaoSpec._
 
   "A ReportCardEntryTypeDaoSpec also" should {
-    "update certain fields of entryType properly" in {
-      import scala.util.Random.shuffle
+    val labwork  = labworks.head
+    val other    = labworks.find(_.course != labwork.course).get
+    val date     = java.sql.Date.valueOf("2026-10-01")
+    val time     = java.sql.Time.valueOf("08:00:00")
+    val testat   = ReportCardEntryType.Certificate.entryType
+    val bonus    = ReportCardEntryType.Bonus.entryType
+    val exercise = AssignmentEntryDb(labwork.id, 0, "Aufgabe 1", Set.empty, 1)
 
-      val cards      = populateReportCardEntries(1, 8)(labworks, students)
-      val entryTypes = cards.flatMap(_.entryTypes)
+    def card(student: UserDb, labwork: LabworkDb, index: Int) =
+      ReportCardEntryDb(
+        student.id,
+        labwork.id,
+        s"Aufgabe ${index + 1}",
+        date,
+        time,
+        time,
+        rooms.head.id,
+        Set.empty,
+        index
+      )
 
-      val shuffled = shuffle(entryTypes)
-      val first    = shuffled.head
-      val second   = shuffled(1)
-      val third    = shuffled(2)
-      val fourth   = shuffled(3)
-      val fifth    = shuffled(4)
-      val sixth    = shuffled(5)
-      val seven    = shuffled(6)
-      val eight    = shuffled(7)
-
+    def reset(cards: List[ReportCardEntryDb], types: List[ReportCardEntryTypeDb]) =
       runAsyncSequence(
         dao.tableQuery.delete,
         TableQuery[ReportCardEntryTable].delete,
+        TableQuery[AssignmentEntryTable].delete,
+        TableQuery[AssignmentEntryTable].forceInsert(exercise),
         TableQuery[ReportCardEntryTable].forceInsertAll(cards),
-        dao.tableQuery.forceInsertAll(entryTypes)
+        dao.tableQuery.forceInsertAll(types)
       )
 
-      async(dao.updateFields(first.id, Some(true), 0))(_ == 3)
-      async(dao.updateFields(second.id, Some(true), 10))(_ == 3)
-      async(dao.updateFields(third.id, Some(false), 0))(_ == 3)
-      async(dao.updateFields(fourth.id, Some(false), 5))(_ == 3)
-      async(dao.updateFields(fifth.id, None, 0))(_ == 3)
-      async(dao.updateFields(sixth.id, None, 3))(_ == 3)
-      async(dao.updateFields(seven.id, seven.bool, 5))(_ == 2)
-      async(dao.updateFields(eight.id, eight.bool, eight.int))(_ == 0)
+    def values(types: ReportCardEntryTypeDb*)(expected: (Option[Boolean], Int)*) =
+      async(dao.filter(_.id.inSet(types.map(_.id)))) { updated =>
+        val byId = updated.map(t => t.id -> (t.bool, t.int)).toMap
+        types.map(t => byId(t.id)) shouldBe expected
+      }
 
-      async(dao.getMany(shuffled.take(8).map(_.id)))(_.foreach { e =>
-        e.id match {
-          case first.id =>
-            e.bool shouldBe Some(true)
-            e.int shouldBe 0
-          case second.id =>
-            e.bool shouldBe Some(true)
-            e.int shouldBe 10
-          case third.id =>
-            e.bool shouldBe Some(false)
-            e.int shouldBe 0
-          case fourth.id =>
-            e.bool shouldBe Some(false)
-            e.int shouldBe 5
-          case fifth.id =>
-            e.bool shouldBe None
-            e.int shouldBe 0
-          case sixth.id =>
-            e.bool shouldBe None
-            e.int shouldBe 3
-          case seven.id =>
-            e.bool shouldBe seven.bool
-            e.int shouldBe 5
-          case eight.id =>
-            e.bool shouldBe eight.bool
-            e.int shouldBe eight.int
-          case _ => fail("no id found")
-        }
-      })
+    "grade an entry type of the course, including a reset" in {
+      val entry  = card(students.head, labwork, 0)
+      val graded = ReportCardEntryTypeDb(entry.id, testat, Some(true), 3)
+      val stale  = ReportCardEntryTypeDb(entry.id, bonus, None, 3, invalidated = Some(entry.lastModified))
+      reset(List(entry), List(graded, stale))
+
+      async(dao.updateFields(other.course, graded.id, Some(false), 5))(_ shouldBe 0)
+      async(dao.updateFields(labwork.course, stale.id, None, 5))(_ shouldBe 0)
+      values(graded)(Some(true) -> 3)
+      async(dao.updateFields(labwork.course, graded.id, Some(false), 5))(_ shouldBe 1)
+      values(graded)(Some(false) -> 5)
+      async(dao.updateFields(labwork.course, graded.id, None, 0))(_ shouldBe 1)
+      values(graded)(None -> 0)
+    }
+
+    "grade the cards which the given students have for an assignment" in {
+      val graded       = card(students.head, labwork, 0)
+      val nextExercise = card(students.head, labwork, 1)
+      val notSelected  = card(students(1), labwork, 0)
+      val otherLabwork = card(students.head, other, 0)
+      val removed      = card(students(2), labwork, 0).copy(invalidated = Some(graded.lastModified))
+      val cards        = List(graded, nextExercise, notSelected, otherLabwork, removed)
+      val testats      = cards.map(c => ReportCardEntryTypeDb(c.id, testat))
+      val points       = ReportCardEntryTypeDb(graded.id, bonus, None, 1)
+      reset(cards, points :: testats)
+
+      def update(course: UUID, entryType: String, bool: Option[Boolean], int: Option[Int]) =
+        dao.updateMany(course, labwork.id, List(students.head.id, students(2).id), exercise.id, entryType, bool, int)
+
+      async(update(other.course, testat, Some(true), None))(_ shouldBe 0)
+      async(update(labwork.course, testat, Some(true), None))(_ shouldBe 1)
+      async(update(labwork.course, bonus, None, Some(7)))(_ shouldBe 1)
+      values(points :: testats*)(
+        None       -> 7,
+        Some(true) -> 0,
+        None       -> 0,
+        None       -> 0,
+        None       -> 0,
+        None       -> 0
+      )
     }
   }
 
@@ -101,8 +117,6 @@ final class ReportCardEntryTypeDaoSpec
       ReportCardEntryTypeDb(card.id, i.toString, if (nextBoolean()) Some(nextBoolean()) else None, nextInt(10))
     )
   }
-
-  protected override val lwmAtom: ReportCardEntryType = dbEntity.toUniqueEntity
 
   protected override val dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq(
     TableQuery[DegreeTable].forceInsertAll(degrees),

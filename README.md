@@ -28,6 +28,21 @@ They share a loopback-only PostgreSQL process per test run. Each application get
 The test JVM owns the process and cleans up its data on exit. Never point tests at a personal or production database.
 Keep external responses local, as in `BlacklistApiServiceSpec`.
 
+## Database schema
+
+Production runs PostgreSQL 18 or later. [Play Evolutions](https://www.playframework.com/documentation/3.0.x/Evolutions)
+in `conf/evolutions/default` own the schema and apply pending changes when the application starts.
+`1.sql` creates the tables that existed before and skips them in an established database.
+Put every schema change into a new numbered file. An applied file must not change any more.
+
+A separate production configuration such as `conf/application-prod.conf` needs the `slick.dbs.default` and
+`play.evolutions.db.default` blocks of `conf/application.conf`. Both use the existing `database` settings.
+The database user has to own the tables and needs `CREATE` on the schema `public`, which PostgreSQL 15 and later only
+grant to the owner of the database. Back up the database before a deployment that changes the schema.
+
+`docker-compose.yaml` starts PostgreSQL 19. Its image refuses to start on the data of an older major version,
+so dump the database before the switch and restore it into an empty volume.
+
 ## Database performance
 
 For changes to queries, database calls, indexes or schema, measure before editing and repeat after the change.
@@ -42,3 +57,14 @@ For new operations, record the first baseline. Use a focused test with the embed
    Consider transferred bytes and JVM allocations when materializing results.
 4. Report the comparison, any trade-offs and how to reproduce it. Investigate regressions before handoff.
    Local timings are for comparisons. Confirm production-sensitive decisions on a matching PostgreSQL version.
+
+`EndpointBenchmark` sends the requests of `lwm-ui` through routing, authorization, SQL and JSON. It reports latency,
+allocations, response size, statements and rows. It writes to the database, so it needs a disposable copy of representative
+data and only accepts a name ending in `_bench`:
+
+```sh
+createdb -T lwm lwm_bench && vacuumdb --analyze lwm_bench
+BENCH_DB_URL=jdbc:postgresql://localhost:5432/lwm_bench sbt 'Test/runMain benchmark.EndpointBenchmark'
+```
+
+Set `BENCH_DB_USER` and `BENCH_DB_PASSWORD` if needed. An argument such as `"dashboard|statistics"` selects scenarios by name. `BENCH_OUT=result.json` saves the numbers.

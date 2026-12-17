@@ -25,7 +25,5 @@ final class DegreeDaoSpec extends AbstractDaoSpec[DegreeTable, DegreeDb, Degree]
 
   protected override val dbEntities: List[DegreeDb] = degrees
 
-  protected override val lwmAtom: Degree = dbEntity.toUniqueEntity
-
   protected override val dependencies: DBIOAction[Unit, NoStream, Write] = DBIO.seq()
 }

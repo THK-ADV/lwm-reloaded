@@ -2,6 +2,8 @@ package dao
 
 import java.util.UUID
 
+import scala.concurrent.Future
+
 import dao.helper.DBResult
 import dao.helper.TableFilter.idFilter
 import dao.UserDao._
@@ -117,7 +119,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         .filter(u => u.status == StudentStatus && u.enrollment.get == degree.id)
         .map(_.toUniqueEntity)
       val possibleUsers2 = dbUser
-        .filter(u => u.firstname.contains("5") && u.lastname.contains("5"))
+        .filter(u => u.lastname.contains("5"))
         .map(_.toUniqueEntity)
       val possibleUsers3 =
         dbUser.filter(_.systemId == "10").map(_.toUniqueEntity)
@@ -135,7 +137,6 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       async(
         dao.get(
           List(
-            firstnameFilter("5"),
             lastnameFilter("5")
           ),
           atomic = false
@@ -154,7 +155,6 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       async(
         dao.get(
           List(
-            firstnameFilter("3"),
             lastnameFilter("3"),
             systemIdFilter("4")
           ),
@@ -431,6 +431,33 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       )
     }
 
+    "update a known user by the attributes of a token" in {
+      def login(lastname: String) =
+        dao.createOrUpdateWithBasicAuthority(
+          "token systemId",
+          "token campusId",
+          lastname,
+          "token first",
+          "token email",
+          EmployeeStatus.label,
+          None,
+          None
+        )
+
+      val users = for {
+        created <- login("before")
+        updated <- login("after")
+        stored  <- dao.getBySystemId("token systemId", atomic = false)
+      } yield (created.entity, updated, stored.value)
+
+      async(users) {
+        case (created, updated, stored) =>
+          updated shouldBe a[DBResult.Updated[?]]
+          updated.entity.id shouldBe created.id
+          stored shouldBe created.copy(lastname = "after").toUniqueEntity
+      }
+    }
+
     "deny buddy requests properly" in {
       val student = dbUser
         .find(u => u.status == StudentStatus && u.enrollment.contains(chosenDegree.id))
@@ -483,7 +510,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       async(dao.buddyResult(student.id, buddy.systemId, labwork.id))(
         _ shouldBe Allowed(buddy.toUniqueEntity)
       )
-      async(dao.labworkApplicationDao.invalidateMany(lapps.map(_.id)))(
+      async(Future.traverse(lapps)(l => dao.labworkApplicationDao.invalidate(l.id)))(
         _.size shouldBe lapps.size
       )
     }

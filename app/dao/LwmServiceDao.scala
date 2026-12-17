@@ -1,5 +1,6 @@
 package dao
 
+import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.Inject
 
@@ -8,48 +9,40 @@ import scala.concurrent.Future
 
 import controllers.serviceResource.ExplicitEvaluationType
 import dao.helper.Core
+import dao.helper.JsonSql
 import dao.helper.TableFilter
 import database._
 import database.helper.LdapUserStatus
 import models._
 import service.ReportCardEvaluationService
 import slick.jdbc.PostgresProfile.api._
+import utils.date.DateTimeOps.LocalDateTimeConverter
 
 trait LwmServiceDao extends Core {
 
-  protected def labworkApplicationDao: LabworkApplicationDao
+  /**
+   * Adds a student to a group of a schedule. The student gets an application if there is none and copies of the report
+   * cards of another member. Returns the number of copied cards.
+   */
+  def insertStudentToGroup(course: UUID, student: UUID, labwork: UUID, group: UUID): Future[Int]
 
-  protected def groupDao: GroupDao
+  /** Takes the membership, the application and the report cards from a student. Returns the number of cards. */
+  def removeStudentFromGroup(course: UUID, student: UUID, labwork: UUID, group: UUID): Future[Int]
 
-  protected def reportCardEntryDao: ReportCardEntryDao
+  /**
+   * Moves a student to another group. The report cards get the appointments of a member of that group. Returns the
+   * number of cards.
+   */
+  def moveStudentToGroup(course: UUID, student: UUID, labwork: UUID, srcGroup: UUID, destGroup: UUID): Future[Int]
 
-  protected def reportCardEvaluationDao: ReportCardEvaluationDao
-
-  def insertStudentToGroup(
-      student: UUID,
-      labwork: UUID,
-      group: UUID
-  ): Future[(GroupMembership, LabworkApplication, Seq[ReportCardEntry], Option[UUID])]
-
-  def removeStudentFromGroup(
-      student: UUID,
-      labwork: UUID,
-      group: UUID
-  ): Future[(Boolean, LabworkApplication, Seq[ReportCardEntry])]
-
-  def moveStudentToGroup(
-      student: UUID,
-      labwork: UUID,
-      srcGroup: UUID,
-      destGroup: UUID
-  ): Future[(Boolean, GroupMembership, Seq[ReportCardEntry], Seq[ReportCardEntry], Seq[ReportCardEntry])]
-
+  /** Replaces the evaluations of a student and takes the membership. Returns the number of evaluations. */
   def evaluateExplicit(
+      course: UUID,
       student: UUID,
       labwork: UUID,
       group: UUID,
       kind: ExplicitEvaluationType
-  ): Future[(Seq[ReportCardEvaluation], GroupLike)]
+  ): Future[Int]
 
   def mergeUser(originSystemId: String, dropSystemId: String): Future[List[String]]
 
@@ -65,282 +58,313 @@ final class LwmServiceDaoImpl @Inject() (
     val groupDao: GroupDao,
     val reportCardEntryDao: ReportCardEntryDao,
     val userDao: UserDao,
-    val lappDao: LabworkApplicationDao,
-    val authorityDao: AuthorityDao,
     val reportCardEvaluationDao: ReportCardEvaluationDao,
     implicit val ctx: ExecutionContext
 ) extends LwmServiceDao {
 
   import TableFilter.labworkFilter
   import TableFilter.userFilter
+  import utils.Ops.ensure
   import utils.Ops.unwrap
 
-  def insertStudentToGroup(
-      student: UUID,
-      labwork: UUID,
-      group: UUID
-  ): Future[(GroupMembership, LabworkApplication, Seq[ReportCardEntry], Option[UUID])] = {
-    val result = for {
-      membership <- groupDao.add(student, group)
-      maybeApp   <- labworkApplicationDao.filterBy(List(labworkFilter(labwork), userFilter(student))).result.headOption
-      app        <- maybeApp.fold(labworkApplicationDao.createQuery(LabworkApplicationDb(labwork, student, Set.empty)))(
-        DBIO.successful
-      )
-      srcStudent <- groupDao.firstStudentIn(group)
-      srcCards   <- DBIO.sequenceOption(srcStudent.map(s => reportCards(labwork, s)))
-      copied = srcCards.getOrElse(Seq.empty).map { card =>
-        val newId         = UUID.randomUUID
-        val newEntryTypes = card.entryTypes.map(t => ReportCardEntryTypeDb(newId, t.entryType))
-
-        ReportCardEntryDb(
-          student,
-          labwork,
-          card.label,
-          card.date,
-          card.start,
-          card.end,
-          card.room,
-          newEntryTypes,
-          card.assignmentIndex,
-          id = newId
-        )
+  def insertStudentToGroup(course: UUID, student: UUID, labwork: UUID, group: UUID): Future[Int] =
+    changeGroups(course, labwork, group)(for {
+      _           <- join(student, group)
+      application <- labworkApplicationDao.filterBy(List(labworkFilter(labwork), userFilter(student))).exists.result
+      _           <-
+        if (application) DBIO.successful(())
+        else labworkApplicationDao.tableQuery += LabworkApplicationDb(labwork, student, Set.empty)
+      copied <- withMemberOf(group, labwork, except = student) { member =>
+        for {
+          duplicates <- cardsOf(labwork, student)
+            .filter(_.assignmentIndex in cardsOf(labwork, member).map(_.assignmentIndex))
+            .exists
+            .result
+          _      <- ensure(!duplicates, s"student $student already has report cards in labwork $labwork")
+          copied <- copyCards(labwork, member, student)
+        } yield copied
       }
-      destCards <- reportCardEntryDao.createManyQuery(copied)
-    } yield (membership, app.toUniqueEntity, destCards.map(_.toUniqueEntity), srcStudent)
+    } yield copied)
 
-    db.run(result.transactionally)
-  }
+  def removeStudentFromGroup(course: UUID, student: UUID, labwork: UUID, group: UUID): Future[Int] = {
+    val now   = LocalDateTime.now.timestamp
+    val cards = cardsOf(labwork, student)
 
-  // TODO remove entry types
-  def removeStudentFromGroup(
-      student: UUID,
-      labwork: UUID,
-      group: UUID
-  ): Future[(Boolean, LabworkApplication, Seq[ReportCardEntry])] = {
-    val result = for {
-      shouldContinue <- groupDao.groupHasAtLeastTwoMembers(group)
-      _              <- ensure(shouldContinue, () => "there must be at least one member left after removal")
-
-      removedMembership <- groupDao.remove(student, group)
-      application = labworkApplicationDao.filterBy(List(labworkFilter(labwork), userFilter(student)))
-      removedApplication <- labworkApplicationDao.invalidateSingleQuery(application)
-      cards              <- reportCards(labwork, student)
-      removedCards       <- DBIO.sequence(cards.map(c => reportCardEntryDao.invalidateSingle(c.id)))
-    } yield (removedMembership > 0, removedApplication.toUniqueEntity, removedCards.map(_.toUniqueEntity))
-
-    db.run(result.transactionally)
+    changeGroups(course, labwork, group)(for {
+      _ <- ensureRemaining(group, "removal")
+      _ <- leave(student, group)
+      _ <- labworkApplicationDao.invalidateSingleQuery(
+        labworkApplicationDao.filterBy(List(labworkFilter(labwork), userFilter(student)))
+      )
+      _       <- reportCardEntryDao.entryTypeQuery.filter(_.reportCardEntry in cards.map(_.id)).delete
+      removed <- cards.map(c => (c.lastModified, c.invalidated)).update((now, Some(now)))
+    } yield removed)
   }
 
   def moveStudentToGroup(
+      course: UUID,
       student: UUID,
       labwork: UUID,
       srcGroup: UUID,
       destGroup: UUID
-  ): Future[(Boolean, GroupMembership, Seq[ReportCardEntry], Seq[ReportCardEntry], Seq[ReportCardEntry])] = {
-    val validCards = (cards: Seq[ReportCardEntryDb]) => cards.forall(_.assignmentIndex >= 0)
-
-    val result = for {
-      shouldContinue <- groupDao.groupHasAtLeastTwoMembers(srcGroup)
-      _              <- ensure(shouldContinue, () => "there must be at least one member left after moving")
-
-      maybeDestStudent <- groupDao.firstStudentIn(destGroup)
-      destStudent = maybeDestStudent.get
-      srcStudentCards  <- reportCards(labwork, student).map(_.sortBy(_.assignmentIndex))
-      destStudentCards <- reportCards(labwork, destStudent).map(_.sortBy(_.assignmentIndex))
-      _                <- ensure(
-        srcStudentCards.size == destStudentCards.size,
-        () => "both src- and dest- reportCardEntries must have the same size"
-      )
-      removedMembership <- groupDao.remove(student, srcGroup)
-      newMembership     <- groupDao.add(student, destGroup)
-
-      updatedSrcCards <-
-        if (validCards(destStudentCards) && validCards(srcStudentCards)) {
-          val copiedCards = destStudentCards
-            .zip(srcStudentCards)
-            .map {
-              case (dest, src) => src.copy(date = dest.date, start = dest.start, end = dest.end, room = dest.room)
-            }
-
-          DBIO.sequence(copiedCards.map(reportCardEntryDao.updateQuery))
-        } else
-          DBIO.failed(
-            new Throwable(
-              "could not copy reportCardEntries because this operation is only supported on cards with a valid assignmentIndex"
-            )
+  ): Future[Int] =
+    changeGroups(course, labwork, srcGroup, destGroup)(for {
+      _     <- ensureRemaining(srcGroup, "moving")
+      _     <- leave(student, srcGroup)
+      _     <- join(student, destGroup)
+      moved <- withMemberOf(destGroup, labwork, except = student) { member =>
+        for {
+          indices <- cardsOf(labwork, student).map(_.assignmentIndex).result
+          others  <- cardsOf(labwork, member).map(_.assignmentIndex).result
+          _       <- ensure(
+            indices.size == others.size,
+            "both src- and dest- reportCardEntries must have the same size"
           )
-    } yield (
-      removedMembership > 0,
-      newMembership,
-      srcStudentCards.map(_.toUniqueEntity),
-      destStudentCards.map(_.toUniqueEntity),
-      updatedSrcCards.map(_.toUniqueEntity)
-    )
-
-    db.run(result.transactionally)
-  }
+          _ <- ensure(
+            (indices ++ others).forall(_ >= 0),
+            "could not copy reportCardEntries because this operation is only supported on cards with a valid assignmentIndex"
+          )
+          moved <- copyAppointments(labwork, member, student)
+        } yield moved
+      }
+    } yield moved)
 
   override def evaluateExplicit(
+      course: UUID,
       student: UUID,
       labwork: UUID,
       group: UUID,
       kind: ExplicitEvaluationType
-  ): Future[(Seq[ReportCardEvaluation], GroupLike)] = {
-    import controllers.ReportCardEvaluationController.toDb
+  ): Future[Int] = {
+    val evaluations = kind match {
+      case ExplicitEvaluationType.FastForward => ReportCardEvaluationService.fastForwardStudent(student, labwork)
+      case ExplicitEvaluationType.Fire        => ReportCardEvaluationService.fireStudent(student, labwork)
+    }
+    val replaced = reportCardEvaluationDao.tableQuery
+      .filter(e => e.labwork === labwork && e.user === student && e.isValid)
 
-    def eval(): List[ReportCardEvaluation] =
-      kind match {
-        case ExplicitEvaluationType.FastForward =>
-          ReportCardEvaluationService.fastForwardStudent(student, labwork)
-        case ExplicitEvaluationType.Fire =>
-          ReportCardEvaluationService.fireStudent(student, labwork)
+    changeGroups(course, labwork, group)(for {
+      _ <- replaced.delete
+      _ <- reportCardEvaluationDao.tableQuery ++= evaluations
+      _ <- leave(student, group)
+    } yield evaluations.size)
+  }
+
+  private def changeGroups[A](course: UUID, labwork: UUID, groups: UUID*)(action: DBIO[A]): Future[A] =
+    db.run((for {
+      _     <- LabworkScope.lock(course, labwork)
+      found <- groupDao.filterValidOnly(g => g.labwork === labwork && g.id.inSet(groups)).length.result
+      _     <- ensure(found == groups.size, "the groups must belong to the labwork")
+      a     <- action
+    } yield a).transactionally)
+
+  private def membership(student: UUID, group: UUID) =
+    groupDao.groupMembershipQuery.filter(m => m.group === group && m.user === student)
+
+  private def join(student: UUID, group: UUID): DBIO[Any] =
+    for {
+      exists <- membership(student, group).exists.result
+      _      <- ensure(!exists, s"student $student is already in group $group")
+      _      <- groupDao.groupMembershipQuery += GroupMembership(group, student)
+    } yield ()
+
+  private def leave(student: UUID, group: UUID): DBIO[Any] =
+    membership(student, group).delete
+      .flatMap(removed => ensure(removed > 0, s"student $student is not a member of group $group"))
+
+  private def ensureRemaining(group: UUID, change: String): DBIO[Unit] =
+    groupDao.groupMembershipQuery
+      .filter(_.group === group)
+      .length
+      .result
+      .flatMap(size => ensure(size > 1, s"there must be at least one member left after $change"))
+
+  /**
+   * Copies from the member whose report cards stand for the group. An empty group has nothing to copy, which is fine as
+   * long as the labwork has no report cards.
+   */
+  private def withMemberOf(group: UUID, labwork: UUID, except: UUID)(copy: UUID => DBIO[Int]): DBIO[Int] =
+    groupDao.groupMembershipQuery
+      .filter(m => m.group === group && m.user =!= except)
+      .sortBy(_.id)
+      .map(_.user)
+      .result
+      .headOption
+      .flatMap {
+        case Some(member) => copy(member)
+        case None         =>
+          for {
+            started <- reportCardEntryDao.filterValidOnly(_.labwork === labwork).exists.result
+            _       <- ensure(!started, s"group $group has no member whose report cards could be copied")
+          } yield 0
       }
 
-    val action = for {
-      existing <- reportCardEvaluationDao.filterBy(List(labworkFilter(labwork), userFilter(student))).result
-      _        <- reportCardEvaluationDao.deleteManyHardQuery(existing.map(_.id).toList)
-      evals    <- reportCardEvaluationDao.createManyQuery(eval().map(toDb))
-      _        <- groupDao.remove(student, group)
-    } yield evals
+  private def cardsOf(labwork: UUID, student: UUID) =
+    reportCardEntryDao.tableQuery.filter(c => c.labwork === labwork && c.user === student && c.isValid)
 
-    for {
-      evals <- db.run(action.transactionally)
-      group <- groupDao.getSingle(group)
-    } yield (evals.map(_.toUniqueEntity), group.get)
+  private def copyCards(labwork: UUID, from: UUID, to: UUID): DBIO[Int] = {
+    import database.LwmPostgresProfile.api.actionBasedSQLInterpolation
+    import JsonSql.setUuid
+
+    sqlu"""
+      with source as materialized (
+        select gen_random_uuid() as id, r.* from "REPORT_CARD_ENTRY" r
+        where r."LABWORK" = $labwork and r."STUDENT" = $from and r."INVALIDATED" is null
+      ), types as (
+        insert into "REPORT_CARD_ENTRY_TYPE" ("ID", "REPORT_CARD_ENTRY", "ENTRY_TYPE", "INT", "LAST_MODIFIED")
+        select gen_random_uuid(), s.id, t."ENTRY_TYPE", 0, localtimestamp(3) from source s
+        join "REPORT_CARD_ENTRY_TYPE" t on t."REPORT_CARD_ENTRY" = s."ID"
+      )
+      insert into "REPORT_CARD_ENTRY" (
+        "ID", "STUDENT", "LABWORK", "LABEL", "DATE", "START", "END", "ROOM", "ASSIGNMENT_INDEX", "LAST_MODIFIED"
+      )
+      select id, $to, "LABWORK", "LABEL", "DATE", "START", "END", "ROOM", "ASSIGNMENT_INDEX", localtimestamp(3)
+      from source
+    """
   }
 
-  private def ensure(predicate: Boolean, orMsg: () => String): DBIOAction[Unit, NoStream, Effect] =
-    if (predicate) DBIO.successful(()) else DBIO.failed(new Throwable(orMsg()))
+  /** Both students have the same number of cards. They are paired in the order of the assignments. */
+  private def copyAppointments(labwork: UUID, from: UUID, to: UUID): DBIO[Int] = {
+    import database.LwmPostgresProfile.api.actionBasedSQLInterpolation
+    import JsonSql.setUuid
 
-  private def reportCards(labwork: UUID, student: UUID): DBIOAction[Seq[ReportCardEntryDb], NoStream, Effect.Read] =
-    reportCardEntryDao.withEntryTypes(List(labworkFilter(labwork), userFilter(student)))
+    sqlu"""
+      with cards as (
+        select *, row_number() over (partition by "STUDENT" order by "ASSIGNMENT_INDEX") as position
+        from "REPORT_CARD_ENTRY"
+        where "LABWORK" = $labwork and "STUDENT" in ($from, $to) and "INVALIDATED" is null
+      )
+      update "REPORT_CARD_ENTRY" c
+      set "DATE" = s."DATE", "START" = s."START", "END" = s."END", "ROOM" = s."ROOM", "LAST_MODIFIED" = localtimestamp(3)
+      from cards s
+      join cards t on t.position = s.position and t."STUDENT" = $to
+      where s."STUDENT" = $from and c."ID" = t."ID"
+    """
+  }
 
-  def mergeUser(originSystemId: String, dropSystemId: String): Future[List[String]] =
+  /**
+   * Moves everything the dropped student has to the origin and removes the dropped account, or changes nothing at all.
+   * Users with a role in a course can't be dropped, nor can those who took part in the same labwork with both accounts,
+   * because nobody can tell which record counts. Other references, such as written annotations, fail the deletion.
+   */
+  def mergeUser(originSystemId: String, dropSystemId: String): Future[List[String]] = {
+    import dao.helper.JsonSql._
+
+    def merge(origin: UUID, drop: UUID) =
+      for {
+        _ <- ensure(origin != drop, "origin and drop must be different users")
+        // Writers lock a labwork before foreign keys take locks on users. Follow that order and
+        // sort both sets so overlapping merges cannot acquire the same rows in opposite orders.
+        _ <- sql"""
+          select "ID" from "LABWORK" where "ID" in (
+            select "LABWORK" from "LABWORKAPPLICATIONS" where "APPLICANT" in ($origin, $drop)
+            union all
+            select "LABWORK" from "REPORT_CARD_ENTRY" where "STUDENT" in ($origin, $drop)
+            union all
+            select "LABWORK" from "REPORT_CARD_EVALUATION" where "STUDENT" in ($origin, $drop)
+            union all
+            select g."LABWORK" from "GROUP_MEMBERSHIP" m join "GROUP" g on g."ID" = m."GROUP"
+            where m."STUDENT" in ($origin, $drop)
+          ) order by "ID" for no key update""".as[UUID]
+        users <- sql"""
+          select "ID" from "USERS" where "ID" in ($origin, $drop) and "INVALIDATED" is null
+          order by "ID" for update""".as[UUID]
+        _             <- ensure(users.size == 2, "both accounts must still be active")
+        courseRelated <- sql"""
+          select exists (select from "AUTHORITIES"
+            where "USER" = $drop and "COURSE" is not null and "INVALIDATED" is null)""".as[Boolean].head
+        _ <- ensure(!courseRelated, s"$dropSystemId is still related to a course")
+
+        conflicts <- sql"""
+          select distinct l."LABEL" || ' (' || s."ABBREVIATION" || ')' from (
+            select "LABWORK" from "LABWORKAPPLICATIONS"
+            where "APPLICANT" in ($origin, $drop) and "INVALIDATED" is null
+            group by "LABWORK" having count(distinct "APPLICANT") > 1
+            union all
+            select "LABWORK" from "REPORT_CARD_ENTRY"
+            where "STUDENT" in ($origin, $drop) and "INVALIDATED" is null
+            group by "LABWORK" having count(distinct "STUDENT") > 1
+            union all
+            select "LABWORK" from "REPORT_CARD_EVALUATION"
+            where "STUDENT" in ($origin, $drop) and "INVALIDATED" is null
+            group by "LABWORK" having count(distinct "STUDENT") > 1
+            union all
+            select g."LABWORK" from "GROUP_MEMBERSHIP" m join "GROUP" g on g."ID" = m."GROUP"
+            where m."STUDENT" in ($origin, $drop) and g."INVALIDATED" is null
+            group by g."LABWORK" having count(distinct m."STUDENT") > 1 and count(distinct g."ID") > 1
+          ) c
+          join "LABWORK" l on l."ID" = c."LABWORK"
+          join "SEMESTERS" s on s."ID" = l."SEMESTER"
+          order by 1""".as[String]
+        _ <- ensure(
+          conflicts.isEmpty,
+          s"$originSystemId and $dropSystemId both took part in ${conflicts.mkString(", ")}"
+        )
+
+        // Nobody is their own friend or a friend twice after the merge.
+        _ <- sqlu"""
+          delete from "LABWORKAPPLICATION_FRIEND" f using "LABWORKAPPLICATIONS" a
+          where a."ID" = f."LABWORKAPPLICATION" and (
+            (a."APPLICANT" in ($origin, $drop) and f."FRIEND" in ($origin, $drop))
+            or (f."FRIEND" = $drop and exists (select from "LABWORKAPPLICATION_FRIEND" o
+              where o."LABWORKAPPLICATION" = a."ID" and o."FRIEND" = $origin))
+          )"""
+        friends <- sqlu"""update "LABWORKAPPLICATION_FRIEND" set "FRIEND" = $origin where "FRIEND" = $drop"""
+        apps    <- sqlu"""
+          update "LABWORKAPPLICATIONS" set "APPLICANT" = $origin, "LAST_MODIFIED" = localtimestamp
+          where "APPLICANT" = $drop"""
+
+        _ <- sqlu"""
+          delete from "GROUP_MEMBERSHIP" m where m."STUDENT" = $drop
+          and exists (select from "GROUP_MEMBERSHIP" o where o."GROUP" = m."GROUP" and o."STUDENT" = $origin)"""
+        groups <- sqlu"""update "GROUP_MEMBERSHIP" set "STUDENT" = $origin where "STUDENT" = $drop"""
+
+        cards <- sqlu"""
+          update "REPORT_CARD_ENTRY" set "STUDENT" = $origin, "LAST_MODIFIED" = localtimestamp
+          where "STUDENT" = $drop"""
+        evals <- sqlu"""
+          update "REPORT_CARD_EVALUATION" set "STUDENT" = $origin, "LAST_MODIFIED" = localtimestamp
+          where "STUDENT" = $drop"""
+
+        auths <- sqlu"""delete from "AUTHORITIES" where "USER" = $drop"""
+        users <- sqlu"""delete from "USERS" where "ID" = $drop"""
+      } yield List(
+        s"mergeApps $apps",
+        s"mergeFriends $friends",
+        s"mergeGroups $groups",
+        s"mergeReportCards $cards",
+        s"mergeEvals $evals",
+        s"deleteAuths $auths",
+        s"deleteStudents $users"
+      )
+
     for {
-      originUser <- getUser(originSystemId)
-      dropUser   <- getUser(dropSystemId)
-      origin = originUser.id
-      drop   = List(dropUser.id)
-      res <-
-        for {
-          deleteApps     <- mergeApps(origin, drop)
-          deleteGroups   <- mergeGroups(origin, drop)
-          deleteCards    <- mergeReportCards(origin, drop)
-          deleteEvals    <- mergeEvals(origin, drop)
-          deleteAuths    <- deleteAuths(drop)
-          deleteStudents <- deleteStudents(drop)
-        } yield List(deleteApps, deleteGroups, deleteCards, deleteEvals, deleteAuths, deleteStudents)
+      origin <- getUser(originSystemId)
+      drop   <- getUser(dropSystemId)
+      res    <- db.run(merge(origin.id, drop.id).transactionally)
     } yield res
+  }
 
-  override def duplicateStudents(): Future[Map[String, Seq[Student]]] =
-    for {
-      users <- userDao.get(List(UserDao.statusFilter(LdapUserStatus.StudentStatus)), atomic = false)
-      dups = users
-        .map(_.asInstanceOf[Student])
-        .groupBy(a => a.registrationId)
-        .filter(a => validRegistrationId(a._1) && a._2.size > 1)
-    } yield dups
+  override def duplicateStudents(): Future[Map[String, Seq[Student]]] = {
+    val registered = userDao
+      .filterValidOnly(UserDao.statusFilter(LdapUserStatus.StudentStatus))
+      .filterNot(withoutRegistrationId)
+    val duplicates =
+      registered.groupBy(_.registrationId).map((id, users) => (id, users.length)).filter(_._2 > 1).map(_._1)
+
+    students(registered.filter(_.registrationId.in(duplicates))).map(_.groupBy(_.registrationId))
+  }
 
   override def usersWithoutRegistrationId(): Future[Seq[Student]] =
-    for {
-      users <- userDao.get(List(UserDao.statusFilter(LdapUserStatus.StudentStatus)), atomic = false)
-    } yield users
-      .map(_.asInstanceOf[Student])
-      .filterNot(a => validRegistrationId(a.registrationId))
-
-  private def toLappDb(app: LabworkApplication) =
-    LabworkApplicationDb(
-      app.labwork,
-      app.applicant,
-      app.friends,
-      id = app.id
+    students(
+      userDao.filterValidOnly(UserDao.statusFilter(LdapUserStatus.StudentStatus)).filter(withoutRegistrationId)
     )
 
-  private def validRegistrationId(id: String) =
-    id.nonEmpty && id != "0000000000"
+  private def students(query: Query[UserTable, UserDb, Seq]): Future[Seq[Student]] =
+    db.run(query.result).map(_.map(_.toUniqueEntity).collect { case s: Student => s })
 
-  private def toGroupDb(g: Group) = GroupDb(g.label, g.labwork, g.members, id = g.id)
-
-  private def toReportCardEntryDb(e: ReportCardEntry) = {
-    import utils.date.DateTimeOps._
-
-    ReportCardEntryDb(
-      e.student,
-      e.labwork,
-      e.label,
-      e.date.sqlDate,
-      e.start.sqlTime,
-      e.end.sqlTime,
-      e.room,
-      e.entryTypes.map(t => ReportCardEntryTypeDb(e.id, t.entryType, t.bool, t.int, id = t.id)),
-      e.assignmentIndex,
-      id = e.id
-    )
-  }
-
-  private def toReportCardEvalDb(e: ReportCardEvaluation) =
-    ReportCardEvaluationDb(
-      e.student,
-      e.labwork,
-      e.label,
-      e.bool,
-      e.int,
-      id = e.id
-    )
-
-  private def mergeApps(origin: UUID, drop: List[UUID]) =
-    for {
-      allApps <- lappDao.get(atomic = false).map(_.map(_.asInstanceOf[LabworkApplication]))
-      updateToOrigin = allApps
-        .filter(a => drop.contains(a.applicant))
-        .map(_.copy(applicant = origin))
-
-      updateFriends = allApps
-        .filterNot(a => drop.contains(a.applicant))                              // alle die nicht zu löschen sind
-        .filter(a => a.friends.exists(drop.contains))                            // alle wo der gelöschte als freund vorkommt
-        .map(a => a.copy(friends = a.friends.filterNot(drop.contains) + origin)) // freund aktualisieren
-
-      _ <- lappDao.updateMany((updateToOrigin ++ updateFriends).map(toLappDb).toList)
-    } yield "mergeApps"
-
-  private def mergeGroups(origin: UUID, drop: List[UUID]) =
-    for {
-      groups <- groupDao.filter(_.containsAny(drop), atomic = false)
-      toUpdate = groups
-        .map(_.asInstanceOf[Group])
-        .map(g => g.copy(members = g.members.filterNot(drop.contains) + origin))
-      _ <- groupDao.updateMany(toUpdate.map(toGroupDb).toList)
-    } yield "mergeGroups"
-
-  private def deleteAuths(drop: List[UUID]) =
-    for {
-      auths <- authorityDao.filter(a => a.user.inSet(drop), atomic = false) if auths.forall(_.courseId.isEmpty)
-      res   <- authorityDao.deleteHard(auths.map(_.id).toList)
-    } yield s"deleteAuths $res"
-
-  private def mergeReportCards(origin: UUID, drop: List[UUID]) =
-    for {
-      dupCards <- reportCardEntryDao.filter(c => c.user.inSet(drop), atomic = false)
-      replaced = dupCards
-        .map(_.asInstanceOf[ReportCardEntry])
-        .map(e => e.copy(student = origin))
-      _ <- reportCardEntryDao.updateMany(replaced.map(toReportCardEntryDb).toList)
-    } yield "mergeReportCards"
-
-  private def mergeEvals(origin: UUID, drop: List[UUID]) =
-    for {
-      dupEvals <- reportCardEvaluationDao.filter(c => c.user.inSet(drop), atomic = false)
-      replaced = dupEvals
-        .map(_.asInstanceOf[ReportCardEvaluation])
-        .map(e => e.copy(student = origin))
-      _ <- reportCardEvaluationDao.updateMany(replaced.map(toReportCardEvalDb).toList)
-    } yield "mergeEvals"
-
-  private def deleteStudents(drop: List[UUID]) =
-    for {
-      delete <- userDao.filter(u => u.id.inSet(drop), atomic = false)
-      res    <- userDao.deleteHard(delete.map(_.id).toList)
-    } yield s"deleteStudents $res"
+  private def withoutRegistrationId(user: UserTable): Rep[Boolean] =
+    user.registrationId.getOrElse("").inSet(Set("", "0000000000"))
 
   private def getUser(systemId: String) =
     unwrap(userDao.getBySystemId(systemId, atomic = false), () => s"no user found for systemId $systemId")
