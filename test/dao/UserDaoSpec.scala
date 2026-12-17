@@ -429,6 +429,33 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       )
     }
 
+    "update a known user by the attributes of a token" in {
+      def login(lastname: String) =
+        dao.createOrUpdateWithBasicAuthority(
+          "token systemId",
+          "token campusId",
+          lastname,
+          "token first",
+          "token email",
+          EmployeeStatus.label,
+          None,
+          None
+        )
+
+      val users = for {
+        created <- login("before")
+        updated <- login("after")
+        stored  <- dao.getBySystemId("token systemId", atomic = false)
+      } yield (created.entity, updated, stored.value)
+
+      async(users) {
+        case (created, updated, stored) =>
+          updated shouldBe a[DBResult.Updated[?]]
+          updated.entity.id shouldBe created.id
+          stored shouldBe created.copy(lastname = "after").toUniqueEntity
+      }
+    }
+
     "deny buddy requests properly" in {
       val student = dbUser
         .find(u => u.status == StudentStatus && u.enrollment.contains(chosenDegree.id))

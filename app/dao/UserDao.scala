@@ -237,8 +237,8 @@ final class UserDaoImpl @Inject() (
     val result = for {
       existing        <- userId(user.systemId)
       createOrUpdated <- existing match {
-        case Some(_) =>
-          updateQuery(user).map(u => DBResult.Updated(u))
+        case Some(id) =>
+          updateQuery(user.copy(id = id)).map(u => DBResult.Updated(u))
         case None =>
           createWithBasicAuthorityQuery(user).map(t => DBResult.Created(t._1))
       }
