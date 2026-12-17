@@ -86,6 +86,42 @@ final class WriteSpec extends PostgresDbSpec {
     )
   }
 
+  "Concurrent writes" should {
+    "check both accounts for conflicts after the pending application commits" in {
+      val origin   = students.head.copy(systemId = "origin", id = UUID.randomUUID)
+      val drop     = students.head.copy(systemId = "drop", id = UUID.randomUUID)
+      val service  = app.injector.instanceOf(classOf[LwmServiceDao])
+      val existing = LabworkApplicationDb(lab.id, drop.id, Set.empty)
+      val pending  = LabworkApplicationDb(lab.id, origin.id, Set.empty)
+      runAsyncSequence(TableQuery[UserTable].forceInsertAll(List(origin, drop)), lappDao.createQuery(existing))
+
+      val merged = afterLock(LabworkScope.lock(lab.course, lab.id).andThen(lappDao.createQuery(pending))) {
+        service.mergeUser(origin.systemId, drop.systemId)
+      }
+      async(merged.failed)(_.getMessage should include("both took part"))
+      async(lappDao.preferences(lab.id))(_.map(_._1).toSet shouldBe Set(origin.id, drop.id))
+    }
+
+    "include cards appended just before invalidation" in {
+      val appended = LabworkScope.lock(lab.course, lab.id).andThen(cardDao.createQuery(card(1)))
+      async(afterLock(appended)(cardDao.invalidateOf(lab.course, lab.id)))(_ shouldBe 1)
+      async(storedCards)(_ shouldBe empty)
+      async(numberOfTypes)(_ shouldBe 0)
+    }
+
+    "retain the applicant check when another transaction changes ownership" in {
+      val app = LabworkApplicationDb(lab.id, students.head.id, Set.empty)
+      runAsyncSequence(lappDao.createQuery(app))
+      val row      = lappDao.filterValidOnly(_.id === app.id)
+      val transfer = row.map(_.user).update(students(1).id)
+      val removed  = afterLock(transfer) {
+        lappDao.transaction(lappDao.invalidateSingleQuery(row.filter(_.user === app.applicant)))
+      }
+      async(removed.failed)(_ shouldBe NoEntityFound)
+      runAsync(row.map(_.user).result)(_ shouldBe Seq(students(1).id))
+    }
+  }
+
   "Creating many entities" should {
 
     "store them with their related rows" in {

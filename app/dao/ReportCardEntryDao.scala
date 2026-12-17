@@ -8,6 +8,7 @@ import scala.concurrent.Future
 
 import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
+import dao.helper.NoEntityFound
 import dao.helper.TableFilter
 import database._
 import models._
@@ -336,17 +337,18 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
   def invalidateOf(course: UUID, labwork: UUID): Future[Int] = {
     import JsonSql._
 
-    db.run(sql"""
+    val invalidate = sql"""
       with cards as (
         update "REPORT_CARD_ENTRY" r set "INVALIDATED" = localtimestamp, "LAST_MODIFIED" = localtimestamp
-        from "LABWORK" l
-        where l."ID" = r."LABWORK" and l."ID" = $labwork and l."COURSE" = $course and r."INVALIDATED" is null
+        where r."LABWORK" = $labwork and r."INVALIDATED" is null
         returning r."ID"
       ), types as (
         delete from "REPORT_CARD_ENTRY_TYPE" t using cards where t."REPORT_CARD_ENTRY" = cards."ID"
       )
       select count(*) from cards
-    """.as[Int].head)
+    """.as[Int].head
+
+    transaction(LabworkScope.lock(course, labwork).andThen(invalidate)).recover { case NoEntityFound => 0 }
   }
 
   def withEntryTypes(

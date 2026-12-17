@@ -92,6 +92,13 @@ final class LabworkApplicationControllerSpec extends PostgresDbSpec {
       stored(_ shouldBe Vector(ben.id -> Set.empty))
     }
 
+    "wait for registration changes before withdrawing" in {
+      val closing   = TableQuery[LabworkTable].map(_.subscribable).update(false)
+      val withdrawn = afterLock(closing)(send(DELETE, s"/labworkApplications/${application.id}", anna))
+      status(withdrawn) shouldBe BAD_REQUEST
+      stored(_ shouldBe Vector(anna.id -> Set.empty))
+    }
+
     "let students apply only for themselves" in {
       status(send(POST, "/labworkApplications", ben, body(carl.id))) shouldBe UNAUTHORIZED
       status(send(POST, "/labworkApplications", ben, body(ben.id))) shouldBe CREATED

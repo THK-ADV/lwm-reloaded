@@ -252,7 +252,24 @@ final class LwmServiceDaoImpl @Inject() (
 
     def merge(origin: UUID, drop: UUID) =
       for {
-        _             <- ensure(origin != drop, "origin and drop must be different users")
+        _ <- ensure(origin != drop, "origin and drop must be different users")
+        // Writers lock a labwork before foreign keys take locks on users. Follow that order and
+        // sort both sets so overlapping merges cannot acquire the same rows in opposite orders.
+        _ <- sql"""
+          select "ID" from "LABWORK" where "ID" in (
+            select "LABWORK" from "LABWORKAPPLICATIONS" where "APPLICANT" in ($origin, $drop)
+            union all
+            select "LABWORK" from "REPORT_CARD_ENTRY" where "STUDENT" in ($origin, $drop)
+            union all
+            select "LABWORK" from "REPORT_CARD_EVALUATION" where "STUDENT" in ($origin, $drop)
+            union all
+            select g."LABWORK" from "GROUP_MEMBERSHIP" m join "GROUP" g on g."ID" = m."GROUP"
+            where m."STUDENT" in ($origin, $drop)
+          ) order by "ID" for no key update""".as[UUID]
+        users <- sql"""
+          select "ID" from "USERS" where "ID" in ($origin, $drop) and "INVALIDATED" is null
+          order by "ID" for update""".as[UUID]
+        _             <- ensure(users.size == 2, "both accounts must still be active")
         courseRelated <- sql"""
           select exists (select from "AUTHORITIES"
             where "USER" = $drop and "COURSE" is not null and "INVALIDATED" is null)""".as[Boolean].head

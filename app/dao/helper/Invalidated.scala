@@ -22,9 +22,9 @@ trait Invalidated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] 
   final def invalidateSingle(id: UUID): DBIOAction[DbModel, NoStream, Effect.All] =
     invalidateSingleQuery(filterValidOnly(_.id === id))
 
-  /** Fails if the entity was invalidated since it was read. */
+  /** Lock the matching row before expanding the deletion so ownership cannot change under the predicate. */
   final def invalidateSingleQuery(query: Query[T, DbModel, Seq]): DBIOAction[DbModel, NoStream, Effect.All] =
-    query.exactlyOne { entity =>
+    query.forUpdate.exactlyOne { entity =>
       val now = LocalDateTime.now.timestamp
 
       for {
