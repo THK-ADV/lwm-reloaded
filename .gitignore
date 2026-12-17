@@ -35,4 +35,5 @@ project/plugins/project/
 docker
 
 # custom
+/conf/application-prod.conf
 /conf/keycloak.json
