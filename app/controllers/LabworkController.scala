@@ -28,11 +28,11 @@ final class LabworkController @Inject() (
     val authorityDao: AuthorityDao,
     val abstractDao: LabworkDao,
     val securedAction: SecurityActionChain
-) extends AbstractCRUDController[LabworkProtocol, LabworkTable, LabworkDb, LabworkLike](cc) {
+) extends AbstractCRUDController[LabworkProtocol, LabworkTable, LabworkDb, Labwork](cc) {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
-  protected implicit override val writes: Writes[LabworkLike] = LabworkLike.writes
+  protected implicit override val writes: Writes[Labwork] = Labwork.writes
 
   protected implicit override val reads: Reads[LabworkProtocol] = LabworkProtocol.reads
 

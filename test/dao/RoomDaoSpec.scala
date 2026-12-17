@@ -30,7 +30,5 @@ final class RoomDaoSpec extends AbstractDaoSpec[RoomTable, RoomDb, Room] {
 
   protected override val dbEntities: List[RoomDb] = rooms
 
-  protected override val lwmAtom: Room = dbEntity.toUniqueEntity
-
   protected override val dao: AbstractDao[RoomTable, RoomDb, Room] = app.injector.instanceOf(classOf[RoomDao])
 }

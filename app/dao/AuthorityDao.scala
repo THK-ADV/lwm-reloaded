@@ -38,7 +38,7 @@ object AuthorityDao extends TableFilter[AuthorityTable] {
       |where a."INVALIDATED" is null""".stripMargin
 }
 
-trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, AuthorityLike] {
+trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
 
   import AuthorityDao._
   import dao.helper.TableFilter.userFilter
@@ -173,34 +173,7 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, AuthorityLik
     filterBy(sufficient)
   }
 
-  protected override def toAtomic(query: Query[AuthorityTable, AuthorityDb, Seq]): Future[Seq[AuthorityLike]] = {
-    val joinedQuery = for { // TODO wait for https://github.com/slick/slick/issues/179
-      ((a, c), l) <- query
-        .joinLeft(TableQuery[CourseTable])
-        .on(_.course === _.id)
-        .joinLeft(TableQuery[UserTable])
-        .on(_._2.map(_.user) === _.id)
-      u <- a.userFk
-      r <- a.roleFk
-    } yield (a, u, r, c, l)
-
-    val action = joinedQuery.result.map(
-      _.groupBy(_._1.id)
-        .map {
-          case (id, dependencies) =>
-            val (_, user, role, maybeCourse, maybeLecturer) = dependencies.head
-            val maybeCourseAtom                             = maybeCourse.zip(maybeLecturer).map {
-              case (c, l) => CourseAtom(c.label, c.description, c.abbreviation, l.toUniqueEntity, c.semesterIndex, c.id)
-            }
-            AuthorityAtom(user.toUniqueEntity, role.toUniqueEntity, maybeCourseAtom, id)
-        }
-        .toSeq
-    )
-
-    db.run(action)
-  }
-
-  protected override def toUniqueEntity(query: Query[AuthorityTable, AuthorityDb, Seq]): Future[Seq[AuthorityLike]] = {
+  protected override def toUniqueEntity(query: Query[AuthorityTable, AuthorityDb, Seq]): Future[Seq[Authority]] = {
     db.run(query.result.map(_.map(_.toUniqueEntity)))
   }
 }

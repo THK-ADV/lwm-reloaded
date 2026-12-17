@@ -35,8 +35,6 @@ final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, T
 
   protected override val dbEntities: List[TimetableDb] = timetables
 
-  protected override val lwmAtom: Timetable = atom(dbEntity)
-
   protected override val dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq(
     TableQuery[UserTable].forceInsertAll(employees ++ privateEmployees),
     TableQuery[RoomTable].forceInsertAll(rooms),
@@ -71,8 +69,6 @@ final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, T
       chosen2.copy(entries = chosen2.entries + entryToUpdate)
     )
   }
-
-  protected override def atom(dbModel: TimetableDb): Timetable = dbModel.toUniqueEntity
 
   protected override def expanderSpecs(
       dbModel: TimetableDb,

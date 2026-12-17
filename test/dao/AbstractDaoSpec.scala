@@ -392,7 +392,8 @@ abstract class AbstractDaoSpec[T <: Table[
   protected def validUpdateOnDbEntity: DbModel      // validUpdateOnDbEntity should not expand
   protected def dbEntities: List[DbModel]           // dbEntities should not expand
 
-  protected def lwmAtom: LwmModel
+  /** What reading with `atomic` returns. Only models which embed other entities differ from the plain one. */
+  protected def lwmAtom: UniqueEntity = dbEntity.toUniqueEntity
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Write]
 

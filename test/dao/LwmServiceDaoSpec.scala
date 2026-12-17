@@ -705,12 +705,12 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
   private def applicationsOf(student: UUID, labwork: UUID)(assert: Seq[LabworkApplication] => Unit): Unit =
     async(labworkApplicationDao.get(List(labworkFilter(labwork), userFilter(student)), atomic = false))(as =>
-      assert(as.map(_.asInstanceOf[LabworkApplication]))
+      assert(as)
     )
 
   private def cardsOf(student: UUID, labwork: UUID)(assert: Seq[ReportCardEntry] => Unit): Unit =
     async(reportCardEntryDao.get(List(labworkFilter(labwork), userFilter(student)), atomic = false))(cs =>
-      assert(cs.map(_.asInstanceOf[ReportCardEntry]).sortBy(_.assignmentIndex))
+      assert(cs.sortBy(_.assignmentIndex))
     )
 
   private def createReportCardEntries(groups: List[GroupDb]) = {

@@ -24,9 +24,6 @@ trait BlacklistDao extends AbstractDao[BlacklistTable, BlacklistDb, Blacklist] {
 
   override val tableQuery = TableQuery[BlacklistTable]
 
-  protected override def toAtomic(query: Query[BlacklistTable, BlacklistDb, Seq]): Future[Seq[Blacklist]] =
-    toUniqueEntity(query)
-
   protected override def toUniqueEntity(query: Query[BlacklistTable, BlacklistDb, Seq]): Future[Seq[Blacklist]] =
     db.run(query.result.map(_.map(_.toUniqueEntity)))
 

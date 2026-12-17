@@ -59,8 +59,6 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, Group] {
       .result
       .map(_.map(GroupMember.apply.tupled))
 
-  protected override def toAtomic(query: Query[GroupTable, GroupDb, Seq]): Future[Seq[Group]] = toUniqueEntity(query)
-
   protected override def toUniqueEntity(query: Query[GroupTable, GroupDb, Seq]): Future[Seq[Group]] =
     db.run(
       query

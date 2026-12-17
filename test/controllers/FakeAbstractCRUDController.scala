@@ -47,8 +47,6 @@ class FakeAbstractDao @Inject() (val db: Database, implicit val executionContext
     extends AbstractDao[FakeTable, FakeDb, FakeModel] {
   protected override val tableQuery = TableQuery[FakeTable]
 
-  protected override def toAtomic(query: PostgresProfile.api.Query[FakeTable, FakeDb, Seq]) = toUniqueEntity(query)
-
   protected override def toUniqueEntity(query: PostgresProfile.api.Query[FakeTable, FakeDb, Seq]) = {
     db.run(query.result.map(_.map(_.toUniqueEntity)))
   }

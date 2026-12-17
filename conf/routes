@@ -88,30 +88,30 @@ GET           /blacklists/:id                                                  c
 DELETE        /blacklists/:id                                                  controllers.BlacklistController.invalidate(id)
 
 # ReportCardEntry 
-GET           /labworks/:l/reportCard                                          controllers.ReportCardEntryController.ownFrom(l)
+GET           /labworks/:l/reportCard                                          controllers.ReportCardEntryController.ownFrom(l: java.util.UUID)
 
 # ReportCardEntry restricted
-POST          /courses/:c/labworks/:l/reportCardEntries                        controllers.ReportCardEntryController.createFrom(c, l)
-POST          /courses/:c/labworks/:l/reportCardEntries/extend                 controllers.ReportCardEntryController.extend(c, l)
-GET           /courses/:c/labworks/:l/reportCardEntries/sheet                  controllers.ReportCardEntryController.renderStatSheet(c, l)
-GET           /courses/:c/labworks/:l/reportCardEntries/students               controllers.ReportCardEntryController.studentsFrom(c, l)
-GET           /courses/:c/labworks/:l/reportCardEntries/count                  controllers.ReportCardEntryController.countFrom(c, l)
-DELETE        /courses/:c/labworks/:l/reportCardEntries                        controllers.ReportCardEntryController.invalidateFrom(c, l)
-GET           /courses/:c/semesters/:s/reportCardEntries/statistics            controllers.ReportCardEntryController.statisticsFrom(c, s)
-GET           /courses/:c/reportCardEntries/scheduleEntry/:sid                 controllers.ReportCardEntryController.fromScheduleEntry(c, sid)
-GET           /courses/:c/rescheduleCandidates/semesters/:sid                  controllers.ReportCardEntryController.rescheduleCandidates(c, sid)
+POST          /courses/:c/labworks/:l/reportCardEntries                        controllers.ReportCardEntryController.createFrom(c: java.util.UUID, l: java.util.UUID)
+POST          /courses/:c/labworks/:l/reportCardEntries/extend                 controllers.ReportCardEntryController.extend(c: java.util.UUID, l: java.util.UUID)
+GET           /courses/:c/labworks/:l/reportCardEntries/sheet                  controllers.ReportCardEntryController.renderStatSheet(c: java.util.UUID, l: java.util.UUID)
+GET           /courses/:c/labworks/:l/reportCardEntries/students               controllers.ReportCardEntryController.studentsFrom(c: java.util.UUID, l: java.util.UUID)
+GET           /courses/:c/labworks/:l/reportCardEntries/count                  controllers.ReportCardEntryController.countFrom(c: java.util.UUID, l: java.util.UUID)
+DELETE        /courses/:c/labworks/:l/reportCardEntries                        controllers.ReportCardEntryController.invalidateFrom(c: java.util.UUID, l: java.util.UUID)
+GET           /courses/:c/semesters/:s/reportCardEntries/statistics            controllers.ReportCardEntryController.statisticsFrom(c: java.util.UUID, s: java.util.UUID)
+GET           /courses/:c/reportCardEntries/scheduleEntry/:sid                 controllers.ReportCardEntryController.fromScheduleEntry(c: java.util.UUID, sid: java.util.UUID)
+GET           /courses/:c/rescheduleCandidates/semesters/:sid                  controllers.ReportCardEntryController.rescheduleCandidates(c: java.util.UUID, sid: java.util.UUID)
 
 # ReportCardEntryType 
-PUT           /courses/:c/reportCardEntryTypes/:id                             controllers.ReportCardEntryTypeController.updateFrom(c, id)
-PUT           /courses/:c/labworks/:l/reportCardEntryTypes                     controllers.ReportCardEntryTypeController.batchUpdate(c, l)
+PUT           /courses/:c/reportCardEntryTypes/:id                             controllers.ReportCardEntryTypeController.updateFrom(c: java.util.UUID, id: java.util.UUID)
+PUT           /courses/:c/labworks/:l/reportCardEntryTypes                     controllers.ReportCardEntryTypeController.batchUpdate(c: java.util.UUID, l: java.util.UUID)
 
 # ReportCardRescheduled restricted
 POST          /courses/:c/reportCardReschedules                                controllers.ReportCardRescheduledController.createFrom(c)
 
 # ReportCardEvaluation restricted
-POST          /courses/:c/labworks/:l/reportCardEvaluations                    controllers.ReportCardEvaluationController.createFrom(c, l)
-GET           /courses/:c/labworks/:l/reportCardEvaluations                    controllers.ReportCardEvaluationController.allFrom(c, l)
-GET           /courses/:c/labworks/:l/reportCardEvaluations/sheet              controllers.ReportCardEvaluationController.renderEvaluationSheet(c, l)
+POST          /courses/:c/labworks/:l/reportCardEvaluations                    controllers.ReportCardEvaluationController.createFrom(c: java.util.UUID, l: java.util.UUID)
+GET           /courses/:c/labworks/:l/reportCardEvaluations                    controllers.ReportCardEvaluationController.allFrom(c: java.util.UUID, l: java.util.UUID)
+GET           /courses/:c/labworks/:l/reportCardEvaluations/sheet              controllers.ReportCardEvaluationController.renderEvaluationSheet(c: java.util.UUID, l: java.util.UUID)
 
 # ReportCardEvaluationPattern 
 POST          /courses/:c/reportCardEvaluationPatterns                         controllers.ReportCardEvaluationPatternController.createFrom(c)

@@ -37,7 +37,7 @@ object LabworkDao extends TableFilter[LabworkTable] {
       |where l."INVALIDATED" is null""".stripMargin
 }
 
-trait LabworkDao extends AbstractDao[LabworkTable, LabworkDb, LabworkLike] {
+trait LabworkDao extends AbstractDao[LabworkTable, LabworkDb, Labwork] {
 
   import LabworkDao.attributes
   import LabworkDao.courseFilter
@@ -86,32 +86,7 @@ trait LabworkDao extends AbstractDao[LabworkTable, LabworkDb, LabworkLike] {
     )
   }
 
-  protected override def toAtomic(query: Query[LabworkTable, LabworkDb, Seq]): Future[Seq[LabworkLike]] = {
-    val joinedQuery = for {
-      q <- query
-      c <- q.courseFk
-      s <- q.semesterFk
-      d <- q.degreeFk
-      l <- c.userFk
-    } yield (q, c, s, d, l)
-
-    db.run(joinedQuery.result.map(_.map {
-      case (l, c, s, d, u) =>
-        val courseAtom = CourseAtom(c.label, c.description, c.abbreviation, u.toUniqueEntity, c.semesterIndex, c.id)
-        LabworkAtom(
-          l.label,
-          l.description,
-          s.toUniqueEntity,
-          courseAtom,
-          d.toUniqueEntity,
-          l.subscribable,
-          l.published,
-          l.id
-        )
-    }))
-  }
-
-  protected override def toUniqueEntity(query: Query[LabworkTable, LabworkDb, Seq]): Future[Seq[LabworkLike]] = {
+  protected override def toUniqueEntity(query: Query[LabworkTable, LabworkDb, Seq]): Future[Seq[Labwork]] = {
     db.run(query.result.map(_.map(_.toUniqueEntity)))
   }
 }

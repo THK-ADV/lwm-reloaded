@@ -11,17 +11,11 @@ import dao.helper.JsonSql
 import dao.helper.TableFilter
 import dao.helper.UuidColumn._
 import database._
-import database.LabworkDb
-import database.ReportCardEntryDb
-import database.RoomDb
-import database.UserDb
 import models._
 import slick.jdbc.GetResult
 import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
-import slick.lifted.Rep
 import slick.lifted.TableQuery
-import utils.date.DateTimeOps._
 import utils.Ops.ensure
 
 object ReportCardEntryDao {
@@ -38,7 +32,7 @@ object ReportCardEntryDao {
       |) marks""".stripMargin
 }
 
-trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEntryDb, ReportCardEntryLike] {
+trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEntryDb, ReportCardEntry] {
 
   import ReportCardEntryDao._
 
@@ -64,28 +58,6 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
 
     db.run(query.result)
   }
-
-  protected override def toAtomic(
-      query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq]
-  ): Future[Seq[ReportCardEntryLike]] =
-    collectDependencies(query) {
-      case (e, l, s, u) => makeAtomicModel(e, l, s, u)
-    }
-
-  override def toUniqueEntity(
-      query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq]
-  ): Future[Seq[ReportCardEntryLike]] =
-    collectDependencies(query) {
-      case (e, _, _, _) => e.toUniqueEntity
-    }
-
-  private def baseQuery(query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq]) =
-    for {
-      (q, ts) <- query.joinLeft(entryTypeQuery).on(_.id === _.reportCardEntry) if q.isValid
-      l       <- q.labworkFk
-      s       <- q.userFk
-      r       <- q.roomFk
-    } yield (q, l, s, r, ts)
 
   /**
    * Participants of an appointment: cards of the group at this slot and cards that were moved into it. `moved` compares
@@ -379,60 +351,19 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
     """.as[Int].head)
   }
 
-  private def makeEntry(rts: Seq[(ReportCardEntryDb, LabworkDb, UserDb, RoomDb, Option[ReportCardEntryTypeDb])]) = {
-    val (e, l, u, r, _) = rts.head
-    (e.copy(entryTypes = rts.flatMap(_._5).toSet), l, u, r)
-  }
-
-  private def makeAtomicModel(
-      entry: ReportCardEntryDb,
-      labwork: LabworkDb,
-      student: UserDb,
-      room: RoomDb
-  ): ReportCardEntryLike =
-    ReportCardEntryAtom(
-      student.toUniqueEntity,
-      labwork.toUniqueEntity,
-      entry.label,
-      entry.date.localDate,
-      entry.start.localTime,
-      entry.end.localTime,
-      room.toUniqueEntity,
-      entry.entryTypes.map(_.toUniqueEntity),
-      entry.assignmentIndex,
-      entry.id
-    )
-
-  private def collectDependencies(
-      query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq]
-  )(build: ((ReportCardEntryDb, LabworkDb, UserDb, RoomDb)) => ReportCardEntryLike) = {
-    val action = baseQuery(query).result.map(
-      _.groupBy(_._1.id)
-        .map {
-          case (_, dependencies) =>
-            build(makeEntry(dependencies))
-        }
-        .toSeq
-    )
-
-    db.run(action)
-  }
-
   def withEntryTypes(
-      preds: List[ReportCardEntryTable => Rep[Boolean]]
+      query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq]
   ): DBIOAction[Seq[ReportCardEntryDb], NoStream, Effect.Read] =
-    filterBy(preds)
+    query
       .joinLeft(entryTypeQuery)
       .on(_.id === _.reportCardEntry)
       .result
-      .map(
-        _.groupBy(_._1.id)
-          .map {
-            case (_, rows) =>
-              rows.head._1.copy(entryTypes = rows.iterator.flatMap(_._2).toSet)
-          }
-          .toSeq
-      )
+      .map(_.groupMap(_._1)(_._2).map { case (e, types) => e.copy(entryTypes = types.flatten.toSet) }.toSeq)
+
+  protected override def toUniqueEntity(
+      query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq]
+  ): Future[Seq[ReportCardEntry]] =
+    db.run(withEntryTypes(query)).map(_.map(_.toUniqueEntity))
 
   protected override def existsQuery(entity: ReportCardEntryDb): Query[ReportCardEntryTable, ReportCardEntryDb, Seq] = {
     filterBy(

@@ -32,8 +32,6 @@ trait RoleDao extends AbstractDao[RoleTable, RoleDb, Role] {
     filterBy(List(labelFilterEquals(entity.label)))
   }
 
-  protected override def toAtomic(query: Query[RoleTable, RoleDb, Seq]): Future[Seq[Role]] = toUniqueEntity(query)
-
   protected override def toUniqueEntity(query: Query[RoleTable, RoleDb, Seq]): Future[Seq[Role]] = {
     db.run(query.result.map(_.map(_.toUniqueEntity)))
   }

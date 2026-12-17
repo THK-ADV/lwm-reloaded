@@ -20,7 +20,7 @@ import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 import utils.Ops.ensure
 
-trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, ScheduleEntryLike] {
+trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, ScheduleEntry] {
 
   override val tableQuery = TableQuery[ScheduleEntryTable]
 
@@ -161,53 +161,21 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
     """.as[RawJson].headOption)
   }
 
-  protected override def toAtomic(
-      query: Query[ScheduleEntryTable, ScheduleEntryDb, Seq]
-  ): Future[Seq[ScheduleEntryLike]] =
-    collectDependencies(query) {
-      case ((e, r, lab, c, d, s, lec), g, subs) =>
-        val labwork = {
-          val course = CourseAtom(c.label, c.description, c.abbreviation, lec.toUniqueEntity, c.semesterIndex, c.id)
-          LabworkAtom(
-            lab.label,
-            lab.description,
-            s.toUniqueEntity,
-            course,
-            d.toUniqueEntity,
-            lab.subscribable,
-            lab.published,
-            lab.id
-          )
-        }
-
-        ScheduleEntryAtom(
-          labwork,
-          e.start.localTime,
-          e.end.localTime,
-          e.date.localDate,
-          r.toUniqueEntity,
-          subs.map(_._2.toUniqueEntity).toSet,
-          g.toUniqueEntity,
-          e.id
-        )
-    }
-
   protected override def toUniqueEntity(
       query: Query[ScheduleEntryTable, ScheduleEntryDb, Seq]
-  ): Future[Seq[ScheduleEntryLike]] =
-    collectDependencies(query) {
-      case ((e, _, _, _, _, _, _), _, subs) =>
-        ScheduleEntry(
-          e.labwork,
-          e.start.localTime,
-          e.end.localTime,
-          e.date.localDate,
-          e.room,
-          subs.map(_._1.supervisor).toSet,
-          e.group,
-          e.id
+  ): Future[Seq[ScheduleEntry]] =
+    db.run(
+      query
+        .joinLeft(scheduleEntrySupervisorQuery)
+        .on(_.id === _.scheduleEntry)
+        .map { case (e, s) => (e, s.map(_.user)) }
+        .result
+        .map(
+          _.groupMap(_._1)(_._2)
+            .map { case (e, supervisors) => e.copy(supervisor = supervisors.flatten.toSet).toUniqueEntity }
+            .toSeq
         )
-    }
+    )
 
   protected override def existsQuery(entity: ScheduleEntryDb): Query[ScheduleEntryTable, ScheduleEntryDb, Seq] = {
     filterValidOnly(_.id === entity.id)
@@ -215,53 +183,6 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
 
   protected override def shouldUpdate(existing: ScheduleEntryDb, toUpdate: ScheduleEntryDb): Boolean = {
     existing.labwork == toUpdate.labwork && existing.group == toUpdate.group
-  }
-
-  private def collectDependencies(query: Query[ScheduleEntryTable, ScheduleEntryDb, Seq])(
-      build: (
-          (ScheduleEntryDb, RoomDb, LabworkDb, CourseDb, DegreeDb, SemesterDb, UserDb),
-          GroupDb,
-          Seq[(ScheduleEntrySupervisor, UserDb)]
-      ) => ScheduleEntryLike
-  ) = {
-    val mandatory = for {
-      q   <- query
-      r   <- q.roomFk
-      g   <- q.groupFk
-      l   <- q.labworkFk
-      c   <- l.courseFk
-      d   <- l.degreeFk
-      s   <- l.semesterFk
-      lec <- c.userFk
-    } yield (q, r, g, l, c, d, s, lec)
-
-    val supervisors = for {
-      s <- scheduleEntrySupervisorQuery
-      u <- s.userFk
-    } yield (s, u)
-
-    val group = groupQuery.joinLeft(groupMembershipQuery).on(_.id === _.group)
-
-    val action = mandatory
-      .joinLeft(supervisors)
-      .on(_._1.id === _._1.scheduleEntry)
-      .joinLeft(group)
-      .on(_._1._1.group === _._1.id)
-      .result
-      .map(
-        _.groupBy(_._1._1._1.id)
-          .map {
-            case (_, dependencies) =>
-              val (((se, r, g, l, c, d, s, lec), _), _) = dependencies.head
-              val sups                                  = dependencies.flatMap(_._1._2)
-              val gm                                    = dependencies.flatMap(_._2.flatMap(_._2))
-
-              build((se, r, l, c, d, s, lec), g.copy(members = gm.map(_.student).toSet), sups)
-          }
-          .toSeq
-      )
-
-    db.run(action)
   }
 
   protected override val databaseExpander: Option[DatabaseExpander[ScheduleEntryDb]] = Some(

@@ -80,7 +80,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
     runAsyncSequence(dao.tableQuery.forceInsertAll(cards), dao.entryTypeQuery.forceInsertAll(types))
 
   private def validCards =
-    dao.get(List(_.labwork === lab.id), atomic = false).map(_.map(_.asInstanceOf[ReportCardEntry]))
+    dao.get(List(_.labwork === lab.id))
 
   /** Two groups with two appointments each. They are not inserted in chronological order. */
   private def schedule(assignments: Int) = {

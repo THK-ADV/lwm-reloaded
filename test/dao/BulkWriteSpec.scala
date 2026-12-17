@@ -53,7 +53,7 @@ final class BulkWriteSpec extends PostgresDbSpec {
 
   private def group(label: String, members: UserDb*) = GroupDb(label, lab.id, members.map(_.id).toSet)
 
-  private def storedCards = cardDao.db.run(cardDao.withEntryTypes(List(labworkFilter(lab.id)))).map(_.toSet)
+  private def storedCards = cardDao.db.run(cardDao.withEntryTypes(cardDao.filterBy(List(labworkFilter(lab.id))))).map(_.toSet)
 
   private def numberOfTypes = cardDao.db.run(cardDao.entryTypeQuery.length.result)
 

@@ -8,14 +8,13 @@ import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
 
 class LabworkApplicationDaoSpec
-    extends AbstractExpandableDaoSpec[LabworkApplicationTable, LabworkApplicationDb, LabworkApplicationLike] {
+    extends AbstractExpandableDaoSpec[LabworkApplicationTable, LabworkApplicationDb, LabworkApplication] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
   import scala.util.Random.nextInt
   import scala.util.Random.shuffle
 
   import AbstractDaoSpec._
-  import utils.date.DateTimeOps.SqlTimestampConverter
 
   "A LabworkApplicationDaoSpec also" should {
 
@@ -83,38 +82,6 @@ class LabworkApplicationDaoSpec
     }
   }
 
-  protected override def atom(dbModel: LabworkApplicationDb): LabworkApplicationLike = {
-    val labwork    = labworks.find(_.id == dbModel.labwork).get
-    val course     = courses.find(_.id == labwork.course).get
-    val courseAtom = CourseAtom(
-      course.label,
-      course.description,
-      course.abbreviation,
-      employees.find(_.id == course.lecturer).get.toUniqueEntity,
-      course.semesterIndex,
-      course.id
-    )
-
-    val labworkAtom = LabworkAtom(
-      labwork.label,
-      labwork.description,
-      semesters.find(_.id == labwork.semester).get.toUniqueEntity,
-      courseAtom,
-      degrees.find(_.id == labwork.degree).get.toUniqueEntity,
-      labwork.subscribable,
-      labwork.published,
-      labwork.id
-    )
-
-    LabworkApplicationAtom(
-      labworkAtom,
-      (students ++ expandedStudents).find(_.id == dbModel.applicant).get.toUniqueEntity,
-      expandedStudents.filter(s => dbModel.friends.contains(s.id)).map(_.toUniqueEntity).toSet,
-      dbModel.lastModified.dateTime,
-      dbModel.id
-    )
-  }
-
   protected override val dao: LabworkApplicationDao = app.injector.instanceOf(classOf[LabworkApplicationDao])
 
   protected override def name: String = "labworkApplication"
@@ -133,8 +100,6 @@ class LabworkApplicationDaoSpec
     labwork <- normalLabworks.drop(1)
     student <- students.drop(1)
   } yield LabworkApplicationDb(labwork.id, student.id, Set.empty)
-
-  protected override val lwmAtom: LabworkApplicationLike = atom(dbEntity)
 
   protected override val dependencies: DBIOAction[Unit, NoStream, Write] = DBIO.seq(
     TableQuery[DegreeTable].forceInsertAll(degrees),

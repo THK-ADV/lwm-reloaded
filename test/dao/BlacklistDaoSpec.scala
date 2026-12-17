@@ -39,8 +39,6 @@ final class BlacklistDaoSpec extends AbstractDaoSpec[BlacklistTable, BlacklistDb
 
   protected override val dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq()
 
-  protected override val lwmAtom: Blacklist = dbEntity.toUniqueEntity
-
   private def removeAll() =
     for {
       all <- dao.get()

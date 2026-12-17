@@ -14,9 +14,11 @@ import slick.lifted.Rep
 trait Retrieved[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity] {
   self: Core & Accessible[T, DbModel] =>
 
-  protected def toAtomic(query: Query[T, DbModel, Seq]): Future[Seq[LwmModel]]
-
+  /** Loads the entities together with the rows of other tables that belong to them. */
   protected def toUniqueEntity(query: Query[T, DbModel, Seq]): Future[Seq[LwmModel]]
+
+  /** Loads models which embed the entities they refer to. By default there are none. */
+  protected def toAtomic(query: Query[T, DbModel, Seq]): Future[Seq[LwmModel]] = toUniqueEntity(query)
 
   final def filterBy(
       tableFilter: List[T => Rep[Boolean]],

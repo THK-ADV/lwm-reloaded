@@ -55,10 +55,6 @@ trait SemesterDao extends AbstractDao[SemesterTable, SemesterDb, Semester] {
     )
   }
 
-  protected override def toAtomic(
-      query: PostgresProfile.api.Query[SemesterTable, SemesterDb, Seq]
-  ): Future[Seq[Semester]] = toUniqueEntity(query)
-
   protected override def toUniqueEntity(
       query: PostgresProfile.api.Query[SemesterTable, SemesterDb, Seq]
   ): Future[Seq[Semester]] = {

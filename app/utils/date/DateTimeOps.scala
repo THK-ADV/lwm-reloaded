@@ -11,7 +11,6 @@ import java.time.LocalTime
 import scala.util.Try
 
 import models.helper.TimetableDateEntry
-import models.ScheduleEntryAtom
 
 object DateTimeOps extends DateTimeFormatterPattern {
 
@@ -46,10 +45,6 @@ object DateTimeOps extends DateTimeFormatterPattern {
   }
 
   def toLocalDateTime(entry: TimetableDateEntry): LocalDateTime = {
-    entry.date.atTime(entry.start)
-  }
-
-  def toLocalDateTime(entry: ScheduleEntryAtom): LocalDateTime = {
     entry.date.atTime(entry.start)
   }
 

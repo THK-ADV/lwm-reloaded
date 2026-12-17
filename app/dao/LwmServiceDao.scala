@@ -130,8 +130,6 @@ final class LwmServiceDaoImpl @Inject() (
       group: UUID,
       kind: ExplicitEvaluationType
   ): Future[Int] = {
-    import controllers.ReportCardEvaluationController.toDb
-
     val evaluations = kind match {
       case ExplicitEvaluationType.FastForward => ReportCardEvaluationService.fastForwardStudent(student, labwork)
       case ExplicitEvaluationType.Fire        => ReportCardEvaluationService.fireStudent(student, labwork)
@@ -141,7 +139,7 @@ final class LwmServiceDaoImpl @Inject() (
 
     changeGroups(course, labwork, group)(for {
       _ <- replaced.delete
-      _ <- reportCardEvaluationDao.tableQuery ++= evaluations.map(toDb)
+      _ <- reportCardEvaluationDao.tableQuery ++= evaluations
       _ <- leave(student, group)
     } yield evaluations.size)
   }

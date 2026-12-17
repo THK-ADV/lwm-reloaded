@@ -7,7 +7,7 @@ import models._
 import slick.dbio.Effect.Write
 
 final class LabworkDaoSpec
-    extends AbstractDaoSpec[LabworkTable, LabworkDb, LabworkLike] { // TODO create many fails from time to time
+    extends AbstractDaoSpec[LabworkTable, LabworkDb, Labwork] { // TODO create many fails from time to time
 
   import AbstractDaoSpec._
   import slick.jdbc.PostgresProfile.api._
@@ -34,27 +34,6 @@ final class LabworkDaoSpec
         val r = UUID.randomUUID.toString
         LabworkDb(s"label $r", s"desc $r", s.id, c.id, d.id)
     }
-
-  protected override val lwmAtom: LabworkAtom = {
-    val course = courses.find(_.id == dbEntity.course).get
-    LabworkAtom(
-      dbEntity.label,
-      dbEntity.description,
-      semesters.find(_.id == dbEntity.semester).get.toUniqueEntity,
-      CourseAtom(
-        course.label,
-        course.description,
-        course.abbreviation,
-        employees.find(_.id == course.lecturer).get.toUniqueEntity,
-        course.semesterIndex,
-        course.id
-      ),
-      degrees.find(_.id == dbEntity.degree).get.toUniqueEntity,
-      dbEntity.subscribable,
-      dbEntity.published,
-      dbEntity.id
-    )
-  }
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Write] =
     DBIO.seq(

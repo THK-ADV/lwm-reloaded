@@ -35,8 +35,6 @@ final class GroupDaoSpec extends AbstractExpandableDaoSpec[GroupTable, GroupDb, 
       g.copy(members = takeSomeStudents(g.members.size).map(_.id).toSet)
     }
 
-  protected override def atom(dbModel: GroupDb): Group = dbModel.toUniqueEntity
-
   protected override def name: String = "groupDao"
 
   protected override val dbEntity: GroupDb =
@@ -49,8 +47,6 @@ final class GroupDaoSpec extends AbstractExpandableDaoSpec[GroupTable, GroupDb, 
   protected override val validUpdateOnDbEntity: GroupDb = dbEntity.copy(members = Set.empty)
 
   protected override val dbEntities: List[GroupDb] = populateGroups(4)(labworks.drop(1), students)
-
-  protected override def lwmAtom: Group = atom(dbEntity)
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
     DBIO.seq(

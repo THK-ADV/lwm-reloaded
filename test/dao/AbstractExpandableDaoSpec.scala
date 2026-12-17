@@ -12,29 +12,9 @@ abstract class AbstractExpandableDaoSpec[T <: Table[
 ] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity]
     extends AbstractDaoSpec[T, DbModel, LwmModel] {
 
-  import scala.concurrent.ExecutionContext.Implicits.global
-
-  protected final def zipAndCompare[Db, Lwm <: UniqueEntity](lhs: Iterable[Db], rhs: Iterable[Lwm]): Boolean = {
-    if (lhs.isEmpty) false
-    else
-      (lhs.map(_.asInstanceOf[Lwm]) ++ rhs).groupBy(_.id).forall {
-        case (_, pairs) => pairs.size == 2 && pairs.head == pairs.last
-      }
-  }
-
   private def assertEverythingOf(dbModel: List[DbModel], isDefined: Boolean): Unit = {
-    val ids       = dbModel.map(_.id)
-    val nonAtomic = dbModel.map(_.toUniqueEntity)
-    val atomic    = dbModel.map(atom)
-
-    val future = for {
-      a <- dao.getMany(ids, atomic = false) if a.nonEmpty == isDefined
-      b <- dao.getMany(ids) if b.nonEmpty == isDefined
-    } yield (zipAndCompare(a, nonAtomic), zipAndCompare(b, atomic))
-
-    async(future) { b =>
-      b._1 shouldBe isDefined
-      b._2 shouldBe isDefined
+    async(dao.getMany(dbModel.map(_.id), atomic = false)) {
+      _ should contain theSameElementsAs (if (isDefined) dbModel.map(_.toUniqueEntity) else Nil)
     }
 
     runAsyncSequence(dbModel.map(c => expanderSpecs(c, isDefined))*)
@@ -47,8 +27,6 @@ abstract class AbstractExpandableDaoSpec[T <: Table[
   protected def numberOfDeletions: Int
 
   protected def update(toUpdate: List[DbModel]): List[DbModel]
-
-  protected def atom(dbModel: DbModel): LwmModel
 
   protected def expanderSpecs(dbModel: DbModel, isDefined: Boolean): DBIOAction[Unit, NoStream, Effect.Read]
 

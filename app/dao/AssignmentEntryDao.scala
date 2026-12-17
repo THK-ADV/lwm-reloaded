@@ -131,10 +131,6 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
       id = id
     )
 
-  protected override def toAtomic(
-      query: Query[AssignmentEntryTable, AssignmentEntryDb, Seq]
-  ): Future[Seq[AssignmentEntry]] = toUniqueEntity(query)
-
   protected override def toUniqueEntity(
       query: Query[AssignmentEntryTable, AssignmentEntryDb, Seq]
   ): Future[Seq[AssignmentEntry]] =

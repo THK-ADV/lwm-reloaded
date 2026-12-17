@@ -12,7 +12,7 @@ import security.Grant
 import security.LWMRole._
 import slick.dbio.Effect.Write
 
-class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, AuthorityLike] {
+class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Authority] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
@@ -434,28 +434,6 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       TableQuery[RoleTable].forceInsertAll(roles),
       TableQuery[CourseTable].forceInsertAll(courses)
     )
-
-  protected override val lwmAtom: AuthorityAtom = {
-    val course = for {
-      courseId <- dbEntity.course
-      courseDb <- courses.find(_.id == courseId)
-      employee <- employees.find(_.id == courseDb.lecturer)
-    } yield CourseAtom(
-      courseDb.label,
-      courseDb.description,
-      courseDb.abbreviation,
-      employee.toUniqueEntity,
-      courseDb.semesterIndex,
-      courseDb.id
-    )
-
-    AuthorityAtom(
-      employees.find(_.id == dbEntity.user).get.toUniqueEntity,
-      roles.find(_.id == dbEntity.role).get.toUniqueEntity,
-      course,
-      dbEntity.id
-    )
-  }
 
   protected override def name: String = "authority"
 

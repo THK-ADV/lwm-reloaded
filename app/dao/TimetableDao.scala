@@ -145,9 +145,6 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
     } yield TimetablePlan(entries.head._1, entries.map(_._2), blocked))
   }
 
-  protected override def toAtomic(query: Query[TimetableTable, TimetableDb, Seq]): Future[Seq[Timetable]] =
-    toUniqueEntity(query)
-
   protected override def toUniqueEntity(query: Query[TimetableTable, TimetableDb, Seq]): Future[Seq[Timetable]] = {
     val entries = timetableEntryQuery.joinLeft(timetableEntrySupervisorQuery).on(_.id === _.timetableEntry)
 

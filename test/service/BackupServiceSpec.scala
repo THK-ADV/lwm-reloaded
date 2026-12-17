@@ -17,6 +17,11 @@ final class BackupServiceSpec extends PostgresDbSpec {
 
   import AbstractDaoSpec._
   import profile.api._
+  import utils.date.DateTimeJsonFormatter._
+
+  private implicit val applicationWrites: Writes[LabworkApplication] = Json.writes[LabworkApplication]
+  private implicit val cardWrites: Writes[ReportCardEntry]           = Json.writes[ReportCardEntry]
+  private implicit val scheduleWrites: Writes[ScheduleEntry]         = Json.writes[ScheduleEntry]
 
   private val service    = app.injector.instanceOf(classOf[BackupService])
   private val destFolder = Files.createTempDirectory("lwm-backup-test-").toFile
@@ -101,16 +106,16 @@ final class BackupServiceSpec extends PostgresDbSpec {
           "User.json"               -> json((lecturer :: employees ++ students).map(_.toUniqueEntity)),
           "Course.json"             -> json(courses.map(_.toUniqueEntity: CourseLike)),
           "Degree.json"             -> json(degrees.map(_.toUniqueEntity)),
-          "LabworkApplication.json" -> json(labworkApplications.map(_.toUniqueEntity: LabworkApplicationLike)),
-          "Labwork.json"            -> json(labworks.map(_.toUniqueEntity: LabworkLike)),
+          "LabworkApplication.json" -> json(labworkApplications.map(_.toUniqueEntity)),
+          "Labwork.json"            -> json(labworks.map(_.toUniqueEntity)),
           "Role.json"               -> json(roles.map(_.toUniqueEntity)),
           "Room.json"               -> json((special :: rooms).map(_.toUniqueEntity)),
           "Semester.json"           -> json(semesters.map(_.toUniqueEntity)),
           "Timetable.json"          -> json(timetables.map(_.toUniqueEntity)),
           "Blacklist.json"          -> json(blacklists.map(_.toUniqueEntity)),
-          "ReportCardEntry.json"    -> json(cards.map(_.toUniqueEntity: ReportCardEntryLike)),
-          "Authority.json"          -> json((courseAuthority :: authorities).map(_.toUniqueEntity: AuthorityLike)),
-          "ScheduleEntry.json"      -> json(scheduleEntries.map(_.toUniqueEntity: ScheduleEntryLike)),
+          "ReportCardEntry.json"    -> json(cards.map(_.toUniqueEntity)),
+          "Authority.json"          -> json((courseAuthority :: authorities).map(_.toUniqueEntity)),
+          "ScheduleEntry.json"      -> json(scheduleEntries.map(_.toUniqueEntity)),
           "Group.json"              -> json(groups.map(_.toUniqueEntity))
         )
 

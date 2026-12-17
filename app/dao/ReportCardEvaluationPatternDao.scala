@@ -25,10 +25,6 @@ trait ReportCardEvaluationPatternDao
 
   override val tableQuery = TableQuery[ReportCardEvaluationPatternTable]
 
-  protected override def toAtomic(
-      query: Query[ReportCardEvaluationPatternTable, ReportCardEvaluationPatternDb, Seq]
-  ): Future[Seq[ReportCardEvaluationPattern]] = toUniqueEntity(query)
-
   protected override def toUniqueEntity(
       query: Query[ReportCardEvaluationPatternTable, ReportCardEvaluationPatternDb, Seq]
   ): Future[Seq[ReportCardEvaluationPattern]] = {

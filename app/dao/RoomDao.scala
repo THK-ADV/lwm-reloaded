@@ -24,8 +24,6 @@ trait RoomDao extends AbstractDao[RoomTable, RoomDb, Room] {
     existing.label == toUpdate.label
   }
 
-  protected override def toAtomic(query: Query[RoomTable, RoomDb, Seq]): Future[Seq[Room]] = toUniqueEntity(query)
-
   protected override def toUniqueEntity(query: Query[RoomTable, RoomDb, Seq]): Future[Seq[Room]] = {
     db.run(query.result.map(_.map(_.toUniqueEntity)))
   }

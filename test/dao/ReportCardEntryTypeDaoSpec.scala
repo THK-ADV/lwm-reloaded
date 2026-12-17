@@ -118,8 +118,6 @@ final class ReportCardEntryTypeDaoSpec
     )
   }
 
-  protected override val lwmAtom: ReportCardEntryType = dbEntity.toUniqueEntity
-
   protected override val dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq(
     TableQuery[DegreeTable].forceInsertAll(degrees),
     TableQuery[UserTable].forceInsertAll(employees ++ students),

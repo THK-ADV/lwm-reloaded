@@ -46,10 +46,6 @@ final class ReportCardEntryTypeDaoImpl @Inject() (
   import ReportCardEntryTypeDao._
   import TableFilter.entryTypeFilter
 
-  protected override def toAtomic(
-      query: Query[ReportCardEntryTypeTable, ReportCardEntryTypeDb, Seq]
-  ): Future[Seq[ReportCardEntryType]] = toUniqueEntity(query)
-
   protected override def toUniqueEntity(
       query: Query[ReportCardEntryTypeTable, ReportCardEntryTypeDb, Seq]
   ): Future[Seq[ReportCardEntryType]] = {

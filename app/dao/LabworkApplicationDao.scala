@@ -27,15 +27,11 @@ object LabworkApplicationDao {
        |)""".stripMargin
 }
 
-trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, LabworkApplicationDb, LabworkApplicationLike] {
+trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, LabworkApplicationDb, LabworkApplication] {
 
   import dao.helper.TableFilter.labworkFilter
   import dao.helper.TableFilter.userFilter
 
-  type LabworkApplicationDependencies = (
-      LabworkApplicationDb,
-      Seq[((LabworkApplicationDb, LabworkDb, UserDb, (CourseDb, DegreeDb, SemesterDb, UserDb)), Option[UserDb])]
-  )
   override val tableQuery: TableQuery[LabworkApplicationTable]   = TableQuery[LabworkApplicationTable]
   val lappFriendQuery: TableQuery[LabworkApplicationFriendTable] = TableQuery[LabworkApplicationFriendTable]
 
@@ -123,85 +119,21 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
     filterBy(List(userFilter(entity.applicant), labworkFilter(entity.labwork)))
   }
 
-  protected override def toAtomic(
-      query: Query[LabworkApplicationTable, LabworkApplicationDb, Seq]
-  ): Future[Seq[LabworkApplicationLike]] =
-    joinDependencies(query) {
-      case (labworkApplication, dependencies) =>
-        val ((lapp, lab, applicant, (course, degree, semester, lecturer)), _) =
-          dependencies.find(_._1._1.id == labworkApplication.id).get
-        val friends     = dependencies.flatMap(_._2.map(_.toUniqueEntity))
-        val labworkAtom = {
-          val courseAtom = CourseAtom(
-            course.label,
-            course.description,
-            course.abbreviation,
-            lecturer.toUniqueEntity,
-            course.semesterIndex,
-            course.id
-          )
-          LabworkAtom(
-            lab.label,
-            lab.description,
-            semester.toUniqueEntity,
-            courseAtom,
-            degree.toUniqueEntity,
-            lab.subscribable,
-            lab.published,
-            lab.id
-          )
-        }
-
-        LabworkApplicationAtom(
-          labworkAtom,
-          applicant.toUniqueEntity,
-          friends.toSet,
-          lapp.lastModified.dateTime,
-          lapp.id
-        )
-    }
-
   protected override def toUniqueEntity(
       query: Query[LabworkApplicationTable, LabworkApplicationDb, Seq]
-  ): Future[Seq[LabworkApplicationLike]] =
-    joinDependencies(query) {
-      case (lapp, dependencies) =>
-        val friends = dependencies.flatMap(_._2.map(_.id))
-        LabworkApplication(lapp.labwork, lapp.applicant, friends.toSet, lapp.lastModified.dateTime, lapp.id)
-    }
-
-  private def joinDependencies(
-      query: Query[LabworkApplicationTable, LabworkApplicationDb, Seq]
-  )(build: LabworkApplicationDependencies => LabworkApplicationLike) = {
-    val mandatory = for {
-      q   <- query
-      l   <- q.labworkFk
-      a   <- q.userFk
-      c   <- l.courseFk
-      d   <- l.degreeFk
-      s   <- l.semesterFk
-      lec <- c.userFk
-    } yield (q, l, a, (c, d, s, lec))
-
+  ): Future[Seq[LabworkApplication]] =
     db.run(
-      mandatory
+      query
         .joinLeft(lappFriendQuery)
-        .on(_._1.id === _.labworkApplication)
-        .joinLeft(TableQuery[UserTable])
-        .on(_._2.map(_.user) === _.id)
-        .map {
-          case (((lapp, lab, a, (c, d, s, lec)), _), friend) => ((lapp, lab, a, (c, d, s, lec)), friend)
-        }
+        .on(_.id === _.labworkApplication)
+        .map { case (a, f) => (a, f.map(_.user)) }
         .result
         .map(
-          _.groupBy(_._1._1)
-            .map {
-              case (labworkApplication, dependencies) => build(labworkApplication, dependencies)
-            }
+          _.groupMap(_._1)(_._2)
+            .map { case (a, friends) => a.copy(friends = friends.flatten.toSet).toUniqueEntity }
             .toSeq
         )
     )
-  }
 
   protected override val databaseExpander: Option[DatabaseExpander[LabworkApplicationDb]] = Some(
     new DatabaseExpander[LabworkApplicationDb] {

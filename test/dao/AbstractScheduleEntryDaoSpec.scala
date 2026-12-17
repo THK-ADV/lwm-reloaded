@@ -11,7 +11,7 @@ import slick.lifted.TableQuery
 import utils.date.DateTimeOps._
 
 final class AbstractScheduleEntryDaoSpec
-    extends AbstractExpandableDaoSpec[ScheduleEntryTable, ScheduleEntryDb, ScheduleEntryLike] {
+    extends AbstractExpandableDaoSpec[ScheduleEntryTable, ScheduleEntryDb, ScheduleEntry] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
@@ -61,8 +61,6 @@ final class AbstractScheduleEntryDaoSpec
     }
   }
 
-  protected override val lwmAtom: ScheduleEntryLike = atom(dbEntity)
-
   protected override val dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq(
     TableQuery[DegreeTable].forceInsertAll(degrees),
     TableQuery[UserTable].forceInsertAll(employees ++ students /* ++ privateSupervisors*/ ),
@@ -110,37 +108,6 @@ final class AbstractScheduleEntryDaoSpec
         date = e.date.localDate.plusDays(1).sqlDate
       )
     }
-
-  protected override def atom(dbModel: ScheduleEntryDb): ScheduleEntryLike = {
-    val labwork = for {
-      l   <- labworks.find(_.id == dbModel.labwork)
-      s   <- semesters.find(_.id == l.semester)
-      d   <- degrees.find(_.id == l.degree)
-      c   <- courses.find(_.id == l.course)
-      lec <- employees.find(_.id == c.lecturer)
-      ca = CourseAtom(c.label, c.description, c.abbreviation, lec.toUniqueEntity, c.semesterIndex, c.id)
-    } yield LabworkAtom(
-      l.label,
-      l.description,
-      s.toUniqueEntity,
-      ca,
-      d.toUniqueEntity,
-      l.subscribable,
-      l.published,
-      l.id
-    )
-
-    ScheduleEntryAtom(
-      labwork.get,
-      dbModel.start.localTime,
-      dbModel.end.localTime,
-      dbModel.date.localDate,
-      rooms.find(_.id == dbModel.room).get.toUniqueEntity,
-      employees.filter(u => dbModel.supervisor.contains(u.id)).map(_.toUniqueEntity).toSet,
-      groups.find(_.id == dbModel.group).get.toUniqueEntity,
-      dbModel.id
-    )
-  }
 
   protected override def expanderSpecs(
       dbModel: ScheduleEntryDb,

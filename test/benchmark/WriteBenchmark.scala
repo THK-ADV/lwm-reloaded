@@ -11,7 +11,6 @@ import scala.concurrent.Await
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
-import controllers.ReportCardEvaluationController
 import dao._
 import dao.helper.TableFilter.labworkFilter
 import database._
@@ -69,7 +68,7 @@ object WriteBenchmark {
     )._1
     val course = await(cardDao.db.run(TableQuery[LabworkTable].filter(_.id === labwork).map(_.course).result.head))
 
-    def cards  = cardDao.db.run(cardDao.withEntryTypes(List(labworkFilter(labwork))))
+    def cards  = cardDao.db.run(cardDao.withEntryTypes(cardDao.filterBy(List(labworkFilter(labwork)))))
     def copies =
       cards.map(_.toList.map { c =>
         val id = UUID.randomUUID
@@ -78,7 +77,7 @@ object WriteBenchmark {
     def groups =
       groupDao
         .get(List(labworkFilter(labwork)), atomic = false)
-        .map(_.toList.collect { case g: Group => GroupDb(g.label, g.labwork, g.members, id = g.id) })
+        .map(_.toList.map(g => GroupDb(g.label, g.labwork, g.members, id = g.id)))
     def schedule =
       scheduleDao
         .get(List(labworkFilter(labwork)), atomic = false)
@@ -108,9 +107,7 @@ object WriteBenchmark {
     )
 
     measure("upsert evaluations")(
-      evaluationDao
-        .get(atomic = false)
-        .map(_.take(2000).collect { case e: ReportCardEvaluation => ReportCardEvaluationController.toDb(e) })
+      evaluationDao.db.run(evaluationDao.filterValidOnly(_ => true).take(2000).result)
     )(evaluationDao.createOrUpdateMany(_).map(_.size))
 
     measure("replace groups and schedule")(groups.zip(schedule)) {

@@ -32,8 +32,6 @@ trait DegreeDao extends AbstractDao[DegreeTable, DegreeDb, Degree] {
   protected override def existsQuery(entity: DegreeDb): Query[DegreeTable, DegreeDb, Seq] =
     filterBy(List(abbreviationFilter(entity.abbreviation)))
 
-  protected override def toAtomic(query: Query[DegreeTable, DegreeDb, Seq]): Future[Seq[Degree]] = toUniqueEntity(query)
-
   protected override def toUniqueEntity(query: Query[DegreeTable, DegreeDb, Seq]): Future[Seq[Degree]] =
     db.run(query.result.map(_.map(_.toUniqueEntity)))
 }
