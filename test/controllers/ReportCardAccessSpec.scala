@@ -133,6 +133,20 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
     }
   }
 
+  "Bad requests" should {
+
+    "answer 400 to a known user" in {
+      val course = s"/courses/${mine.course}"
+      List(
+        (PUT, s"$course/reportCardEntryTypes/${myType.id}"),
+        (POST, s"$course/annotations"),
+        (POST, s"$course/reportCardReschedules"),
+        (POST, s"$course/reportCardEvaluationPatterns")
+      ).foreach { case (method, uri) => status(send(manager, method, uri, Some(Json.obj()))) shouldBe BAD_REQUEST }
+      status(send(manager, GET, s"$course/labworks/${mine.id}/reportCardEvaluations/sheet")) shouldBe BAD_REQUEST
+    }
+  }
+
   "Changes that answer with a single value" should {
 
     "name it in a JSON object" in {
