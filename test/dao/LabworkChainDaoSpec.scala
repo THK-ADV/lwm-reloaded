@@ -92,6 +92,17 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
     val two  = one.copy(start = localTime(10), end = localTime(11), supervisor = Set.empty, group = b.id)
     val plan = SchedulePlan(lab.id, Vector(a, b), Vector(two, one))
 
+    "reject empty plans, duplicate groups and groups without appointments before inserting" in {
+      def reject(candidate: SchedulePlan, message: String): Unit = {
+        failing(message)(scheduleDao.createSchedule(course.id, candidate))
+        runAsync(TableQuery[GroupTable].length.result)(_ shouldBe 0)
+      }
+      reject(plan.copy(groups = Vector.empty, entries = Vector.empty), "a schedule needs at least one appointment")
+      reject(plan.copy(entries = Vector.empty), "a schedule needs at least one appointment")
+      reject(plan.copy(groups = Vector(a, b, a)), "group ids must be unique")
+      reject(plan.copy(entries = Vector(one)), "every group needs an appointment")
+    }
+
     "be created with its groups and returned without the labwork" in {
       async(scheduleDao.createSchedule(course.id, plan)) { created =>
         val entries = rows(created)

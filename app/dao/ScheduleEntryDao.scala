@@ -61,8 +61,10 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
 
   /** Creates the groups and appointments of a labwork that has none yet. */
   def createSchedule(course: UUID, plan: SchedulePlan): Future[RawJson] = {
-    val groups  = plan.groups.map(g => GroupDb(g.label, plan.labwork, g.members, id = g.id))
-    val entries = plan.entries.map { e =>
+    val groups    = plan.groups.map(g => GroupDb(g.label, plan.labwork, g.members, id = g.id))
+    val ids       = groups.iterator.map(_.id).toSet
+    val scheduled = plan.entries.iterator.map(_.group).toSet
+    val entries   = plan.entries.map { e =>
       ScheduleEntryDb(plan.labwork, e.start.sqlTime, e.end.sqlTime, e.date.sqlDate, e.room, e.supervisor, e.group)
     }
 
@@ -71,7 +73,10 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
         _       <- LabworkScope.lock(course, plan.labwork)
         planned <- validGroups(plan.labwork).exists.result
         _       <- ensure(!planned, "labwork already has groups")
-        _       <- ensure(entries.forall(e => groups.exists(_.id == e.group)), "every entry needs a group of the plan")
+        _       <- ensure(entries.nonEmpty, "a schedule needs at least one appointment")
+        _       <- ensure(ids.size == groups.size, "group ids must be unique")
+        _       <- ensure(scheduled.subsetOf(ids), "every entry needs a group of the plan")
+        _       <- ensure(ids == scheduled, "every group needs an appointment")
         _       <- groupQuery ++= groups
         _       <- groupMembershipQuery ++= groups.flatMap(g => g.members.map(GroupMembership(g.id, _)))
         _       <- tableQuery ++= entries
