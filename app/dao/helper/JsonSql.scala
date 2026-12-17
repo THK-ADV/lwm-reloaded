@@ -14,12 +14,14 @@ import slick.jdbc.SetParameter
  */
 object JsonSql {
 
-  implicit val setUuid: SetParameter[UUID]               = SetParameter((id, p) => p.setObject(id, java.sql.Types.OTHER))
-  implicit val getUuid: GetResult[UUID]                  = GetResult(r => r.nextObject().asInstanceOf[UUID])
+  implicit val setUuid: SetParameter[UUID]               = SetParameter(using (id, p) => p.setObject(id, java.sql.Types.OTHER))
+  implicit val getUuid: GetResult[UUID]                  = GetResult(using r => r.nextObject().asInstanceOf[UUID])
   implicit val setUuidOption: SetParameter[Option[UUID]] =
-    SetParameter((id, p) => p.setObjectOption(id, java.sql.Types.OTHER))
-  implicit val getUuidOption: GetResult[Option[UUID]] = GetResult(r => r.nextObjectOption().map(_.asInstanceOf[UUID]))
-  implicit val getRawJson: GetResult[RawJson]         = GetResult(r => RawJson(r.nextString()))
+    SetParameter(using (id, p) => p.setObjectOption(id, java.sql.Types.OTHER))
+  implicit val getUuidOption: GetResult[Option[UUID]] = GetResult(
+    using r => r.nextObjectOption().map(_.asInstanceOf[UUID])
+  )
+  implicit val getRawJson: GetResult[RawJson] = GetResult(using r => RawJson(r.nextString()))
 
   /** The name parts and ids every list of people needs. */
   def person(user: String): String =
