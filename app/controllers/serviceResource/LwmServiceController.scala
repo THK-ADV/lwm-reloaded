@@ -12,6 +12,7 @@ import controllers.helper.SecureControllerContext
 import controllers.helper.Secured
 import dao.AuthorityDao
 import dao.LwmServiceDao
+import play.api.libs.json.Json
 import play.api.libs.json.Reads
 import play.api.mvc.AbstractController
 import play.api.mvc.AnyContent
@@ -86,7 +87,7 @@ final class LwmServiceController @Inject() (
 
   /** Answers with the number of changed `items`. */
   private def changed[A: Reads](request: Request[AnyContent])(items: String)(f: A => Future[Int]): Future[Result] =
-    Future.fromTry(parseJson[A](request)).flatMap(f).jsonResult(n => ok(items -> n))
+    Future.fromTry(parseJson[A](request)).flatMap(f).jsonResult(n => ok(Json.obj(items -> n)))
 
   protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
     case Update          => SecureBlock(restrictionId, List(CourseEmployee, CourseManager))

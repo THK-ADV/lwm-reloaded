@@ -7,7 +7,6 @@ import scala.util.control.NonFatal
 import models.RawJson
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
-import play.api.libs.json.Json.JsValueWrapper
 import play.api.libs.json.Writes
 import play.api.mvc.BaseController
 import play.api.mvc.Result
@@ -29,8 +28,6 @@ trait ResultOps {
   protected def badRequest(throwable: Throwable): Result = BadRequest(errorJson(throwable))
 
   protected def ok[A](entity: A)(implicit writes: Writes[A]): Result = Ok(Json.toJson(entity))
-
-  protected def ok(fields: (String, JsValueWrapper)*): Result = Ok(Json.obj(fields*))
 
   protected def notFound(element: String): Result = NotFound(msgJson(s"No such element for $element"))
 
@@ -97,10 +94,12 @@ trait ResultOps {
           val status                          = if (created.isEmpty) "KO" else if (throwable.isEmpty) "OK" else "Partial OK"
 
           ok(
-            "status"    -> status,
-            "attempted" -> Json.toJson(attempted),
-            "created"   -> Json.toJson(created),
-            "failed"    -> Json.toJson(throwable.map(_.getLocalizedMessage))
+            Json.obj(
+              "status"    -> status,
+              "attempted" -> Json.toJson(attempted),
+              "created"   -> Json.toJson(created),
+              "failed"    -> Json.toJson(throwable.map(_.getLocalizedMessage))
+            )
           )
         }
         .recover(recoverBadRequest())

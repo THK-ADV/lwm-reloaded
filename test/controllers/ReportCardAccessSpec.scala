@@ -54,6 +54,13 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
       0
     )
 
+  // The group of a third labwork, which the stranger shares with another student.
+  private val shared        = LabworkDb("shared", "", mine.semester, mine.course, mine.degree)
+  private val mate          = students(2).copy(systemId = "mate")
+  private val group         = GroupDb("A", shared.id, Set.empty)
+  private val strangersCard = card(shared).copy(student = stranger.id)
+  private val element       = AssignmentEntryDb(shared.id, 0, "Aufgabe 1", Set.empty, 1)
+
   private def role(role: LWMRole) = roles.find(_.label == role.label).get.id
 
   private def send(user: UserDb, method: String, uri: String, body: Option[JsValue] = None): Future[Result] = {
@@ -126,24 +133,44 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
     }
   }
 
+  "Changes that answer with a single value" should {
+
+    "name it in a JSON object" in {
+      val removal = Json.obj("labwork" -> shared.id, "student" -> stranger.id, "group" -> group.id)
+      contentAsJson(send(manager, PUT, s"/courses/${mine.course}/removeFromGroup", Some(removal))) shouldBe
+        Json.obj("reportCardEntries" -> 1)
+      contentAsJson(send(manager, DELETE, s"/courses/${mine.course}/assignmentEntries/${element.id}")) shouldBe
+        Json.obj("id" -> element.id)
+      contentAsJson(
+        send(manager, DELETE, s"/courses/${mine.course}/labworks/${shared.id}/scheduleEntries")
+      ) shouldBe Json.obj("deleted" -> 0)
+    }
+  }
+
   protected override def bindings: Seq[GuiceableModule] =
     Seq(bind(classOf[OAuthAuthorization]).to(classOf[HeaderAuthorization]))
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
     DBIO.seq(
       TableQuery[DegreeTable].forceInsertAll(degrees),
-      TableQuery[UserTable].forceInsertAll(employees ++ List(owner, stranger)),
+      TableQuery[UserTable].forceInsertAll(employees ++ List(owner, stranger, mate)),
       TableQuery[SemesterTable].forceInsertAll(semesters),
       TableQuery[RoomTable].forceInsertAll(rooms),
       TableQuery[CourseTable].forceInsertAll(courses),
-      TableQuery[LabworkTable].forceInsertAll(labworks),
+      TableQuery[LabworkTable].forceInsertAll(shared :: labworks),
       TableQuery[RoleTable].forceInsertAll(roles),
       TableQuery[AuthorityTable].forceInsertAll(
         AuthorityDb(manager.id, role(CourseManager), Some(mine.course)) ::
           List(owner, stranger).map(s => AuthorityDb(s.id, role(StudentRole)))
       ),
-      TableQuery[ReportCardEntryTable].forceInsertAll(List(myCard, foreignCard)),
+      TableQuery[ReportCardEntryTable].forceInsertAll(List(myCard, foreignCard, strangersCard)),
       TableQuery[ReportCardEntryTypeTable].forceInsertAll(List(myType, foreignType)),
+      TableQuery[GroupTable].forceInsert(group),
+      TableQuery[GroupMembershipTable].forceInsertAll(
+        List(stranger, mate).map(student => GroupMembership(group.id, student.id))
+      ),
+      TableQuery[LabworkApplicationTable].forceInsert(LabworkApplicationDb(shared.id, stranger.id, Set.empty)),
+      TableQuery[AssignmentEntryTable].forceInsert(element),
       TableQuery[AnnotationTable].forceInsertAll(List(myRemark, remark)),
       TableQuery[ReportCardEvaluationPatternTable].forceInsert(pattern)
     )

@@ -172,10 +172,7 @@ final class UserController @Inject() (
           if (map.contains("systemId")) Json.toJson(found.map(_.systemId))
           else Json.toJson(found)
 
-        ok(
-          "found"    -> foundJs,
-          "notFound" -> notFound
-        )
+        ok(Json.obj("found" -> foundJs, "notFound" -> notFound))
       }
     }
 
@@ -195,9 +192,11 @@ final class UserController @Inject() (
         val (unique, ambiguous) = known.partition(_.size == 1)
 
         ok(
-          "gmids"      -> unique.flatten.map(_.systemId).mkString(","),
-          "duplicates" -> Json.toJson(ambiguous.flatten),
-          "unknown"    -> Json.toJson(unknown.map((lastname, firstname) => s"$lastname,$firstname"))
+          Json.obj(
+            "gmids"      -> unique.flatten.map(_.systemId).mkString(","),
+            "duplicates" -> Json.toJson(ambiguous.flatten),
+            "unknown"    -> Json.toJson(unknown.map((lastname, firstname) => s"$lastname,$firstname"))
+          )
         )
       }
     }

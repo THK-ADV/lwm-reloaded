@@ -14,6 +14,7 @@ import controllers.helper.Secured
 import dao.AssignmentEntryDao
 import dao.AuthorityDao
 import models.AssignmentEntryProtocol
+import play.api.libs.json.Json
 import play.api.mvc.AbstractController
 import play.api.mvc.ControllerComponents
 import security.LWMRole.CourseEmployee
@@ -66,7 +67,7 @@ final class AssignmentEntryController @Inject() (
 
   def invalidateFrom(course: String, id: UUID) =
     restrictedContext(course)(Delete).asyncAction { _ =>
-      assignmentEntryDao.removeFrom(UUID.fromString(course), id).jsonResult(_ => ok("id" -> id))
+      assignmentEntryDao.removeFrom(UUID.fromString(course), id).jsonResult(_ => ok(Json.obj("id" -> id)))
     }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = forbiddenAction()

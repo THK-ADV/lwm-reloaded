@@ -16,6 +16,7 @@ import controllers.helper.Secured
 import dao._
 import models.genesis.SchedulePlan
 import models.genesis.SchedulePreview
+import play.api.libs.json.Json
 import play.api.mvc.AbstractController
 import play.api.mvc.AnyContent
 import play.api.mvc.ControllerComponents
@@ -101,7 +102,7 @@ final class ScheduleEntryController @Inject() (
 
   def invalidateFrom(course: String, labwork: UUID) =
     restrictedContext(course)(Delete).asyncAction { _ =>
-      scheduleEntryDao.deleteSchedule(UUID.fromString(course), labwork).jsonResult(n => ok("deleted" -> n))
+      scheduleEntryDao.deleteSchedule(UUID.fromString(course), labwork).jsonResult(n => ok(Json.obj("deleted" -> n)))
     }
 
   protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
