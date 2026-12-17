@@ -40,8 +40,9 @@ A separate production configuration such as `conf/application-prod.conf` needs t
 The database user has to own the tables and needs `CREATE` on the schema `public`, which PostgreSQL 15 and later only
 grant to the owner of the database. Back up the database before a deployment that changes the schema.
 
-`docker-compose.yaml` starts PostgreSQL 19. Its image refuses to start on the data of an older major version,
-so dump the database before the switch and restore it into an empty volume.
+`docker-compose.yaml` starts PostgreSQL 19 on its own volume `psql19_vol`, because the image refuses to start on the
+data of an older major version. Dump the old database before the switch and restore it into the new one. The previous
+volume `psql_vol` stays untouched as a way back. Use a new volume for the next major version as well.
 
 ## Database performance
 
