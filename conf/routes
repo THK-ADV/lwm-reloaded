@@ -135,7 +135,7 @@ GET           /users/people                                                    c
 GET           /users/buddies/:degree                                           controllers.UserController.buddies(degree: java.util.UUID)
 GET           /courses/:c/users                                                controllers.UserController.peopleFrom(c, status: List[String], degree: Option[java.util.UUID])
 GET           /courses/:c/users/students                                       controllers.UserController.studentsFrom(c)
-GET           /labworks/:labwork/users/:user/buddies/:buddy                    controllers.UserController.buddy(labwork, user, buddy)
+GET           /labworks/:labwork/users/:user/buddies/:buddy                    controllers.UserController.buddy(labwork: java.util.UUID, user: java.util.UUID, buddy)
 GET           /users/:id                                                       controllers.UserController.get(id)
 PUT           /users/:id                                                       controllers.UserController.update(id)
 

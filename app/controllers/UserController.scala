@@ -109,51 +109,40 @@ final class UserController @Inject() (
       result.created
     }
 
-  def buddy(labwork: String, student: String, buddy: String) =
-    contextFrom(Get).asyncAction { _ =>
-      val buddyResult = for {
-        labworkId <- labwork.uuidF
-        studentId <- student.uuidF
-        result    <- abstractDao.buddyResult(studentId, buddy, labworkId)
-      } yield result
+  /** Students only ask for themselves and see nothing of the partner but what `buddies` offers them. */
+  def buddy(labwork: UUID, student: UUID, buddy: String) =
+    PartialSecureBlock(List(StudentRole)).asyncAction { request =>
+      request.currentUser.toFuture.flatMap { user =>
+        if (user.id == student || user.isAuthorized(course = None, List(Admin))) buddyHint(labwork, student, buddy)
+        else Future.successful(Forbidden(Json.obj("status" -> "KO", "message" -> "Insufficient permissions")))
+      }
+    }
 
-      buddyResult.jsonResult {
-        case Allowed(b) =>
-          Ok(
-            Json.obj(
-              "status"  -> "OK",
-              "type"    -> buddyResult.toString,
-              "buddy"   -> Json.toJson(b),
-              "message" -> s"Dein Partner ${b.systemId} hat Dich ebenfalls referenziert."
-            )
+  private def buddyHint(labwork: UUID, student: UUID, buddy: String): Future[Result] =
+    abstractDao.buddyResult(student, buddy, labwork).jsonResult { result =>
+      def hint(status: String, partner: Option[User], message: String) =
+        ok(
+          Json.obj(
+            "status"  -> status,
+            "type"    -> result.toString,
+            "buddy"   -> partner.map(b => Json.obj("id" -> b.id, "systemId" -> b.systemId)),
+            "message" -> s"Dein Partner $message"
           )
+        )
+
+      result match {
+        case Allowed(b) =>
+          hint("OK", Some(b), s"${b.systemId} hat Dich ebenfalls referenziert.")
         case Almost(b) =>
-          Ok(
-            Json.obj(
-              "status"  -> "OK",
-              "type"    -> buddyResult.toString,
-              "buddy"   -> Json.toJson(b),
-              "message" -> s"Dein Partner ${b.systemId} muss Dich ebenfalls referenzieren, ansonsten wird dieser Partnerwunsch nicht berücksichtigt."
-            )
+          hint(
+            "OK",
+            Some(b),
+            s"${b.systemId} muss Dich ebenfalls referenzieren, ansonsten wird dieser Partnerwunsch nicht berücksichtigt."
           )
         case Denied(b) =>
-          Ok(
-            Json.obj(
-              "status"  -> "KO",
-              "type"    -> buddyResult.toString,
-              "buddy"   -> Json.toJson(b),
-              "message" -> s"Dein Partner ${b.systemId} und Du sind nicht im selben Studiengang."
-            )
-          )
-        case NotExisting(b) =>
-          Ok(
-            Json.obj(
-              "status"  -> "KO",
-              "type"    -> buddyResult.toString,
-              "buddy"   -> JsNull,
-              "message" -> s"Dein Partner $b existiert nicht oder hat sich noch nicht im Praktikumstool angemeldet."
-            )
-          )
+          hint("KO", Some(b), s"${b.systemId} und Du sind nicht im selben Studiengang.")
+        case NotExisting(id) =>
+          hint("KO", None, s"$id existiert nicht oder hat sich noch nicht im Praktikumstool angemeldet.")
       }
     }
 
