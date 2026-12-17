@@ -74,13 +74,16 @@ final class LwmServiceDaoImpl @Inject() (
       _           <-
         if (application) DBIO.successful(())
         else labworkApplicationDao.tableQuery += LabworkApplicationDb(labwork, student, Set.empty)
-      member     <- memberOf(group, except = student)
-      duplicates <- cardsOf(labwork, student)
-        .filter(_.assignmentIndex in cardsOf(labwork, member).map(_.assignmentIndex))
-        .exists
-        .result
-      _      <- ensure(!duplicates, s"student $student already has report cards in labwork $labwork")
-      copied <- copyCards(labwork, member, student)
+      copied <- withMemberOf(group, labwork, except = student) { member =>
+        for {
+          duplicates <- cardsOf(labwork, student)
+            .filter(_.assignmentIndex in cardsOf(labwork, member).map(_.assignmentIndex))
+            .exists
+            .result
+          _      <- ensure(!duplicates, s"student $student already has report cards in labwork $labwork")
+          copied <- copyCards(labwork, member, student)
+        } yield copied
+      }
     } yield copied)
 
   def removeStudentFromGroup(course: UUID, student: UUID, labwork: UUID, group: UUID): Future[Int] = {
@@ -106,21 +109,24 @@ final class LwmServiceDaoImpl @Inject() (
       destGroup: UUID
   ): Future[Int] =
     changeGroups(course, labwork, srcGroup, destGroup)(for {
-      _       <- ensureRemaining(srcGroup, "moving")
-      member  <- memberOf(destGroup, except = student)
-      indices <- cardsOf(labwork, student).map(_.assignmentIndex).result
-      others  <- cardsOf(labwork, member).map(_.assignmentIndex).result
-      _       <- ensure(
-        indices.size == others.size,
-        "both src- and dest- reportCardEntries must have the same size"
-      )
-      _ <- leave(student, srcGroup)
-      _ <- join(student, destGroup)
-      _ <- ensure(
-        (indices ++ others).forall(_ >= 0),
-        "could not copy reportCardEntries because this operation is only supported on cards with a valid assignmentIndex"
-      )
-      moved <- copyAppointments(labwork, member, student)
+      _     <- ensureRemaining(srcGroup, "moving")
+      _     <- leave(student, srcGroup)
+      _     <- join(student, destGroup)
+      moved <- withMemberOf(destGroup, labwork, except = student) { member =>
+        for {
+          indices <- cardsOf(labwork, student).map(_.assignmentIndex).result
+          others  <- cardsOf(labwork, member).map(_.assignmentIndex).result
+          _       <- ensure(
+            indices.size == others.size,
+            "both src- and dest- reportCardEntries must have the same size"
+          )
+          _ <- ensure(
+            (indices ++ others).forall(_ >= 0),
+            "could not copy reportCardEntries because this operation is only supported on cards with a valid assignmentIndex"
+          )
+          moved <- copyAppointments(labwork, member, student)
+        } yield moved
+      }
     } yield moved)
 
   override def evaluateExplicit(
@@ -173,15 +179,25 @@ final class LwmServiceDaoImpl @Inject() (
       .result
       .flatMap(size => ensure(size > 1, s"there must be at least one member left after $change"))
 
-  /** The member whose report cards stand for the group. */
-  private def memberOf(group: UUID, except: UUID): DBIO[UUID] =
+  /**
+   * Copies from the member whose report cards stand for the group. An empty group has nothing to copy, which is fine as
+   * long as the labwork has no report cards.
+   */
+  private def withMemberOf(group: UUID, labwork: UUID, except: UUID)(copy: UUID => DBIO[Int]): DBIO[Int] =
     groupDao.groupMembershipQuery
       .filter(m => m.group === group && m.user =!= except)
       .sortBy(_.id)
       .map(_.user)
       .result
       .headOption
-      .flatMap(_.fold[DBIO[UUID]](DBIO.failed(new Throwable(s"group $group has no members")))(DBIO.successful))
+      .flatMap {
+        case Some(member) => copy(member)
+        case None         =>
+          for {
+            started <- reportCardEntryDao.filterValidOnly(_.labwork === labwork).exists.result
+            _       <- ensure(!started, s"group $group has no member whose report cards could be copied")
+          } yield 0
+      }
 
   private def cardsOf(labwork: UUID, student: UUID) =
     reportCardEntryDao.tableQuery.filter(c => c.labwork === labwork && c.user === student && c.isValid)
@@ -228,7 +244,8 @@ final class LwmServiceDaoImpl @Inject() (
 
   /**
    * Moves everything the dropped student has to the origin and removes the dropped account, or changes nothing at all.
-   * Users with a role in a course can't be dropped. Other references, such as written annotations, fail the deletion.
+   * Users with a role in a course can't be dropped, nor can those who took part in the same labwork with both accounts,
+   * because nobody can tell which record counts. Other references, such as written annotations, fail the deletion.
    */
   def mergeUser(originSystemId: String, dropSystemId: String): Future[List[String]] = {
     import dao.helper.JsonSql._
@@ -240,6 +257,32 @@ final class LwmServiceDaoImpl @Inject() (
           select exists (select from "AUTHORITIES"
             where "USER" = $drop and "COURSE" is not null and "INVALIDATED" is null)""".as[Boolean].head
         _ <- ensure(!courseRelated, s"$dropSystemId is still related to a course")
+
+        conflicts <- sql"""
+          select distinct l."LABEL" || ' (' || s."ABBREVIATION" || ')' from (
+            select "LABWORK" from "LABWORKAPPLICATIONS"
+            where "APPLICANT" in ($origin, $drop) and "INVALIDATED" is null
+            group by "LABWORK" having count(distinct "APPLICANT") > 1
+            union all
+            select "LABWORK" from "REPORT_CARD_ENTRY"
+            where "STUDENT" in ($origin, $drop) and "INVALIDATED" is null
+            group by "LABWORK" having count(distinct "STUDENT") > 1
+            union all
+            select "LABWORK" from "REPORT_CARD_EVALUATION"
+            where "STUDENT" in ($origin, $drop) and "INVALIDATED" is null
+            group by "LABWORK" having count(distinct "STUDENT") > 1
+            union all
+            select g."LABWORK" from "GROUP_MEMBERSHIP" m join "GROUP" g on g."ID" = m."GROUP"
+            where m."STUDENT" in ($origin, $drop) and g."INVALIDATED" is null
+            group by g."LABWORK" having count(distinct m."STUDENT") > 1 and count(distinct g."ID") > 1
+          ) c
+          join "LABWORK" l on l."ID" = c."LABWORK"
+          join "SEMESTERS" s on s."ID" = l."SEMESTER"
+          order by 1""".as[String]
+        _ <- ensure(
+          conflicts.isEmpty,
+          s"$originSystemId and $dropSystemId both took part in ${conflicts.mkString(", ")}"
+        )
 
         // Nobody is their own friend or a friend twice after the merge.
         _ <- sqlu"""

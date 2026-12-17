@@ -2,6 +2,8 @@ package dao
 
 import java.util.UUID
 
+import scala.concurrent.Future
+
 import base.DateGenerator
 import base.PostgresDbSpec
 import controllers.serviceResource.ExplicitEvaluationType
@@ -47,9 +49,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
     val clear = for {
       gs   <- groupDap.get()
-      _    <- groupDap.invalidateMany(gs.map(_.id).toList)
+      _    <- Future.traverse(gs)(g => groupDap.invalidate(g.id))
       crds <- reportCardEntryDao.get()
-      _    <- reportCardEntryDao.invalidateMany(crds.map(_.id).toList)
+      _    <- Future.traverse(crds)(c => reportCardEntryDao.invalidate(c.id))
     } yield ()
 
     async(clear)(_ => ())
@@ -156,6 +158,25 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
             .toSet
         }
       }
+    }
+
+    "insert a student into an empty group as long as there are no report cards to copy" in {
+      val labwork = labworks.head
+      val empty   = GroupDb("empty", labwork.id, Set.empty)
+      val started = GroupDb("started", labwork.id, Set(students(1).id))
+      val student = students.head.id
+
+      async(groupDap.createMany(List(empty, started)))(_ => ())
+      async(dao.insertStudentToGroup(labwork.course, student, labwork.id, empty.id))(_ shouldBe 0)
+      groupsOf(student, labwork.id)(_ shouldBe Seq(empty.id))
+
+      val abandoned = GroupDb("abandoned", labwork.id, Set.empty)
+      async(groupDap.create(abandoned))(_ => ())
+      async(reportCardEntryDao.createMany(createReportCardEntries(List(started))))(_ => ())
+      async(dao.insertStudentToGroup(labwork.course, students(2).id, labwork.id, abandoned.id).failed)(
+        _.getMessage should include("no member whose report cards could be copied")
+      )
+      groupsOf(students(2).id, labwork.id)(_ shouldBe Seq.empty)
     }
 
     "fail inserting a student who still has report cards of the labwork" in {
@@ -671,6 +692,47 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       runAsync(TableQuery[LabworkApplicationTable].filter(_.id === application.id).map(_.user).result)(
         _ shouldBe Seq(drop.id)
       )
+    }
+
+    "change nothing if both accounts took part in the same labwork" in {
+      val origin = UserDb("both1", "", "", "", "", StudentStatus, Some("2"), Some(degrees.head.id))
+      val drop   = origin.copy(systemId = "both2", id = UUID.randomUUID)
+      val both   = List(origin, drop)
+      val lab    = labworks.head
+      val abbr   = semesters.find(_.id == lab.semester).get.abbreviation
+
+      runAsyncSequence(TableQuery[UserTable].forceInsertAll(both))
+
+      def refused(write: DBIO[Any], undo: DBIO[Any]): Unit = {
+        runAsyncSequence(write.map(_ => ()))
+        async(dao.mergeUser(origin.systemId, drop.systemId).failed)(
+          _.getMessage shouldBe s"both1 and both2 both took part in ${lab.label} ($abbr)"
+        )
+        runAsyncSequence(undo.map(_ => ()))
+      }
+
+      val applications = both.map(u => LabworkApplicationDb(lab.id, u.id, Set.empty))
+      refused(
+        TableQuery[LabworkApplicationTable].forceInsertAll(applications),
+        TableQuery[LabworkApplicationTable].filter(_.id.inSet(applications.map(_.id))).delete
+      )
+      val cards = createReportCardEntries(List(GroupDb("", lab.id, both.map(_.id).toSet)))
+      refused(
+        TableQuery[ReportCardEntryTable].forceInsertAll(cards),
+        TableQuery[ReportCardEntryTable].filter(_.id.inSet(cards.map(_.id))).delete
+      )
+      val evaluations = both.map(u => ReportCardEvaluationDb(u.id, lab.id, "Testat", bool = true, 0))
+      refused(
+        TableQuery[ReportCardEvaluationTable].forceInsertAll(evaluations),
+        TableQuery[ReportCardEvaluationTable].filter(_.id.inSet(evaluations.map(_.id))).delete
+      )
+      val groups = both.map(u => GroupDb(u.systemId, lab.id, Set(u.id)))
+      refused(
+        groupDap.createManyQuery(groups),
+        groupDap.groupMembershipQuery.filter(_.group.inSet(groups.map(_.id))).delete
+      )
+
+      async(dao.mergeUser(origin.systemId, drop.systemId))(_ should contain("deleteStudents 1"))
     }
 
     "find students with the same or without a registration id" in {
