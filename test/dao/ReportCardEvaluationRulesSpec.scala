@@ -114,6 +114,14 @@ final class ReportCardEvaluationRulesSpec extends PostgresDbSpec {
       )
     }
 
+    "sum equal integer points from different entry types on the same card" in {
+      reportCard(student)(Set(points(cert, 3), points(bonus, 3)))
+      insertPatterns(pattern(bonus, 6, "int"))
+
+      evaluate()
+      results()(bonus -> (true, 6))
+    }
+
     "fail everything which is open and ignore what no pattern asks for" in {
       reportCard(student)(Set(open(att), passed(cert)), Set(open(att), points(bonus, 0)))
       insertPatterns(

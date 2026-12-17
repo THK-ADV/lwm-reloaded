@@ -20,8 +20,8 @@ import utils.Ops.ensure
 object ReportCardEntryDao {
 
   /**
-   * What each card `r` has achieved as `marks`: its entry types, the passed ones and the points of all its types. The
-   * lookup per card stays cheap however many old cards the table holds.
+   * What each card `r` has achieved as `marks`: its entry types, the passed ones and the points of all its types. Equal
+   * integer values on different types each contribute to the total.
    */
   val marks: String =
     """cross join lateral (
