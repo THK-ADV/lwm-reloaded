@@ -37,7 +37,11 @@ Put every schema change into a new numbered file. An applied file must not chang
 
 A separate production configuration such as `conf/application-prod.conf` needs the `slick.dbs.default` and
 `play.evolutions.db.default` blocks of `conf/application.conf`. Both use the existing `database` settings.
-The database user has to own the tables. Back up the database before a deployment that changes the schema.
+The database user has to own the tables and needs `CREATE` on the schema `public`, which PostgreSQL 15 and later only
+grant to the owner of the database. Back up the database before a deployment that changes the schema.
+
+`docker-compose.yaml` starts PostgreSQL 18. Its image refuses to start on the data of an older major version,
+so dump the database before the switch and restore it into an empty volume.
 
 ## Database performance
 
