@@ -37,7 +37,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
 
   private val List(course, otherCourse) = courses.take(2): @unchecked
 
-  private val lab      = LabworkDb("lab", "", semesters.head.id, course.id, degrees.head.id)
+  private val lab      = LabworkDb("lab", "", semesters.head.id, course.id, degrees.head.id, subscribable = true)
   private val sibling  = lab.copy(label = "sibling", id = UUID.randomUUID)
   private val foreign  = lab.copy(label = "foreign", course = otherCourse.id, id = UUID.randomUUID)
   private val day      = localDate(2026, 3, 29) // summer time starts

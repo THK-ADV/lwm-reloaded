@@ -27,7 +27,7 @@ final class LabworkApplicationControllerSpec extends PostgresDbSpec {
   private val List(anna, ben, carl) = AbstractDaoSpec.populateStudents(3)(degrees): @unchecked
   private val semester              = AbstractDaoSpec.populateSemester(1).head
   private val course                = CourseDb("", "", "", lecturer.id, 1)
-  private val labwork               = LabworkDb("", "", semester.id, course.id, degrees.head.id)
+  private val labwork               = LabworkDb("", "", semester.id, course.id, degrees.head.id, subscribable = true)
   private val application           = LabworkApplicationDb(labwork.id, anna.id, Set.empty)
 
   protected override def bindings = Seq(bind(classOf[OAuthAuthorization]).to(classOf[HeaderAuthorization]))
@@ -46,12 +46,18 @@ final class LabworkApplicationControllerSpec extends PostgresDbSpec {
     super.beforeAll()
     val authorityDao = app.injector.instanceOf(classOf[AuthorityDao])
     val studentRole  = AbstractDaoSpec.roles.find(_.label == security.LWMRole.StudentRole.label).get
+    val managerRole  = AbstractDaoSpec.roles.find(_.label == security.LWMRole.CourseManager.label).get
+    async(authorityDao.create(AuthorityDb(lecturer.id, managerRole.id, Some(course.id))))(_ => ())
     async(authorityDao.createMany(List(anna, ben, carl).map(u => AuthorityDb(u.id, studentRole.id))))(_ => ())
   }
 
   protected override def beforeEach(): Unit = {
     super.beforeEach()
-    runAsyncSequence(applicationDao.lappFriendQuery.delete, applicationDao.tableQuery.delete)
+    runAsyncSequence(
+      applicationDao.lappFriendQuery.delete,
+      applicationDao.tableQuery.delete,
+      TableQuery[LabworkTable].map(l => (l.subscribable, l.published)).update((true, false))
+    )
     async(applicationDao.submit(application, course = None))(_ => ())
   }
 
@@ -67,6 +73,25 @@ final class LabworkApplicationControllerSpec extends PostgresDbSpec {
     async(applicationDao.preferences(labwork.id))(assert)
 
   "A LabworkApplicationController" should {
+    "allow only managers to change applications when registration is closed or the labwork published" in {
+      val path    = "/labworkApplications"
+      val own     = s"$path/${application.id}"
+      val managed = s"/courses/${course.id}$path"
+      for (flags <- List((true, true), (false, false))) {
+        runAsyncSequence(TableQuery[LabworkTable].map(l => (l.subscribable, l.published)).update(flags))
+        val created = send(POST, path, ben, body(ben.id))
+        status(created) shouldBe BAD_REQUEST
+        (contentAsJson(created) \ "message").as[String] should include("registration for this labwork is closed")
+        status(send(PUT, own, anna, body(anna.id, ben.id))) shouldBe BAD_REQUEST
+        status(send(DELETE, own, anna)) shouldBe BAD_REQUEST
+        stored(_ shouldBe Vector(anna.id -> Set.empty))
+      }
+      status(send(POST, managed, lecturer, body(ben.id))) shouldBe CREATED
+      status(send(PUT, s"$managed/${application.id}", lecturer, body(anna.id, ben.id))) shouldBe OK
+      status(send(DELETE, s"$managed/${application.id}", lecturer)) shouldBe OK
+      stored(_ shouldBe Vector(ben.id -> Set.empty))
+    }
+
     "let students apply only for themselves" in {
       status(send(POST, "/labworkApplications", ben, body(carl.id))) shouldBe UNAUTHORIZED
       status(send(POST, "/labworkApplications", ben, body(ben.id))) shouldBe CREATED

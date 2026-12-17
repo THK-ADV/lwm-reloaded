@@ -8,6 +8,7 @@ import dao.helper.JsonSql._
 import dao.helper.NoEntityFound
 import database.LwmPostgresProfile.api._
 import slick.jdbc.GetResult
+import utils.Ops.ensure
 
 /** What sheets and mails say about a labwork. */
 case class LabworkHeader(label: String, semester: String, course: String, lecturer: String, degree: String)
@@ -28,14 +29,14 @@ object LabworkScope {
 
   /**
    * Like `check`, and holds a lock until the transaction ends, so changes to the applications, groups and schedule of a
-   * labwork run one after another. Students apply without a course.
+   * labwork run one after another. Students apply without a course, which needs an open registration.
    */
   def lock(labwork: UUID, course: Option[UUID])(implicit ctx: ExecutionContext): DBIO[Unit] =
     one(sql"""
-      select "ID" from "LABWORK"
+      select "SUBSCRIBABLE" and not "PUBLISHED" from "LABWORK"
       where "ID" = $labwork and "INVALIDATED" is null and "COURSE" = coalesce($course, "COURSE")
       for no key update
-    """.as[UUID]).map(_ => ())
+    """.as[Boolean]).flatMap(open => ensure(course.isDefined || open, "registration for this labwork is closed"))
 
   def lock(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] = lock(labwork, Some(course))
 

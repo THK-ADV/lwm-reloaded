@@ -12,6 +12,7 @@ import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
 import controllers.helper.Secured
+import dao.helper.NoEntityFound
 import dao.helper.TableFilter.courseFilter
 import dao.helper.TableFilter.idFilter
 import dao.helper.TableFilter.labworkFilter
@@ -66,7 +67,7 @@ final class LabworkApplicationController @Inject() (
 
   def invalidate(id: UUID) =
     contextFrom(Delete).asyncAction { request =>
-      userId(request).flatMap(student => withdraw(id, userFilter(student))).rawResult
+      userId(request).flatMap(student => withdraw(id, userFilter(student), None)).rawResult
     }
 
   /** `revise` makes sure that the applicant of the request is the one of the stored application. */
@@ -117,7 +118,8 @@ final class LabworkApplicationController @Inject() (
 
   def invalidateFrom(course: String, id: UUID) =
     restrictedContext(course)(Delete).asyncAction { _ =>
-      withdraw(id, courseFilter(UUID.fromString(course))).rawResult
+      val courseId = UUID.fromString(course)
+      withdraw(id, courseFilter(courseId), Some(courseId)).rawResult
     }
 
   def renderApplicantSheet(course: String, labwork: UUID) =
@@ -136,10 +138,18 @@ final class LabworkApplicationController @Inject() (
       .fromTry(parseJson[LabworkApplicationProtocol](request))
       .map(p => LabworkApplicationDb(p.labwork, p.applicant, p.friends, id = id))
 
-  private def withdraw(id: UUID, allowed: LabworkApplicationTable => Rep[Boolean]): Future[RawJson] =
-    applicationDao
-      .transaction(applicationDao.invalidateSingleQuery(applicationDao.filterBy(List(idFilter(id), allowed))))
-      .map(_ => RawJson(Json.stringify(Json.obj("id" -> id))))
+  private def withdraw(
+      id: UUID,
+      allowed: LabworkApplicationTable => Rep[Boolean],
+      course: Option[UUID]
+  ): Future[RawJson] = {
+    val application = applicationDao.filterBy(List(idFilter(id), allowed))
+    applicationDao.transaction(for {
+      labwork <- application.map(_.labwork).result.headOption
+      _       <- labwork.fold[DBIO[Unit]](DBIO.failed(NoEntityFound))(LabworkScope.lock(_, course))
+      _       <- applicationDao.invalidateSingleQuery(application)
+    } yield RawJson(Json.stringify(Json.obj("id" -> id))))
+  }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case Create | Update | Delete => PartialSecureBlock(List(StudentRole))
