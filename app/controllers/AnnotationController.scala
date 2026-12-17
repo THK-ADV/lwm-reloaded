@@ -26,11 +26,14 @@ import play.api.libs.json.Reads
 import play.api.libs.json.Writes
 import play.api.mvc.ControllerComponents
 import play.api.mvc.Result
+import security.CurrentUser
+import security.LWMRole.Admin
 import security.LWMRole.CourseAssistant
 import security.LWMRole.CourseEmployee
 import security.LWMRole.CourseManager
 import security.SecurityActionChain
 import slick.jdbc.PostgresProfile.api._
+import utils.Ops.OptionOps
 
 object AnnotationController {
   implicit def annotationWrites: Writes[Annotation] =
@@ -99,28 +102,37 @@ class AnnotationController @Inject() (
     restrictedContext(course)(Create).asyncAction { request =>
       for {
         courseId <- course.uuidF
-        entry    <- Future.fromTry(parseJson(request)(using reads)).map(_.reportCardEntry)
-        entries = reportCardEntryDao.count(List(idFilter(entry), courseFilter(courseId)))
-        result <- ifFound(entries, entry)(create(NonSecureBlock)(request))
+        protocol <- Future.fromTry(parseJson(request)(using reads))
+        result   <-
+          if (request.currentUser.exists(_.id == protocol.author)) {
+            val entry   = protocol.reportCardEntry
+            val entries = reportCardEntryDao.count(List(idFilter(entry), courseFilter(courseId)))
+            ifFound(entries, entry)(create(NonSecureBlock)(request))
+          } else Future.successful(Forbidden(Json.obj("message" -> "the author must be the current user")))
       } yield result
     }
 
   def updateFrom(course: String, id: String) =
     restrictedContext(course)(Update).asyncAction { request =>
-      ifInCourse(course, id)(update(id, NonSecureBlock)(request))
+      ifInCourse(course, id, request.currentUser)(update(id, NonSecureBlock)(request))
     }
 
   def invalidateFrom(course: String, id: String) =
     restrictedContext(course)(Delete).asyncAction { request =>
-      ifInCourse(course, id)(invalidate(id, NonSecureBlock)(request))
+      ifInCourse(course, id, request.currentUser)(invalidate(id, NonSecureBlock)(request))
     }
 
-  private def ifInCourse(course: String, id: String)(result: => Future[Result]) =
+  private def ifInCourse(course: String, id: String, current: Option[CurrentUser])(result: => Future[Result]) =
     for {
       courseId     <- course.uuidF
       annotationId <- id.uuidF
+      user         <- current.toFuture
       annotations = abstractDao.count(
-        List[TableFilterPredicate](_.id === annotationId, _.reportCardEntryFk.filter(_.memberOfCourse(courseId)).exists)
+        List[TableFilterPredicate](
+          _.id === annotationId,
+          _.reportCardEntryFk.filter(_.memberOfCourse(courseId)).exists,
+          a => a.user === user.id || user.isAuthorized(None, List(Admin))
+        )
       )
       result <- ifFound(annotations, annotationId)(result)
     } yield result

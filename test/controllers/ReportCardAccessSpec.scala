@@ -30,6 +30,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
   private val foreign = labworks.find(_.course != mine.course).get
 
   private val manager  = employees(1)
+  private val admin    = employees(2)
   private val owner    = students.head.copy(systemId = "owner")
   private val stranger = students(1).copy(systemId = "stranger")
 
@@ -96,6 +97,25 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
         FORBIDDEN
     }
 
+    "create and change only the author's annotations and preserve admin access" in {
+      val path          = s"/courses/${mine.course}/annotations"
+      val other         = s"$path/${myRemark.id}"
+      val foreignAuthor = Some(annotation(myCard, employees.head))
+      status(send(manager, POST, path, Some(annotation(myCard, admin)))) shouldBe FORBIDDEN
+      status(send(manager, PUT, other, foreignAuthor)) shouldBe NOT_FOUND
+      status(send(manager, DELETE, other)) shouldBe NOT_FOUND
+      status(send(admin, PUT, other, Some(annotation(myCard, admin)))) shouldBe BAD_REQUEST
+      status(send(admin, PUT, other, foreignAuthor)) shouldBe OK
+      status(send(admin, DELETE, other)) shouldBe OK
+
+      val ownBody = Some(annotation(strangersCard))
+      val created = send(manager, POST, path, ownBody)
+      status(created) shouldBe CREATED
+      val own = s"$path/${(contentAsJson(created) \ "id").as[UUID]}"
+      status(send(manager, PUT, own, ownBody)) shouldBe OK
+      status(send(manager, DELETE, own)) shouldBe OK
+    }
+
     "only change elements of the course" in {
       def requests(course: UUID, labwork: UUID, card: ReportCardEntryDb, entryType: ReportCardEntryTypeDb) =
         List(
@@ -111,10 +131,6 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
       requests(mine.course, mine.id, myCard, myType).foreach {
         case (method, uri, body) => status(send(manager, method, uri, Some(body))) should (be(OK).or(be(CREATED)))
       }
-
-      val own = s"/courses/${mine.course}/annotations/${myRemark.id}"
-      status(send(manager, PUT, own, Some(annotation(myCard, employees.head)))) shouldBe OK
-      status(send(manager, DELETE, own)) shouldBe OK
 
       val annotations = s"/courses/${mine.course}/annotations/${remark.id}"
       val patterns    = s"/courses/${mine.course}/reportCardEvaluationPatterns/${pattern.id}"
@@ -174,7 +190,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
       TableQuery[LabworkTable].forceInsertAll(shared :: labworks),
       TableQuery[RoleTable].forceInsertAll(roles),
       TableQuery[AuthorityTable].forceInsertAll(
-        AuthorityDb(manager.id, role(CourseManager), Some(mine.course)) ::
+        AuthorityDb(admin.id, role(Admin)) :: AuthorityDb(manager.id, role(CourseManager), Some(mine.course)) ::
           List(owner, stranger).map(s => AuthorityDb(s.id, role(StudentRole)))
       ),
       TableQuery[ReportCardEntryTable].forceInsertAll(List(myCard, foreignCard, strangersCard)),
