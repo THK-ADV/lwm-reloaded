@@ -19,6 +19,13 @@ abstract class PostgresDbSpec extends DatabaseSpec with DatabaseTables {
     runAsyncSequence(dependencies)
   }
 
+  /** Exercise fail-closed lookup on the pre-consolidation schema of this disposable test database. */
+  protected def withLegacyCampusIds[A](test: => A): A = {
+    runAsyncSequence(sqlu"""drop index "USERS_CAMPUS_ID_unique"""")
+    try test
+    finally runAsyncSequence(sqlu"""create unique index "USERS_CAMPUS_ID_unique" on "USERS" (lower("CAMPUS_ID"))""")
+  }
+
   /** Commit the first transaction only once PostgreSQL confirms it is blocking the second one. */
   protected def afterLock[A](first: DBIO[?])(second: => Future[A]): Future[A] = {
     val blocked = SimpleDBIO { ctx =>
