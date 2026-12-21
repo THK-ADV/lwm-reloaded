@@ -7,6 +7,7 @@ import dao.helper.TableFilter
 import database._
 import database.helper.UserStatus._
 import models._
+import play.api.libs.json.Json
 import security.CurrentUser
 import security.Grant
 import security.LWMRole._
@@ -244,6 +245,29 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       async(dao.currentUser(lecturer2.campusId))(
         _ shouldBe Some(CurrentUser(lecturer2.id, Seq(Grant(EmployeeRole.label, None)), isStaff = true))
       )
+    }
+
+    "return the lecturer's last name only with a user's own course authorities" in {
+      val lecturer  = UserDb("lecturer-cid", "Lovelace", "Ada", "mail", LecturerStatus, None, None)
+      val assistant = UserDb("assistant-cid", "Hopper", "Grace", "mail", EmployeeStatus, None, None)
+      val course    = CourseDb("Mathematik 1", "", "MA1", lecturer.id, 1)
+      val role      = roles.find(_.label == CourseEmployee.label).get
+
+      runAsyncSequence(
+        TableQuery[UserTable].forceInsertAll(List(lecturer, assistant)),
+        TableQuery[CourseTable].forceInsert(course),
+        dao.createManyQuery(
+          List(AuthorityDb(assistant.id, employeeRole.id), AuthorityDb(assistant.id, role.id, Some(course.id)))
+        )
+      )
+
+      val ownCourse =
+        Json.obj("id" -> course.id, "abbreviation" -> "MA1", "lecturer" -> Json.obj("lastname" -> "Lovelace"))
+      def courses(json: RawJson) = (Json.parse(json.value) \\ "course").toList
+
+      async(dao.ofUser(assistant.id))(courses(_) shouldBe List(ownCourse))
+      runAsync(dao.loginAuthorities(assistant.id))(courses(_) shouldBe List(ownCourse))
+      async(dao.ofCourse(course.id))(courses(_) shouldBe List(Json.obj("id" -> course.id, "abbreviation" -> "MA1")))
     }
 
     "resolve different CampusIDs independently when a system id occurs twice" in {

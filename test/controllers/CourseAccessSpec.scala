@@ -186,7 +186,11 @@ class CourseAccessSpec extends PostgresDbSpec {
           "id"     -> managerAuthority.id,
           "user"   -> person(manager),
           "role"   -> Json.obj("label" -> CourseManager.label),
-          "course" -> Json.obj("id" -> course.id, "abbreviation" -> course.abbreviation)
+          "course" -> Json.obj(
+            "id"           -> course.id,
+            "abbreviation" -> course.abbreviation,
+            "lecturer"     -> Json.obj("lastname" -> lecturer.lastname)
+          )
         )
       )
       json.filterNot(_.keys.contains("course")).map(a => (a \ "role" \ "label").as[String]) shouldBe

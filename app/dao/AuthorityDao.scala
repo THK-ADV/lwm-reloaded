@@ -24,11 +24,20 @@ object AuthorityDao extends TableFilter[AuthorityTable] {
   def roleFilter(role: UUID): TableFilterPredicate = _.role === role
 
   /** What lwm-ui needs to know about an authority. Basic roles have no course. */
-  private val authorityJson =
+  private def authorityJson(course: String) =
     s"""json_strip_nulls(json_build_object('id', a."ID", 'user', ${JsonSql.person("u")},
        |  'role', json_build_object('label', r."LABEL"),
-       |  'course', case when c."ID" is not null then
-       |    json_build_object('id', c."ID", 'abbreviation', c."ABBREVIATION") end))""".stripMargin
+       |  'course', case when c."ID" is not null then $course end))""".stripMargin
+
+  private val courseAuthorityJson = authorityJson(
+    """json_build_object('id', c."ID", 'abbreviation', c."ABBREVIATION")"""
+  )
+
+  /** The navigation tells courses with the same abbreviation apart by their lecturer's last name. */
+  private val ownAuthorityJson = authorityJson(
+    """json_build_object('id', c."ID", 'abbreviation', c."ABBREVIATION",
+      |  'lecturer', json_build_object('lastname', (select l."LASTNAME" from "USERS" l where l."ID" = c."LECTURER")))""".stripMargin
+  )
 
   sealed abstract class AccountDenied(message: String) extends Exception(message)
   case object InvalidatedUser                          extends AccountDenied("user account is inactive")
@@ -137,7 +146,7 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     import JsonSql._
     import database.LwmPostgresProfile.api._
     sql"""
-      select json_agg(#$authorityJson) #$validAuthorities and a."USER" = $user
+      select json_agg(#$ownAuthorityJson) #$validAuthorities and a."USER" = $user
       having bool_or(a."COURSE" is null)
     """.as[RawJson].headOption.map(_.getOrElse(throw MissingAccess))
   }
@@ -170,7 +179,7 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     import database.LwmPostgresProfile.api._
 
     db.run(sql"""
-      select coalesce(json_agg(#$authorityJson), '[]') #$validAuthorities and a."USER" = $user
+      select coalesce(json_agg(#$ownAuthorityJson), '[]') #$validAuthorities and a."USER" = $user
     """.as[RawJson].head)
   }
 
@@ -179,7 +188,7 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     import database.LwmPostgresProfile.api._
 
     db.run(sql"""
-      select coalesce(json_agg(#$authorityJson), '[]') #$validAuthorities and a."COURSE" = $course
+      select coalesce(json_agg(#$courseAuthorityJson), '[]') #$validAuthorities and a."COURSE" = $course
     """.as[RawJson].head)
   }
 
@@ -192,7 +201,7 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
       assignable <- roleDao.filterValidOnly(r => r.id === role && RoleDao.courseRelated(r)).exists.result
       _          <- if (assignable) DBIO.unit else DBIO.failed(new Throwable(s"role $role is not related to a course"))
       _          <- createQuery(authority)
-      json       <- sql"""select #$authorityJson #$validAuthorities and a."ID" = ${authority.id}""".as[RawJson].head
+      json       <- sql"""select #$courseAuthorityJson #$validAuthorities and a."ID" = ${authority.id}""".as[RawJson].head
     } yield json
 
     db.run(action.transactionally)
