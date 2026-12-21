@@ -112,6 +112,28 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     } yield created).transactionally
   }
 
+  /** Moves the course manager grant of a replaced lecturer to the new one, without duplicating an existing grant. */
+  def transferCourseManagerQuery(course: UUID, from: UUID, to: UUID): DBIO[Unit] = {
+    import JsonSql._
+    val label = CourseManager.label
+    val id    = UUID.randomUUID
+    DBIO.seq(
+      sqlu"""
+        delete from "AUTHORITIES" a using "ROLES" r
+        where a."ROLE" = r."ID" and r."LABEL" = $label
+          and a."COURSE" = $course and a."USER" = $from and a."INVALIDATED" is null
+      """,
+      sqlu"""
+        insert into "AUTHORITIES" ("ID", "USER", "ROLE", "COURSE", "LAST_MODIFIED")
+        select $id, $to, r."ID", $course, now() from "ROLES" r
+        where r."LABEL" = $label and r."INVALIDATED" is null and not exists (
+          select from "AUTHORITIES" a
+          where a."USER" = $to and a."ROLE" = r."ID" and a."COURSE" = $course and a."INVALIDATED" is null
+        )
+      """
+    )
+  }
+
   /** Only replace an existing active basic grant. Never restore revoked access or touch admin and course roles. */
   def syncBasicAuthority(user: UserDb): DBIO[Int] = {
     import JsonSql._

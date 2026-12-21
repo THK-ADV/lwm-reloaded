@@ -11,6 +11,7 @@ import scala.util.Try
 import dao._
 import database.CourseDb
 import database.CourseTable
+import logger.AccessLoggingAction.log
 import models.CourseLike
 import models.CourseProtocol
 import play.api.libs.json.Reads
@@ -18,6 +19,7 @@ import play.api.libs.json.Writes
 import play.api.mvc.ControllerComponents
 import security.LWMRole._
 import security.SecurityActionChain
+import slick.dbio.DBIO
 
 object CourseController {
   lazy val labelAttribute         = "label"
@@ -58,10 +60,25 @@ final class CourseController @Inject() (
       ).created
     }
 
+  /** A new lecturer takes over the course manager grant of the previous one. */
   def updateFrom(id: String) =
-    restrictedContext(id)(Update).asyncAction { implicit request =>
-      update(id, NonSecureBlock)(request)
-    }
+    restrictedContext(id)(Update).asyncAction(log { implicit request =>
+      id.uuidF
+        .flatMap(uuid =>
+          parsed(
+            Some(uuid),
+            course =>
+              abstractDao.transaction(for {
+                previous <- abstractDao.replaceLecturerQuery(course.id, course.lecturer)
+                _        <- previous.fold(DBIO.successful(()))(
+                  authorityDao.transferCourseManagerQuery(course.id, _, course.lecturer)
+                )
+                updated <- abstractDao.updateQuery(course)
+              } yield updated)
+          )
+        )
+        .jsonResult
+    })
 
   protected override def toDbModel(protocol: CourseProtocol, existingId: Option[UUID]): CourseDb =
     CourseDb(

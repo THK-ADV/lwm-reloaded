@@ -1,5 +1,6 @@
 package dao
 
+import java.util.UUID
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
@@ -27,8 +28,18 @@ trait CourseDao extends AbstractDao[CourseTable, CourseDb, CourseLike] {
     filterBy(List(userFilter(entity.lecturer), idFilter(entity.id)))
   }
 
+  /** Generic updates keep the lecturer, so that the course manager grant stays in step via `replaceLecturerQuery`. */
   protected override def shouldUpdate(existing: CourseDb, toUpdate: CourseDb): Boolean = {
     existing.lecturer == toUpdate.lecturer && existing.id == toUpdate.id
+  }
+
+  /** Sets the lecturer of a valid course and returns the replaced one, if it changed. */
+  def replaceLecturerQuery(course: UUID, lecturer: UUID): DBIO[Option[UUID]] = {
+    val row = filterValidOnly(_.id === course).map(_.user)
+    row.forUpdate.result.headOption.flatMap {
+      case Some(previous) if previous != lecturer => row.update(lecturer).map(_ => Some(previous))
+      case _                                      => DBIO.successful(None)
+    }
   }
 
   protected override def toAtomic(query: Query[CourseTable, CourseDb, Seq]): Future[Seq[CourseLike]] = {

@@ -192,6 +192,30 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       )
     }
 
+    "move the course manager grant of a replaced lecturer to the new one" in {
+      def user(id: String)           = UserDb(s"transfer-$id", "last", "first", "mail", LecturerStatus, None, None)
+      val Seq(previous, next, other) = Seq("previous", "next", "other").map(user)
+      val course                     = CourseDb("transfer", "transfer", "transfer", previous.id, 1)
+      val otherCourse                = CourseDb("transfer2", "transfer2", "transfer2", previous.id, 1)
+      val kept                       = AuthorityDb(previous.id, courseManager.id, Some(otherCourse.id))
+
+      def managers(c: CourseDb) =
+        dao.tableQuery.filter(a => a.course === c.id && a.role === courseManager.id && a.isValid).map(_.user).result
+
+      runAsyncSequence(
+        TableQuery[UserTable].forceInsertAll(List(previous, next, other)),
+        TableQuery[CourseTable].forceInsertAll(List(course, otherCourse)),
+        dao.tableQuery.forceInsertAll(List(AuthorityDb(previous.id, courseManager.id, Some(course.id)), kept)),
+        dao.transferCourseManagerQuery(course.id, previous.id, next.id)
+      )
+      runAsync(managers(course))(_ shouldBe Seq(next.id))
+      runAsync(managers(otherCourse))(_ shouldBe Seq(previous.id))
+
+      // The new lecturer is already a course manager and the previous one is none.
+      runAsyncSequence(dao.transferCourseManagerQuery(course.id, other.id, next.id))
+      runAsync(managers(course))(_ shouldBe Seq(next.id))
+    }
+
     "successfully return all authorities for a user's CampusID" in {
       val lecturer1 = UserDb(
         "prof1",
