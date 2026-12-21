@@ -27,9 +27,18 @@ class KeycloakApiServiceSpec
 
   private val service = app.injector.instanceOf(classOf[KeycloakApiService])
 
-  private def withKeycloak(test: KeycloakApiService => Unit): Unit = {
-    val token  = Json.parse(readTestResourceFile("bearer_token.json"))
-    val bearer = "bearer " + (token \ "access_token").as[String]
+  private def withKeycloak(test: KeycloakApiService => Unit): Unit =
+    withTokenCounter((service, _) => test(service))
+
+  private def withTokenCounter(test: (KeycloakApiService, java.util.concurrent.atomic.AtomicInteger) => Unit): Unit =
+    withTokenLifetime(60)(test)
+
+  private def withTokenLifetime(
+      seconds: Int
+  )(test: (KeycloakApiService, java.util.concurrent.atomic.AtomicInteger) => Unit): Unit = {
+    val requests = new java.util.concurrent.atomic.AtomicInteger
+    val token    = Json.parse(readTestResourceFile("bearer_token.json"))
+    val bearer   = "bearer " + (token \ "access_token").as[String]
     Server.withRouterFromComponents(
       play.core.server.ServerConfig(mode = play.api.Mode.Test, address = "127.0.0.1", port = Some(0))
     ) { components =>
@@ -42,7 +51,10 @@ class KeycloakApiServiceSpec
               "client_secret" -> Seq("secret"),
               "grant_type"    -> Seq("client_credentials")
             )
-            if (request.body.asFormUrlEncoded.contains(expected)) Ok(token) else Unauthorized
+            if (request.body.asFormUrlEncoded.contains(expected)) {
+              requests.incrementAndGet()
+              Ok(token.as[play.api.libs.json.JsObject] ++ Json.obj("expires_in" -> seconds))
+            } else Unauthorized
           }
         case GET(p"/auth/admin/realms/test/users" ? q"username=$name") =>
           defaultActionBuilder { request =>
@@ -53,9 +65,11 @@ class KeycloakApiServiceSpec
             ) Unauthorized
             else
               name match {
-                case "avram"    => Ok(Json.parse(readTestResourceFile("keycloak_student.json")))
-                case "lwmadmin" => Ok(Json.parse(readTestResourceFile("keycloak_employee.json")))
-                case _          => Ok(Json.arr())
+                case "reject"                       => Unauthorized
+                case "renew" if requests.get() == 1 => Unauthorized
+                case "avram" | "renew"              => Ok(Json.parse(readTestResourceFile("keycloak_student.json")))
+                case "lwmadmin"                     => Ok(Json.parse(readTestResourceFile("keycloak_employee.json")))
+                case _                              => Ok(Json.arr())
               }
           }
       }
@@ -65,7 +79,10 @@ class KeycloakApiServiceSpec
         "lwm-backend",
         "secret"
       )
-      test(new KeycloakApiService(config, app.injector.instanceOf(classOf[WSClient]), app.actorSystem.dispatcher))
+      test(
+        new KeycloakApiService(config, app.injector.instanceOf(classOf[WSClient]), app.actorSystem.dispatcher),
+        requests
+      )
     }
   }
 
@@ -123,6 +140,24 @@ class KeycloakApiServiceSpec
 
     "authenticate to lwm-backend" in withKeycloak { service =>
       async(service.authenticate)(assertBearerToken)
+    }
+
+    "share one in-flight authentication and renew once on 401" in withTokenCounter { (service, requests) =>
+      import scala.concurrent.ExecutionContext.Implicits.global
+      async(scala.concurrent.Future.sequence(List.fill(8)(service.fetchUser("avram")))) { profiles =>
+        profiles.forall(_.isSuccess) shouldBe true
+        requests.get() shouldBe 1
+      }
+      async(service.fetchUser("renew"))(_.isSuccess shouldBe true)
+      requests.get() shouldBe 2
+      async(service.fetchUser("reject").failed)(_.getMessage should include("401"))
+      requests.get() shouldBe 3
+    }
+
+    "avoid reusing a token near expiry" in withTokenLifetime(1) { (service, requests) =>
+      async(service.fetchUser("avram"))(_.isSuccess shouldBe true)
+      async(service.fetchUser("avram"))(_.isSuccess shouldBe true)
+      requests.get() shouldBe 2
     }
 
     "fetch a student" in withKeycloak { service =>
