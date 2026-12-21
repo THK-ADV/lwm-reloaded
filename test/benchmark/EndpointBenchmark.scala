@@ -306,13 +306,13 @@ object EndpointBenchmark {
               group by l."ID" order by (l."SEMESTER" = $semester) desc, count(*) desc, 1 limit 1"""
           .as[(UUID, UUID, UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r), uuid(r), uuid(r))))
           .head
-      (bigLabwork, bigCourse, bigSemester) <-
-        sql"""select l."ID", l."COURSE", l."SEMESTER" from "LABWORK" l
+      (bigLabwork, bigCourse) <-
+        sql"""select l."ID", l."COURSE" from "LABWORK" l
               join "REPORT_CARD_ENTRY" r on r."LABWORK" = l."ID" and r."INVALIDATED" is null
               where l."INVALIDATED" is null
               and exists (select from "SCHEDULE_ENTRY" s where s."LABWORK" = l."ID" and s."INVALIDATED" is null)
               group by l."ID" order by count(*) desc, 1 limit 1"""
-          .as[(UUID, UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r), uuid(r))))
+          .as[(UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r))))
           .head
       (scheduleEntry, entryCourse) <-
         sql"""select s."ID", l."COURSE" from "SCHEDULE_ENTRY" s join "LABWORK" l on l."ID" = s."LABWORK"
@@ -483,11 +483,6 @@ object EndpointBenchmark {
         Scenario("groups", admin, get(s"${lab(bigCourse, bigLabwork)}/groups")),
         Scenario("evaluations", admin, get(s"${lab(course, labwork)}/reportCardEvaluations")),
         Scenario("batch update page", admin, get(s"${lab(bigCourse, bigLabwork)}/reportCardEntries/students")),
-        Scenario(
-          "statistics page",
-          admin,
-          get(s"/courses/$bigCourse/semesters/$bigSemester/reportCardEntries/statistics")
-        ),
         Scenario(
           "reschedule candidates",
           admin,

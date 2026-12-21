@@ -165,40 +165,6 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
     """.as[RawJson].head)
   }
 
-  /** How many cards of each assignment exist, were attended and certified, per labwork of a course in a semester. */
-  def statistics(course: UUID, semester: UUID): Future[Option[RawJson]] = {
-    import database.LwmPostgresProfile.api._
-    import JsonSql._
-
-    db.run(sql"""
-      with assignments as (
-        select l."LABEL", r."LABWORK", r."ASSIGNMENT_INDEX", count(*) as total,
-          count(*) filter (where ${ReportCardEntryType.Attendance.entryType} = any(passed)) as attended,
-          count(*) filter (where ${ReportCardEntryType.Certificate.entryType} = any(passed)) as certified
-        from "REPORT_CARD_ENTRY" r
-        join "LABWORK" l on l."ID" = r."LABWORK"
-        #$marks
-        where l."COURSE" = $course and l."SEMESTER" = $semester and r."INVALIDATED" is null
-        group by l."ID", r."LABWORK", r."ASSIGNMENT_INDEX"
-      ), labworks as (
-        select "LABEL", json_agg(json_build_object(
-          'index', "ASSIGNMENT_INDEX", 'total', total, 'attended', attended, 'certified', certified
-        ) order by "ASSIGNMENT_INDEX") as assignments
-        from assignments group by "LABWORK", "LABEL"
-      )
-      select json_build_object(
-        'course', c."ABBREVIATION",
-        'semester', s."ABBREVIATION",
-        'labworks', (
-          select coalesce(json_agg(json_build_object('label', "LABEL", 'assignments', assignments) order by "LABEL"), '[]')
-          from labworks
-        )
-      )
-      from "COURSES" c cross join "SEMESTERS" s
-      where c."ID" = $course and s."ID" = $semester
-    """.as[RawJson].headOption)
-  }
-
   /**
    * Upcoming slots of a course in a semester. The members of a slot are the cards which take place there, either
    * ordinary or rescheduled into it. Those who were rescheduled out still count.
