@@ -75,6 +75,8 @@ DELETE        /courses/:c/labworks/:l/scheduleEntries                          c
 POST          /courses/:c/timetables                                           controllers.TimetableController.createFrom(c)
 PUT           /courses/:c/timetables/:id                                       controllers.TimetableController.updateFrom(c, id: java.util.UUID)
 GET           /courses/:c/labworks/:l/timetable                                controllers.TimetableController.getFrom(c, l: java.util.UUID)
+POST          /courses/:c/timetables/:tid/blacklists                           controllers.TimetableController.addBlacklistTo(c, tid: java.util.UUID)
+PUT           /courses/:c/timetables/:tid/blacklists/:bid                      controllers.TimetableController.updateBlacklistIn(c, tid: java.util.UUID, bid: java.util.UUID)
 DELETE        /courses/:c/timetables/:tid/blacklists/:bid                      controllers.TimetableController.removeBlacklistFrom(c, tid: java.util.UUID, bid: java.util.UUID)
 
 # Blacklist 

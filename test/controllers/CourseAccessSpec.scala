@@ -281,6 +281,51 @@ class CourseAccessSpec extends PostgresDbSpec {
       )
     }
 
+    "let managers add and change local blacklists of their timetables only" in {
+      val timetable = TimetableDb(labwork.id, Set.empty, semester.start, Set.empty)
+      val other     = TimetableDb(otherLabwork.id, Set.empty, semester.start, Set.empty)
+      runAsyncSequence(TableQuery[TimetableTable].forceInsertAll(List(timetable, other)))
+
+      def body(label: String) =
+        Some(
+          Json.obj(
+            "label"  -> label,
+            "date"   -> "2026-12-01",
+            "start"  -> "08:00:00",
+            "end"    -> "10:00:00",
+            "global" -> false
+          )
+        )
+      val path = s"$courseUri/timetables/${timetable.id}/blacklists"
+
+      status(send(manager, POST, "/blacklists", body("old route"))) shouldBe FORBIDDEN
+      status(send(assistant, POST, path, body("exam"))) shouldBe FORBIDDEN
+      status(send(lecturer, POST, path, body("exam"))) shouldBe FORBIDDEN
+      status(
+        send(manager, POST, s"/courses/${otherCourse.id}/timetables/${other.id}/blacklists", body("exam"))
+      ) shouldBe FORBIDDEN
+      status(send(manager, POST, s"$courseUri/timetables/${other.id}/blacklists", body("exam"))) shouldBe BAD_REQUEST
+
+      val created = send(manager, POST, path, body("exam"))
+      status(created) shouldBe CREATED
+      val exam = (contentAsJson(created) \ "localBlacklist").as[List[JsObject]].head
+      (exam \ "global").as[Boolean] shouldBe false
+      val id = (exam \ "id").as[UUID]
+
+      status(send(lecturer, PUT, s"$path/$id", body("x"))) shouldBe FORBIDDEN
+      val updated = send(manager, PUT, s"$path/$id", body("moved"))
+      status(updated) shouldBe OK
+      (contentAsJson(updated) \ "localBlacklist" \\ "label").map(_.as[String]) shouldBe Seq("moved")
+      status(send(admin, PUT, s"$path/$id", body("admin"))) shouldBe OK
+      status(send(manager, DELETE, s"$path/$id")) shouldBe OK
+
+      runAsyncSequence(
+        TableQuery[TimetableBlacklistTable].delete,
+        TableQuery[BlacklistTable].delete,
+        TableQuery[TimetableTable].delete
+      )
+    }
+
     "return people to choose from by status and degree" in {
       read(manager, s"$courseUri/users?status=student&degree=${otherDegree.id}") shouldBe Json.arr(person(stranger))
       campusIds(read(manager, s"$courseUri/users")) should contain theSameElementsAs people.map(_.campusId)
