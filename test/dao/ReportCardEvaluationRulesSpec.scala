@@ -248,6 +248,22 @@ final class ReportCardEvaluationRulesSpec extends PostgresDbSpec {
         }
       )
       async(dao.graduates(otherCourse, labwork.id))(_ shouldBe empty)
+      // A passed exam must remain exportable after the student becomes a staff member.
+      val number = "00123456"
+      runAsyncSequence(TableQuery[UserTable].filter(_.id === student.id).map(_.registrationId).update(Some(number)))
+      val staff =
+        student.copy(status = database.helper.UserStatus.EmployeeStatus, enrollment = None, registrationId = None)
+      async(app.injector.instanceOf(classOf[UserDao]).createOrUpdateWithBasicAuthority(staff))(_ => ())
+      val graduates = dao.graduates(labwork.course, labwork.id).futureValue.map(_._2)
+      graduates.head.registrationId shouldBe number
+      val office  = service.sheet.ExaminationOfficeExport.createSheet(graduates, header, "First", "Last").get
+      val summary = models.ReportCardSummary("cid", "Last", "First", number, 0, 0, 0)
+      val cards   = service.sheet.ReportCardEntryExport.createSheet(Seq(summary), "course").get
+      for ((sheet, registrationColumn) <- Seq(office -> 3, cards -> 4)) {
+        scala.util.Using.resource(new org.apache.poi.hssf.usermodel.HSSFWorkbook(sheet.toInputStream)) { book =>
+          book.getSheetAt(0).getRow(1).getCell(registrationColumn).getStringCellValue shouldBe number
+        }
+      }
     }
   }
 

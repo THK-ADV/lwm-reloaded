@@ -64,7 +64,7 @@ object ExaminationOfficeExport extends DefaultExportTemplate {
           Row((index + 1).toString),
           Row(graduate.lastname),
           Row(graduate.firstname),
-          Row(graduate.registrationId.dropRight(2)),
+          Row(graduate.registrationId),
           Row(graduate.lastModified.format(DateTimeFormatter.ofPattern("dd.MM.yy"))),
         )
     }.toList
