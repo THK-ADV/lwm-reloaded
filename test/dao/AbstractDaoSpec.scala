@@ -9,7 +9,7 @@ import java.util.UUID
 import base.PostgresDbSpec
 import dao.helper.ModelAlreadyExists
 import database._
-import database.helper.LdapUserStatus._
+import database.helper.UserStatus._
 import models._
 import security.LWMRole
 import slick.dbio.Effect.Write
@@ -111,11 +111,10 @@ object AbstractDaoSpec {
       )
     }.toList
 
-  final def populateEmployees(amount: Int) =
+  final def populateEmployees(amount: Int, prefix: String = "employee-") =
     (0 until amount).map { i =>
       UserDb(
-        i.toString,
-        i.toString,
+        s"$prefix$i",
         i.toString,
         i.toString,
         i.toString,
@@ -125,11 +124,10 @@ object AbstractDaoSpec {
       )
     }.toList
 
-  final def populateStudents(amount: Int)(degrees: List[DegreeDb]) =
+  final def populateStudents(amount: Int, prefix: String = "student-")(degrees: List[DegreeDb]) =
     (0 until amount).map { i =>
       UserDb(
-        i.toString,
-        i.toString,
+        s"$prefix$i",
         i.toString,
         i.toString,
         s"$i@th-koeln.de",

@@ -16,7 +16,7 @@ trait RequestOps {
 
     def userToken: Option[UserToken] = request.attrs.get(RequestOps.UserToken)
 
-    def systemId: Option[String] = userToken.map(_.systemId)
+    def campusId: Option[String] = userToken.map(_.profile.campusId)
 
     def withCurrentUser(user: CurrentUser): Request[A] = request.addAttr(RequestOps.CurrentUser, user)
 

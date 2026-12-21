@@ -1,14 +1,11 @@
 package keycloakapi
 
-import java.util.UUID
-
 import base.AsyncSpec
+import auth.KeycloakRealm
+import database.helper.UserStatus._
 import base.FileSpec
 import base.LwmFakeApplication
 import base.TestBaseDefinition
-import models.Employee
-import models.Student
-import models.User
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.libs.json.JsError
@@ -38,10 +35,10 @@ class KeycloakApiServiceSpec
     ) { components =>
       import components.defaultActionBuilder
       {
-        case POST(p"/auth/realms/master/protocol/openid-connect/token") =>
+        case POST(p"/auth/realms/test/protocol/openid-connect/token") =>
           defaultActionBuilder { request =>
             val expected = Map(
-              "client_id"     -> Seq("admin-cli"),
+              "client_id"     -> Seq("lwm-backend"),
               "client_secret" -> Seq("secret"),
               "grant_type"    -> Seq("client_credentials")
             )
@@ -49,22 +46,34 @@ class KeycloakApiServiceSpec
           }
         case GET(p"/auth/admin/realms/test/users" ? q"username=$name") =>
           defaultActionBuilder { request =>
-            if (!request.headers.get("Authorization").contains(bearer)) Unauthorized
+            if (
+              !request.headers.get("Authorization").contains(bearer) || !request
+                .getQueryString("exact")
+                .contains("true")
+            ) Unauthorized
             else
               name match {
-                case "ravram"   => Ok(Json.parse(readTestResourceFile("keycloak_student.json")))
+                case "avram"    => Ok(Json.parse(readTestResourceFile("keycloak_student.json")))
                 case "lwmadmin" => Ok(Json.parse(readTestResourceFile("keycloak_employee.json")))
                 case _          => Ok(Json.arr())
               }
           }
       }
     } { port =>
-      val config = KeycloakApiConfig(s"http://127.0.0.1:$port", "test", "admin-cli", "secret")
+      val config = KeycloakApiConfig(
+        KeycloakRealm(s"http://127.0.0.1:$port/auth", "test", "lwm-frontend-dev"),
+        "lwm-backend",
+        "secret"
+      )
       test(new KeycloakApiService(config, app.injector.instanceOf(classOf[WSClient]), app.actorSystem.dispatcher))
     }
   }
 
   "A KeycloakApiService" should {
+
+    "fail the optional sync locally when its secret is absent" in {
+      async(service.authenticate.failed)(_ shouldBe an[IllegalStateException])
+    }
 
     "parse a bearer token" in {
       val token = Json.parse(readTestResourceFile("bearer_token.json"))
@@ -79,13 +88,20 @@ class KeycloakApiServiceSpec
       users.size shouldBe 1
 
       val student = users.head
-      student.systemId shouldBe "inf001"
+      student.status shouldBe StudentStatus
       student.campusId shouldBe "avram"
       student.email shouldBe "foo@foo.com"
       student.lastname shouldBe "Avram"
       student.firstname shouldBe "Robert"
-      student.degreeAbbrev.value shouldBe "MI"
+      student.studyPrograms shouldBe List("MIB")
       student.registrationId.value shouldBe "12345678"
+    }
+
+    "reject disabled accounts and LDAP records with a matching username" in {
+      val account = Json.parse(readTestResourceFile("keycloak_student.json")).as[List[play.api.libs.json.JsObject]].head
+      for (patch <- List(Json.obj("enabled" -> false), Json.obj("federationLink" -> "ldap"))) {
+        service.parseKeycloakUser(Json.arr(account ++ patch)).isError shouldBe true
+      }
     }
 
     "parse a keycloak employee" in {
@@ -96,61 +112,43 @@ class KeycloakApiServiceSpec
       users.size shouldBe 1
 
       val employee = users.head
-      employee.systemId shouldBe "lwmadmin"
+      employee.status shouldBe EmployeeStatus
       employee.campusId shouldBe "lwmadmin"
       employee.email shouldBe "uwe.muesse@th-koeln.de"
       employee.lastname shouldBe "Admin"
       employee.firstname shouldBe "LWM2"
-      employee.degreeAbbrev shouldBe None
+      employee.studyPrograms shouldBe empty
       employee.registrationId shouldBe None
     }
 
-    "authenticate to admin-cli" in withKeycloak { service =>
+    "authenticate to lwm-backend" in withKeycloak { service =>
       async(service.authenticate)(assertBearerToken)
     }
 
     "fetch a student" in withKeycloak { service =>
-      val user: User =
-        Student(
-          "ravram",
-          "avram_",
-          "fake",
-          "fake",
-          "fake",
-          "fake",
-          UUID.randomUUID()
-        )
+      async(service.fetchUser("avram")) { res =>
+        val student = getJson(res)
 
-      async(service.fetchUser(user)(_.systemId)) {
-        case (u, res) =>
-          val student = getJson(res)
-
-          u shouldBe user
-          student.systemId shouldBe "inf001"
-          student.campusId shouldBe "avram"
-          student.email shouldBe "foo@foo.com"
-          student.lastname shouldBe "Avram"
-          student.firstname shouldBe "Robert"
-          student.degreeAbbrev.value shouldBe "MI"
-          student.registrationId.value shouldBe "12345678"
+        student.status shouldBe StudentStatus
+        student.campusId shouldBe "avram"
+        student.email shouldBe "foo@foo.com"
+        student.lastname shouldBe "Avram"
+        student.firstname shouldBe "Robert"
+        student.studyPrograms shouldBe List("MIB")
+        student.registrationId.value shouldBe "12345678"
       }
     }
 
     "fetch an employee" in withKeycloak { service =>
-      val user: User =
-        Employee("lwmadmin", "fake", "fake", "fake", "fake", UUID.randomUUID())
+      async(service.fetchUser("lwmadmin")) { res =>
+        val employee = getJson(res)
 
-      async(service.fetchUser(user)(_.systemId)) {
-        case (u, res) =>
-          val employee = getJson(res)
-
-          u shouldBe user
-          employee.systemId shouldBe "lwmadmin"
-          employee.email shouldBe "uwe.muesse@th-koeln.de"
-          employee.lastname shouldBe "Admin"
-          employee.firstname shouldBe "LWM2"
-          employee.degreeAbbrev shouldBe None
-          employee.registrationId shouldBe None
+        employee.status shouldBe EmployeeStatus
+        employee.email shouldBe "uwe.muesse@th-koeln.de"
+        employee.lastname shouldBe "Admin"
+        employee.firstname shouldBe "LWM2"
+        employee.studyPrograms shouldBe empty
+        employee.registrationId shouldBe None
       }
     }
   }

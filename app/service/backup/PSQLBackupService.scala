@@ -85,7 +85,7 @@ object PSQLBackupService {
   /** File names and queries. Invalidated entities are included, except for report cards. */
   private val entities: Vector[(String, String)] = Vector(
     "User" -> objectsWithoutNulls("""
-      select "SYSTEM_ID" "systemId", "CAMPUS_ID" "campusId", "LASTNAME" "lastname", "FIRSTNAME" "firstname",
+      select coalesce("CAMPUS_ID", '???') "campusId", "LASTNAME" "lastname", "FIRSTNAME" "firstname",
         "EMAIL" "email", "REGISTRATION_ID" "registrationId", "ENROLLMENT" "enrollment", "ID" "id"
       from "USERS"
     """),

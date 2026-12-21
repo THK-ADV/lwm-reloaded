@@ -11,16 +11,23 @@ import scala.concurrent.duration._
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
+import keycloakapi.KeycloakUser
 import pdi.jwt.JwtAlgorithm
 import pdi.jwt.JwtJson
 import pdi.jwt.JwtOptions
-import play.api.libs.functional.syntax._
 import play.api.libs.json._
 import play.api.mvc.Request
 import service.Webservice
 
 object KeycloakAuthorization {
-  private case class KeycloakCert(kid: String, n: String, e: String)
+  private case class KeycloakCert(
+      kid: String,
+      n: String,
+      e: String,
+      kty: String,
+      use: Option[String],
+      alg: Option[String]
+  )
 
   private case class SigningKeys(byId: Map[String, PublicKey], expires: Deadline)
 
@@ -28,18 +35,6 @@ object KeycloakAuthorization {
   private val SigningKeyLifetime = 5.minutes
 
   private implicit val certReads: Reads[KeycloakCert] = Json.reads[KeycloakCert]
-
-  private implicit val userTokenReads: Reads[UserToken] =
-    (__ \ "jti")
-      .read[String]
-      .and((__ \ "firstName").read[String])
-      .and((__ \ "lastName").read[String])
-      .and((__ \ "systemId").read[String].map(_.toLowerCase))
-      .and((__ \ "campusId").read[String].map(_.toLowerCase))
-      .and((__ \ "email").read[String])
-      .and((__ \ "status").read[String])
-      .and((__ \ "degreeAbbrev").readNullable[String])
-      .and((__ \ "registrationId").readNullable[String])(UserToken.apply)
 }
 
 class KeycloakAuthorization @Inject() (
@@ -50,7 +45,7 @@ class KeycloakAuthorization @Inject() (
   import KeycloakAuthorization._
   import OAuthAuthorization._
 
-  override def authorized[R](request: Request[R]): Future[VerifiedToken] =
+  override def authorized[R](request: Request[R]): Future[UserToken] =
     for {
       token <- asFuture(
         bearerToken(request),
@@ -58,18 +53,20 @@ class KeycloakAuthorization @Inject() (
       )
       (header, _, _) <- Future.fromTry(JwtJson.decodeAll(token, JwtOptions(signature = false)))
       key            <- getPublicKey(header.keyId)
-      claims         <- Future.fromTry(JwtJson.decodeJson(token, key, JwtAlgorithm.allRSA()))
+      claims         <- Future.fromTry(JwtJson.decodeJson(token, key, Seq(JwtAlgorithm.RS256)))
       verifiedToken  <- extractAttributes(claims)
     } yield verifiedToken
 
   private def extractAttributes(claims: JsObject): Future[UserToken] = {
     val issuedByRealm = (claims \ "iss").asOpt[String].contains(realm.url)
     val isBearer      = (claims \ "typ").asOpt[String].contains(BearerPrefix)
-
-    asFuture(
-      claims.asOpt[UserToken].filter(_ => issuedByRealm && isBearer),
-      "Can't build VerifiedToken"
-    )
+    val client        = (claims \ "azp").asOpt[String].contains(realm.frontendClient)
+    val profile       = for {
+      id <- (claims \ "jti").asOpt[String]
+      if issuedByRealm && isBearer && client && (claims \ "exp").asOpt[Long].isDefined
+      user <- KeycloakUser.fromClaims(claims).asOpt
+    } yield UserToken(id, user)
+    asFuture(profile, "Invalid CampusID access token")
   }
 
   private def asFuture[A](option: Option[A], message: String): Future[A] =
@@ -95,7 +92,10 @@ class KeycloakAuthorization @Inject() (
 
   private def fetchSigningKeys(): Future[SigningKeys] =
     ws.get(realm.jwksUrl) { json =>
-      val certs = (json \ "keys").as[Seq[JsValue]].flatMap(_.asOpt[KeycloakCert])
+      val certs = (json \ "keys")
+        .as[Seq[JsValue]]
+        .flatMap(_.asOpt[KeycloakCert])
+        .filter(c => c.kty == "RSA" && c.use.forall(_ == "sig") && c.alg.forall(_ == "RS256"))
       SigningKeys(certs.map(cert => cert.kid -> toPublicKey(cert)).toMap, SigningKeyLifetime.fromNow)
     }
 

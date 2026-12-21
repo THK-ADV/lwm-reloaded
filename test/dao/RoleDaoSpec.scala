@@ -1,7 +1,7 @@
 package dao
 
 import base.PostgresDbSpec
-import database.helper.LdapUserStatus._
+import database.helper.UserStatus._
 import database.RoleDb
 import security.LWMRole
 import security.LWMRole._
@@ -25,9 +25,9 @@ class RoleDaoSpec extends PostgresDbSpec {
 
     "return role which matches user status" in {
       runAsyncSequence(
-        dao.byUserStatusQuery(StudentStatus).map(_.value shouldBe studentRole),
-        dao.byUserStatusQuery(EmployeeStatus).map(_.value shouldBe employeeRole),
-        dao.byUserStatusQuery(LecturerStatus).map(_.value shouldBe employeeRole)
+        dao.byRoleLabelQuery(dao.roleOf(StudentStatus).label).map(_.value shouldBe studentRole),
+        dao.byRoleLabelQuery(dao.roleOf(EmployeeStatus).label).map(_.value shouldBe employeeRole),
+        dao.byRoleLabelQuery(dao.roleOf(LecturerStatus).label).map(_.value shouldBe employeeRole)
       )
     }
 

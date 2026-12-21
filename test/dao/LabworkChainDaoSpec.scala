@@ -77,7 +77,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
   private def rows(raw: RawJson): List[JsObject] = json(raw).as[List[JsObject]]
 
   private def personJson(u: UserDb) =
-    Json.obj("id" -> u.id, "systemId" -> u.systemId, "lastname" -> u.lastname, "firstname" -> u.firstname)
+    Json.obj("id" -> u.id, "campusId" -> u.campusId, "lastname" -> u.lastname, "firstname" -> u.firstname)
 
   private def failing(message: String)(f: => scala.concurrent.Future[Any]): Unit =
     async(f.failed)(_.getMessage shouldBe message)
@@ -201,7 +201,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       async(groupDao.ofLabwork(otherCourse.id, lab.id))(_.value shouldBe "[]")
       runAsync(groupDao.members(lab.id))(
         _ shouldBe List("A", "A", "B").zip(people).map {
-          case (label, u) => GroupMember(label, u.systemId, u.lastname, u.firstname, u.email)
+          case (label, u) => GroupMember(label, u.campusId, u.lastname, u.firstname, u.email)
         }
       )
     }
@@ -404,7 +404,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
           "applicant" -> personJson(anna)
         )
         (result \ "friends").as[Set[JsObject]] shouldBe
-          Set(ben, carl).map(u => Json.obj("id" -> u.id, "systemId" -> u.systemId))
+          Set(ben, carl).map(u => Json.obj("id" -> u.id, "campusId" -> u.campusId))
 
         async(applicationDao.ofLabwork(course.id, lab.id))(list =>
           rows(list).map(r => r - "friends") shouldBe List(result - "labwork" - "friends")
@@ -414,7 +414,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       async(applicationDao.preferences(lab.id))(_ shouldBe Vector(anna.id -> Set(ben.id, carl.id)))
       runAsync(applicationDao.applicants(lab.id))(
         _.map(_.copy(lastModified = null)) shouldBe
-          Seq(Applicant(anna.systemId, anna.lastname, anna.firstname, null))
+          Seq(Applicant(anna.campusId, anna.lastname, anna.firstname, null))
       )
       async(applicationDao.submit(application.copy(id = UUID.randomUUID), None).failed)(
         _ shouldBe a[ModelAlreadyExists[?]]

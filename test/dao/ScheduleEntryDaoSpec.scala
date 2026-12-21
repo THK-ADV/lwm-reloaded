@@ -11,7 +11,7 @@ import scala.concurrent.ExecutionContext
 import base.PostgresDbSpec
 import base.TestBaseDefinition
 import database._
-import database.helper.LdapUserStatus
+import database.helper.UserStatus
 import models.genesis.RivalEntry
 import slick.dbio.Effect.Write
 import utils.date.DateTimeOps._
@@ -32,10 +32,10 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
     runAsyncSequence(TableQuery[UserTable].forceInsertAll(List(student, stranger)))
   }
 
-  private def user(status: LdapUserStatus) = UserDb("", "", "", "", "", status, None, None)
+  private def user(status: UserStatus) = UserDb(UUID.randomUUID.toString, "", "", "", status, None, None)
 
-  private val student  = user(LdapUserStatus.StudentStatus)
-  private val stranger = user(LdapUserStatus.StudentStatus)
+  private val student  = user(UserStatus.StudentStatus)
+  private val stranger = user(UserStatus.StudentStatus)
 
   "A ScheduleEntryDaoSpec" should {
 
@@ -123,13 +123,13 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       val labwork1 = populateLabwork
 
       val user1 =
-        user(LdapUserStatus.EmployeeStatus)
+        user(UserStatus.EmployeeStatus)
       val course1 = CourseDb("", "", "", user1.id, 2)
       val user2   =
-        user(LdapUserStatus.EmployeeStatus)
+        user(UserStatus.EmployeeStatus)
       val course2 = CourseDb("", "", "", user2.id, 1)
       val user3   =
-        user(LdapUserStatus.EmployeeStatus)
+        user(UserStatus.EmployeeStatus)
       val course3 = CourseDb("", "", "", user3.id, 1)
 
       val labwork2 = labwork1.copy(id = UUID.randomUUID, course = course1.id)
@@ -164,16 +164,16 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       val labwork1 = populateLabwork
 
       val user1 =
-        user(LdapUserStatus.EmployeeStatus)
+        user(UserStatus.EmployeeStatus)
       val course1 = CourseDb("", "", "", user1.id, 2)
       val user2   =
-        user(LdapUserStatus.EmployeeStatus)
+        user(UserStatus.EmployeeStatus)
       val course2 = CourseDb("", "", "", user2.id, 5)
       val user3   =
-        user(LdapUserStatus.EmployeeStatus)
+        user(UserStatus.EmployeeStatus)
       val course3 = CourseDb("", "", "", user3.id, 8)
       val user4   =
-        user(LdapUserStatus.EmployeeStatus)
+        user(UserStatus.EmployeeStatus)
       val course4 = CourseDb("", "", "", user4.id, 8)
 
       val labwork2 = labwork1.copy(id = UUID.randomUUID, course = course1.id)
@@ -220,7 +220,7 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
 
   private def populateLabwork: LabworkDb = {
     val semester = SemesterDb("", "", fakeDate, fakeDate, fakeDate)
-    val lecturer = user(LdapUserStatus.EmployeeStatus)
+    val lecturer = user(UserStatus.EmployeeStatus)
     val course   = CourseDb("", "", "", lecturer.id, 1)
     val degree   = DegreeDb("", "")
     val labwork  = LabworkDb("", "", semester.id, course.id, degree.id)

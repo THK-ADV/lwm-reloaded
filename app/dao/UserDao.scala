@@ -6,17 +6,14 @@ import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import dao.helper.DBResult
 import dao.helper.JsonSql
 import dao.helper.TableFilter
-import dao.helper.TableFilter.abbreviationFilter
 import dao.helper.TableFilter.idFilter
-import dao.UserDao.systemIdFilter
-import database.helper.LdapUserStatus
-import database.helper.LdapUserStatus._
-import database.DegreeDb
+import database.helper.UserStatus
+import database.helper.UserStatus._
 import database.UserDb
 import database.UserTable
+import keycloakapi.KeycloakUser
 import models._
 import models.helper._
 import slick.jdbc.PostgresProfile.api._
@@ -30,15 +27,15 @@ object UserDao extends TableFilter[UserTable] {
   def lastnameFilter(lastname: String): TableFilterPredicate =
     _.lastname.toLowerCase.like(s"%${lastname.toLowerCase}%")
 
-  def systemIdFilter(systemId: String): TableFilterPredicate =
-    _.systemId.toLowerCase === systemId.toLowerCase
+  def campusIdFilter(campusId: String): TableFilterPredicate =
+    _.campusId.map(_.toLowerCase === campusId.trim.toLowerCase(java.util.Locale.ROOT)).getOrElse(false)
 
-  def statusFilter(status: LdapUserStatus): TableFilterPredicate = _.status === status.label
+  def statusFilter(status: UserStatus): TableFilterPredicate = _.status === status.label
 
   /** `json_agg` over rows is notably cheaper than `json_build_object` for lists of thousands of people. */
   private[dao] val validPeople =
     """select coalesce(json_agg(p), '[]') from (
-      |  select u."ID" "id", u."SYSTEM_ID" "systemId", u."LASTNAME" "lastname", u."FIRSTNAME" "firstname"
+      |  select u."ID" "id", coalesce(u."CAMPUS_ID", '???') "campusId", u."LASTNAME" "lastname", u."FIRSTNAME" "firstname"
       |  from "USERS" u where u."INVALIDATED" is null""".stripMargin
 }
 
@@ -52,37 +49,19 @@ trait UserDao extends AbstractDao[UserTable, UserDb, User] {
 
   def labworkApplicationDao: LabworkApplicationDao
 
-  def getBySystemId(systemId: String, atomic: Boolean): Future[Option[User]]
-
   def buddyResult(
       requesterId: UUID,
-      requesteeSystemId: String,
+      requesteeCampusId: String,
       labwork: UUID
   ): Future[BuddyResult]
 
-  def makeUserModel(
-      systemId: String,
-      campusId: String,
-      lastname: String,
-      firstname: String,
-      email: String,
-      status: String,
-      registrationId: Option[String],
-      enrollment: Option[String]
-  ): Future[UserDb]
+  private[dao] def makeUserModel(profile: KeycloakUser): Future[UserDb]
 
-  def createOrUpdateWithBasicAuthority(user: UserDb): Future[DBResult[UserDb]]
+  def login(profile: KeycloakUser): Future[(User, RawJson)]
 
-  def createOrUpdateWithBasicAuthority(
-      systemId: String,
-      campusId: String,
-      lastname: String,
-      firstname: String,
-      email: String,
-      status: String,
-      registrationId: Option[String],
-      enrollment: Option[String]
-  ): Future[DBResult[UserDb]]
+  def syncAccounts(): Future[Seq[(UUID, String)]]
+
+  def createOrUpdateWithBasicAuthority(user: UserDb, expectedId: Option[UUID] = None): Future[UserDb]
 
   /** Campus ids are compared case-insensitively. */
   def getByCampusIds(campusIds: Seq[String]): Future[Seq[User]]
@@ -93,12 +72,12 @@ trait UserDao extends AbstractDao[UserTable, UserDb, User] {
   def overview(): Future[RawJson]
 
   /** Names and ids to choose from, limited to the given statuses and degree, if any. */
-  def people(status: Seq[LdapUserStatus], degree: Option[UUID]): Future[RawJson]
+  def people(status: Seq[UserStatus], degree: Option[UUID]): Future[RawJson]
 
   /** Names and ids of the students with active applications for a labwork of the courses. */
   def studentsOf(courses: Seq[UUID], currentOnly: Boolean): Future[RawJson]
 
-  /** System ids of the students of a degree. Other students see them, so nothing else is included. */
+  /** Other students only see the UUID and CampusID of eligible partners. */
   def buddies(degree: UUID, student: Option[UUID]): Future[RawJson]
 }
 
@@ -113,8 +92,10 @@ final class UserDaoImpl @Inject() (
   import UserDao.statusFilter
   import UserDao.validPeople
 
-  def getByCampusIds(campusIds: Seq[String]): Future[Seq[User]] =
-    toUniqueEntity(filterValidOnly(_.campusId.toLowerCase.inSet(campusIds.map(_.toLowerCase).toSet)))
+  def getByCampusIds(campusIds: Seq[String]): Future[Seq[User]] = {
+    val ids = campusIds.iterator.map(_.trim.toLowerCase(java.util.Locale.ROOT)).filter(UserDb.hasCampusId).toSet
+    toUniqueEntity(filterValidOnly(tableQuery.filter(_.campusId.map(_.toLowerCase.inSet(ids)))))
+  }
 
   def studentsByLastname(lastnames: Seq[String]): Future[Seq[User]] =
     toUniqueEntity(filterBy(List(statusFilter(StudentStatus), _.lastname.inSet(lastnames.toSet))))
@@ -124,15 +105,16 @@ final class UserDaoImpl @Inject() (
 
     db.run(sql"""
       select coalesce(json_agg(p), '[]') from (
-        select u."ID" "id", u."SYSTEM_ID" "systemId", u."CAMPUS_ID" "campusId", u."LASTNAME" "lastname",
-          u."FIRSTNAME" "firstname", u."EMAIL" "email", u."REGISTRATION_ID" "registrationId", d."LABEL" "enrollment"
+        select u."ID" "id", coalesce(u."CAMPUS_ID", ${UserDb.MissingCampusId}) "campusId",
+          u."LASTNAME" "lastname", u."FIRSTNAME" "firstname", u."EMAIL" "email",
+          u."REGISTRATION_ID" "registrationId", d."LABEL" "enrollment"
         from "USERS" u left join "DEGREES" d on d."ID" = u."ENROLLMENT"
         where u."INVALIDATED" is null
       ) p
     """.as[RawJson].head)
   }
 
-  def people(status: Seq[LdapUserStatus], degree: Option[UUID]): Future[RawJson] = {
+  def people(status: Seq[UserStatus], degree: Option[UUID]): Future[RawJson] = {
     import JsonSql._
     import database.LwmPostgresProfile.api._
 
@@ -167,8 +149,9 @@ final class UserDaoImpl @Inject() (
 
     db.run(sql"""
       select coalesce(json_agg(p), '[]') from (
-        select "ID" "id", "SYSTEM_ID" "systemId" from "USERS"
+        select "ID" "id", "CAMPUS_ID" "campusId" from "USERS"
         where "STATUS" = ${StudentStatus.label} and "ENROLLMENT" = $degree and "INVALIDATED" is null
+          and "CAMPUS_ID" not in ('', '???')
           and ($student::uuid is null or exists (
             select from "USERS" where "ID" = $student and "ENROLLMENT" = $degree and "INVALIDATED" is null
           ))
@@ -176,166 +159,122 @@ final class UserDaoImpl @Inject() (
     """.as[RawJson].head)
   }
 
-  def getBySystemId(systemId: String, atomic: Boolean): Future[Option[User]] =
-    getByQuery(bySystemId(systemId), atomic).map(_.headOption)
+  def syncAccounts(): Future[Seq[(UUID, String)]] =
+    db.run(tableQuery.filter(u => u.isValid && u.campusId.isDefined).map(u => (u.id, u.campusId.get)).result)
 
-  // An inactive account must not become a new registration, even when POST /users is called directly.
-  private def registrationAccount(systemId: String): Future[Option[UUID]] = {
-    val matches = bySystemId(systemId).map(u => (u.id, u.isValid))
-    db.run(matches.result.headOption).map {
-      case Some((_, false)) => throw AuthorityDao.InvalidatedUser
-      case account          => account.map(_._1)
+  def login(profile: KeycloakUser): Future[(User, RawJson)] =
+    makeUserModel(profile).flatMap { user =>
+      val action = for {
+        stored <- upsert(user, None)
+        grants <- authorityDao.loginAuthorities(stored.id)
+      } yield (stored.toUniqueEntity, grants)
+      db.run(action.transactionally)
     }
-  }
 
-  // System ids are not unique. The same user has to be found every time.
-  private def bySystemId(systemId: String) =
+  private[dao] def makeUserModel(profile: KeycloakUser): Future[UserDb] =
+    if (profile.status == StudentStatus) degreeDao.campusDegrees().map(profile.toUserDb)
+    else Future.successful(profile.toUserDb(Map.empty))
+
+  private val accounts =
+    Compiled((id: Rep[String]) => tableQuery.filter(_.campusId.toLowerCase === id).take(2).forUpdate)
+
+  private val profileFields = Compiled((id: Rep[UUID]) =>
     tableQuery
-      .filter(systemIdFilter(systemId))
-      .sortBy(u => (u.isValid.desc, (u.systemId === systemId).desc, u.id))
-      .take(1)
+      .filter(_.id === id)
+      .map(u => (u.lastname, u.firstname, u.email, u.status, u.registrationId, u.enrollment, u.lastModified))
+  )
 
-  def makeUserModel(
-      systemId: String,
-      campusId: String,
-      lastname: String,
-      firstname: String,
-      email: String,
-      status: String,
-      registrationId: Option[String],
-      enrollment: Option[String]
-  ): Future[UserDb] = {
-    def createDegree(abbrev: String): Future[Degree] =
-      degreeDao.create(DegreeDb("", abbrev)).map(_.toUniqueEntity)
+  def createOrUpdateWithBasicAuthority(user: UserDb, expectedId: Option[UUID]): Future[UserDb] =
+    db.run(upsert(user, expectedId).transactionally)
 
+  /**
+   * Serialize simultaneous first logins even when there is no user row to lock yet. A targeted admin sync
+   * must still refer to the same account by the time the profile arrives.
+   */
+  private def upsert(user: UserDb, expectedId: Option[UUID]): DBIO[UserDb] = {
+    val campusId = user.campusId.toLowerCase(java.util.Locale.ROOT)
+    require(UserDb.hasCampusId(campusId), "missing CampusID")
     for {
-      status      <- Future.fromTry(LdapUserStatus(status))
-      maybeDegree <- status match {
-        case StudentStatus if enrollment.isDefined && registrationId.isDefined =>
-          val degreeAbbrev = enrollment.get
-          for {
-            maybeDegree <- degreeDao.getSingleWhere(
-              abbreviationFilter(degreeAbbrev).apply
-            )
-            degree <- maybeDegree.fold(createDegree(degreeAbbrev))(
-              Future.successful
-            )
-          } yield Some(degree.id)
-        case EmployeeStatus | LecturerStatus =>
-          Future.successful(Option.empty[UUID])
-        case _ =>
-          Future.failed(
-            new Throwable(
-              s"user with $status label must have a associated registration-id and degree abbreviation, but was $registrationId and $enrollment"
-            )
-          )
+      _      <- sql"""select pg_advisory_xact_lock(hashtextextended($campusId, 0))""".as[Unit]
+      rows   <- accounts(campusId).result
+      result <- rows match {
+        case Seq(existing) if existing.invalidated.isDefined      => DBIO.failed(AuthorityDao.InvalidatedUser)
+        case Seq(existing) if expectedId.forall(_ == existing.id) => updateProfile(existing, user)
+        case Seq() if expectedId.isEmpty                          => register(user)
+        case _                                                    => DBIO.failed(AuthorityDao.AmbiguousUser)
       }
-      user = UserDb(
-        systemId,
-        campusId,
-        lastname,
-        firstname,
-        email,
-        status,
-        registrationId,
-        maybeDegree
-      )
-    } yield user
+    } yield result
   }
 
-  def createOrUpdateWithBasicAuthority(user: UserDb): Future[DBResult[UserDb]] =
-    registrationAccount(user.systemId).flatMap(saveRegistration(user, _))
-
-  private def saveRegistration(user: UserDb, existing: Option[UUID]): Future[DBResult[UserDb]] =
-    existing match {
-      case Some(id) => update(user.copy(id = id)).map(DBResult.Updated(_))
-      case None     => db.run(createWithBasicAuthorityQuery(user)).map(t => DBResult.Created(t._1))
-    }
-
-  def createOrUpdateWithBasicAuthority(
-      systemId: String,
-      campusId: String,
-      lastname: String,
-      firstname: String,
-      email: String,
-      status: String,
-      registrationId: Option[String],
-      enrollment: Option[String]
-  ): Future[DBResult[UserDb]] = {
+  private def register(user: UserDb): DBIO[UserDb] =
     for {
-      existing <- registrationAccount(systemId)
-      user     <- makeUserModel(
-        systemId,
-        campusId,
-        lastname,
-        firstname,
-        email,
-        status,
-        registrationId,
-        enrollment
-      )
-      res <- saveRegistration(user, existing)
-    } yield res
-  }
+      _ <- tableQuery += user
+      _ <- authorityDao.createBasicAuthorityFor(user)
+    } yield user
 
-  def createWithBasicAuthorityQuery(user: UserDb) = {
-    (for {
-      createdUser <- createQuery(user) // 1
-      baseAuth    <- authorityDao.createBasicAuthorityFor(user)
-    } yield (createdUser, baseAuth)).transactionally
+  private def updateProfile(existing: UserDb, user: UserDb): DBIO[UserDb] = {
+    // Historical examination exports still read the number from the account after a move to staff.
+    val updated = user.copy(
+      id = existing.id,
+      campusId = existing.campusId,
+      registrationId = if (user.status.isStaff) existing.registrationId else user.registrationId
+    )
+    val unchanged = updated.copy(lastModified = existing.lastModified) == existing
+    for {
+      _ <-
+        if (unchanged) DBIO.unit
+        else
+          profileFields(existing.id)
+            .update(
+              (
+                user.lastname,
+                user.firstname,
+                user.email,
+                user.status.label,
+                updated.registrationId,
+                user.enrollment,
+                user.lastModified
+              )
+            )
+      _ <- authorityDao.syncBasicAuthority(updated)
+    } yield if (unchanged) existing else updated
   }
 
   def buddyResult(
       requesterId: UUID,
-      requesteeSystemId: String,
+      requesteeCampusId: String,
       labwork: UUID
   ): Future[BuddyResult] = {
-    val requesteeSystemIdFilter = systemIdFilter(requesteeSystemId)
-    val requesterIdFilter       = idFilter(requesterId)
+    val campusId = requesteeCampusId.trim.toLowerCase(java.util.Locale.ROOT)
+    if (!UserDb.hasCampusId(campusId)) return Future.successful(NotExisting(requesteeCampusId))
 
-    val buddy = for {
-      requestee <- filterBy(List(requesteeSystemIdFilter, statusFilter(StudentStatus)))
-      requester <- filterBy(List(requesterIdFilter))
-      sameDegree = requestee.enrollment === requester.enrollment
-    } yield (requestee, sameDegree.getOrElse(false))
+    val candidates = for {
+      requester <- filterValidOnly(idFilter(requesterId))
+      partner   <- tableQuery.filter(_.campusId.toLowerCase === campusId)
+      sameDegree = partner.enrollment === requester.enrollment
+      mutual     = labworkApplicationDao.friendsOf(partner.id, labwork).filter(_.id === requesterId).exists
+    } yield (partner, sameDegree.getOrElse(false), mutual)
 
-    val friends = for {
-      b       <- buddy
-      friends <- labworkApplicationDao.friendsOf(b._1.id, labwork)
-    } yield friends
-
-    val action = for {
-      b <- buddy.result
-      f <- friends.result
-    } yield {
-      val optRequestee  = b.headOption.map(_._1.toUniqueEntity)
-      val optSameDegree = b.map(_._2).reduceOption(_ && _)
-      val friends       = f.exists(_.id == requesterId)
-
-      (optRequestee, optSameDegree) match {
-        case (Some(requestee), Some(sameDegree)) =>
-          if (sameDegree)
-            if (friends) Allowed(requestee) else Almost(requestee)
-          else
-            Denied(requestee)
-        case _ => NotExisting(requesteeSystemId)
-      }
+    db.run(candidates.take(2).result).map {
+      case Seq((partner, sameDegree, mutual)) if partner.invalidated.isEmpty && partner.status == StudentStatus =>
+        if (!sameDegree) Denied(partner.toUniqueEntity)
+        else if (mutual) Allowed(partner.toUniqueEntity)
+        else Almost(partner.toUniqueEntity)
+      case _ => NotExisting(requesteeCampusId)
     }
-
-    db.run(action)
   }
 
   protected override def shouldUpdate(
       existing: UserDb,
       toUpdate: UserDb
   ): Boolean = {
-    existing.systemId == toUpdate.systemId
+    existing.campusId.equalsIgnoreCase(toUpdate.campusId)
   }
 
   protected override def existsQuery(
       entity: UserDb
   ): Query[UserTable, UserDb, Seq] = {
-    filterBy(List(systemIdFilter(entity.systemId)))
+    filterBy(List(UserDao.campusIdFilter(entity.campusId)))
   }
 
   protected override def toUniqueEntity(
@@ -353,9 +292,8 @@ final class UserDaoImpl @Inject() (
         .on(_.enrollment === _.id)
         .result
         .map(_.map {
-          case (s, Some(d)) =>
+          case (s, Some(d)) if s.status == StudentStatus =>
             StudentAtom(
-              s.systemId,
               s.campusId,
               s.lastname,
               s.firstname,
@@ -364,7 +302,7 @@ final class UserDaoImpl @Inject() (
               d.toUniqueEntity,
               s.id
             )
-          case (dbUser, None) => dbUser.toUniqueEntity
+          case (dbUser, _) => dbUser.toUniqueEntity
         })
     )
   }

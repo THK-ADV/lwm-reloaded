@@ -4,13 +4,15 @@ import scala.util.Failure
 import scala.util.Success
 import scala.util.Try
 
-sealed trait LdapUserStatus {
+sealed trait UserStatus {
   def label: String
+
+  def isStaff: Boolean = this != UserStatus.StudentStatus
 }
 
-object LdapUserStatus {
+object UserStatus {
 
-  def apply(label: String): Try[LdapUserStatus] =
+  def apply(label: String): Try[UserStatus] =
     label match {
       case EmployeeStatus.label => Success(EmployeeStatus)
       case LecturerStatus.label => Success(LecturerStatus)
@@ -23,15 +25,15 @@ object LdapUserStatus {
         )
     }
 
-  case object EmployeeStatus extends LdapUserStatus {
+  case object EmployeeStatus extends UserStatus {
     override val label = "employee"
   }
 
-  case object LecturerStatus extends LdapUserStatus {
+  case object LecturerStatus extends UserStatus {
     override val label = "lecturer"
   }
 
-  case object StudentStatus extends LdapUserStatus {
+  case object StudentStatus extends UserStatus {
     override val label = "student"
   }
 }

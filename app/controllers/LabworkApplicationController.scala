@@ -80,7 +80,7 @@ final class LabworkApplicationController @Inject() (
           Unauthorized(
             Json.obj(
               "status"  -> "KO",
-              "message" -> s"${request.systemId.getOrElse("")} is unauthorized for the current action"
+              "message" -> s"${request.campusId.getOrElse("")} is unauthorized for the current action"
             )
           )
         )

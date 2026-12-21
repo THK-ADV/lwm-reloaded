@@ -1,9 +1,7 @@
 package base
 
-import auth.KeycloakRealm
 import org.apache.pekko.stream.Materializer
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
-import play.api.inject.bind
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.inject.guice.GuiceableModule
 
@@ -18,17 +16,14 @@ trait LwmFakeApplication {
     new GuiceApplicationBuilder()
       .loadConfig(ApplicationConfig.withDatabase(TestPostgres.freshDatabase()))
       .configure(
-        "lwm.backup.path"                    -> "",
-        "lwm.backup.localTime"               -> "",
-        "lwm.blacklist.localTime"            -> "",
-        "lwm.semester.localTime"             -> "",
-        "keycloak.api.baseUrl"               -> "https://auth.example.invalid",
-        "keycloak.api.realm"                 -> "test",
-        "keycloak.api.admin-cli.clientId"    -> "test",
-        "keycloak.api.admin-cli.clintSecret" -> ""
-      )
-      .overrides(
-        bind(classOf[KeycloakRealm]).toInstance(KeycloakRealm("https://auth.example.invalid", "test"))
+        "lwm.backup.path"         -> "",
+        "lwm.backup.localTime"    -> "",
+        "lwm.blacklist.localTime" -> "",
+        "lwm.semester.localTime"  -> "",
+        "keycloak.authUrl"        -> "https://auth.example.invalid/auth",
+        "keycloak.realm"          -> "test",
+        "keycloak.clientId"       -> "lwm-backend",
+        "keycloak.clientSecret"   -> ""
       )
       .overrides(bindings*)
       .build()

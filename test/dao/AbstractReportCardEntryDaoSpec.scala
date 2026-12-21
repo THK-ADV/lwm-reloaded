@@ -19,7 +19,7 @@ final class AbstractReportCardEntryDaoSpec
   import utils.date.DateTimeOps._
 
   private lazy val privateLabs     = populateLabworks(20)(semesters, courses, degrees)
-  private lazy val privateStudents = populateStudents(100)(degrees)
+  private lazy val privateStudents = populateStudents(100, prefix = "extra-")(degrees)
 
   protected override def name: String = "reportCardEntry"
 

@@ -23,22 +23,24 @@ class AuthorityAction @Inject() (authorityDao: AuthorityDao)(implicit val execut
 
   protected override def refine[A](request: IdRequest[A]): Future[Either[Result, AuthRequest[A]]] =
     authorityDao
-      .currentUser(request.systemId)
+      .currentUser(request.campusId)
       .map {
+        case Some(user) if request.userToken.exists(t => user.isStaff != t.profile.status.isStaff) =>
+          Left(Conflict(Json.obj("status" -> "KO", "message" -> "CampusID profile changed")))
         case Some(user) => Right(AuthRequest(request.withCurrentUser(user), user))
         case None       =>
           Left(
             Conflict(
               Json.obj(
                 "status"  -> "KO",
-                "message" -> s"no user found with systemId ${request.systemId}"
+                "message" -> s"no user found with campusId ${request.campusId}"
               )
             )
           )
       }
       .recover {
-        case AuthorityDao.InvalidatedUser =>
-          Left(Forbidden(Json.obj("status" -> "KO", "message" -> AuthorityDao.InvalidatedUser.getMessage)))
+        case denied: AuthorityDao.AccountDenied =>
+          Left(Forbidden(Json.obj("status" -> "KO", "message" -> denied.getMessage)))
         case t => Left(error(ResultOps.clientMessage(t)))
       }
 

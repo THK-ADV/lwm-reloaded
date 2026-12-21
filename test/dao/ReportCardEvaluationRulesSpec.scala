@@ -218,7 +218,7 @@ final class ReportCardEvaluationRulesSpec extends PostgresDbSpec {
         Json.obj(
           "student" -> Json.obj(
             "id"        -> student.id,
-            "systemId"  -> student.systemId,
+            "campusId"  -> student.campusId,
             "lastname"  -> student.lastname,
             "firstname" -> student.firstname
           ),

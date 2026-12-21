@@ -43,7 +43,12 @@ final class ReportCardEvaluationController @Inject() (
         rows <- whenNonEmpty(evaluationDao.graduates(course, labwork))(() => "no graduates found")
         token = request.userToken if token.isDefined
       } yield toResult(
-        ExaminationOfficeExport.createSheet(rows.map(_._2), rows.head._1, token.get.firstName, token.get.lastName)
+        ExaminationOfficeExport.createSheet(
+          rows.map(_._2),
+          rows.head._1,
+          token.get.profile.firstname,
+          token.get.profile.lastname
+        )
       )
     }
 

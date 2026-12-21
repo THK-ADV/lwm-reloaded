@@ -55,12 +55,9 @@ class UserSyncController @Inject() (
   /** Answers as soon as the sync has started, because it takes a while for all users. */
   def syncAll =
     contextFrom(Update).asyncAction(log { _ =>
-      userDao
-        .get(atomic = false)
-        .map(syncService.fetchAndUpdateUsers)
-        .jsonResult { _ =>
-          Ok("sync started")
-        }
+      syncService.startSync().jsonResult { _ =>
+        Ok("sync started")
+      }
     })
 
   protected override def contextFrom = {

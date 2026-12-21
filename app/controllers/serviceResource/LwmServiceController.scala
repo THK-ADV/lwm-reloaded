@@ -71,8 +71,8 @@ final class LwmServiceController @Inject() (
     contextFrom(Update).asyncAction { request =>
       (for {
         json   <- Future.fromTry(unwrap(request))
-        origin <- Future.fromTry(asTry(string(json.\("origin"))))
-        drop   <- Future.fromTry(asTry(string(json.\("drop"))))
+        origin <- Future.fromTry(asTry((json \ "origin").validate[UUID]))
+        drop   <- Future.fromTry(asTry((json \ "drop").validate[UUID]))
         res    <- serviceDao.mergeUser(origin, drop)
       } yield res).jsonResult
     }

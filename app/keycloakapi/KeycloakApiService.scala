@@ -20,16 +20,16 @@ class KeycloakApiService @Inject() (
     private implicit val ctx: ExecutionContext
 ) {
   private def authUrl =
-    s"${config.keycloakBaseUrl}/auth/realms/master/protocol/openid-connect/token"
+    s"${config.realm.url}/protocol/openid-connect/token"
 
   private def usersUrl =
-    s"${config.keycloakBaseUrl}/auth/admin/realms/${config.realm}/users"
+    config.realm.usersUrl
 
   private def authPayload =
     Map(
       "grant_type"    -> "client_credentials",
-      "client_secret" -> config.adminCliClientSecret,
-      "client_id"     -> config.adminCliClientId
+      "client_secret" -> config.clientSecret,
+      "client_id"     -> config.clientId
     )
 
   def parseBearerToken(js: JsValue): Future[String] =
@@ -44,28 +44,25 @@ class KeycloakApiService @Inject() (
     js.validate[List[KeycloakUser]]
 
   def authenticate: Future[String] =
-    ws
-      .url(authUrl)
-      .withHttpHeaders(
-        "Accept"       -> "application/json",
-        "Content-Type" -> "application/x-www-form-urlencoded"
-      )
-      .post(authPayload)
-      .flatMap(r => parseBearerToken(r.json))
-
-  def fetchUser[A](user: A)(username: A => String): Future[(A, JsResult[KeycloakUser])] = {
-    def go(token: String) =
-      ws.url(usersUrl)
+    if (config.clientSecret.isEmpty) Future.failed(new IllegalStateException("Keycloak sync is not configured"))
+    else
+      ws
+        .url(authUrl)
         .withHttpHeaders(
-          "Authorization" -> token,
-          "Content-Type"  -> "application/json"
+          "Accept"       -> "application/json",
+          "Content-Type" -> "application/x-www-form-urlencoded"
         )
-        .withQueryStringParameters("username" -> username(user))
-        .get()
-        .map(r => (user, takeFirst(parseKeycloakUser(r.json))))
+        .post(authPayload)
+        .flatMap(r => parseBearerToken(r.json))
 
-    authenticate.flatMap(go)
-  }
+  def fetchUser(campusId: String): Future[JsResult[KeycloakUser]] =
+    authenticate.flatMap { token =>
+      ws.url(usersUrl)
+        .withHttpHeaders("Authorization" -> token)
+        .withQueryStringParameters("username" -> campusId, "exact" -> "true")
+        .get()
+        .map(r => takeFirst(parseKeycloakUser(r.json)))
+    }
 
   private def takeFirst(
       users: JsResult[List[KeycloakUser]]

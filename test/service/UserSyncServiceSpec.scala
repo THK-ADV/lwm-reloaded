@@ -7,11 +7,13 @@ import scala.concurrent.duration.DurationInt
 import scala.concurrent.ExecutionContext.Implicits.{ global => ec }
 import scala.concurrent.Future
 
+import auth.KeycloakRealm
 import base.PostgresDbSpec
+import database.helper.UserStatus.LecturerStatus
 import dao.DegreeDao
 import dao.UserDao
-import database.helper.LdapUserStatus.EmployeeStatus
-import database.helper.LdapUserStatus.StudentStatus
+import database.helper.UserStatus.EmployeeStatus
+import database.helper.UserStatus.StudentStatus
 import database.DegreeDb
 import database.DegreeTable
 import database.UserDb
@@ -42,14 +44,17 @@ class UserSyncServiceSpec extends PostgresDbSpec {
 
   /** Stands in for Keycloak and records how many users are fetched at the same time. */
   private class FakeKeycloak(respond: String => Future[JsResult[KeycloakUser]])
-      extends KeycloakApiService(KeycloakApiConfig("", "", "", ""), app.injector.instanceOf(classOf[WSClient]), ec) {
+      extends KeycloakApiService(
+        KeycloakApiConfig(KeycloakRealm("", "", ""), "", ""),
+        app.injector.instanceOf(classOf[WSClient]),
+        ec
+      ) {
     private val running = new AtomicInteger
     val mostAtOnce      = new AtomicInteger
 
-    override def fetchUser[A](user: A)(username: A => String): Future[(A, JsResult[KeycloakUser])] = {
+    override def fetchUser(campusId: String): Future[JsResult[KeycloakUser]] = {
       mostAtOnce.accumulateAndGet(running.incrementAndGet(), math.max)
-      delayed(20.millis)(respond(username(user)))(using app.actorSystem)
-        .map(user -> _)
+      delayed(20.millis)(respond(campusId))(using app.actorSystem)
         .andThen(_ => running.decrementAndGet())
     }
   }
@@ -58,114 +63,129 @@ class UserSyncServiceSpec extends PostgresDbSpec {
     new UserSyncService(keycloak, userDao, app.injector.instanceOf(classOf[DegreeDao]), ec, materializer)
 
   "A UserSyncServiceSpec" should {
-    "update an existing student by its keycloak representation" in {
-      val enrollment = UUID.randomUUID()
-      val stu        = Student("lec", "cid1", "sl1", "sf1", "se1", "sr1", enrollment)
-      val k1         = KeycloakUser(
-        "kf1",
-        "kl1",
-        "ke1",
-        "lec",
-        "cid2",
-        Some("D1"),
-        Some("kr1")
+    "keep unlinked accounts readable but out of login, CampusID selection and Keycloak synchronization" in {
+      val old      = UserDb("???", "Last", "First", "mail", EmployeeStatus, None, None)
+      val keycloak = new FakeKeycloak(_ => Future.failed(new AssertionError("unexpected lookup")))
+      val sync     = syncWith(keycloak)
+      runAsyncSequence(
+        TableQuery[UserTable].forceInsertAll(List(old, old.copy(id = UUID.randomUUID)))
       )
-      val res =
-        service.update(stu, JsSuccess(k1))(_ => Some(enrollment))
-      val user = res.value.asInstanceOf[Student]
-      user.id shouldBe stu.id
-      user.systemId shouldBe stu.systemId
-      user.firstname shouldBe k1.firstname
-      user.lastname shouldBe k1.lastname
-      user.email shouldBe k1.email
-      user.registrationId shouldBe k1.registrationId.value
-      user.enrollment shouldBe enrollment
+      runAsync(sql"""select count(*) from "USERS" where "CAMPUS_ID" is null""".as[Int].head)(_ shouldBe 2)
+      async(userDao.getSingle(old.id, atomic = false))(_.value shouldBe old.toUniqueEntity)
+      async(userDao.authorityDao.currentUser("???"))(_ shouldBe None)
+      val incomplete = old.copy(id = UUID.randomUUID, status = StudentStatus)
+      runAsyncSequence(TableQuery[UserTable].forceInsert(incomplete))
+      val accounts = userDao.syncAccounts().futureValue
+      accounts shouldBe empty
+      async(sync.fetchAndUpdateUsers(accounts))(_ shouldBe UserSyncService.Summary(0, 0))
+      async(sync.fetchUpdatedUser(old.toUniqueEntity).failed)(_ shouldBe an[IllegalArgumentException])
+      keycloak.mostAtOnce.get shouldBe 0
+
+      val fresh = old.copy(campusId = "new-cid", id = UUID.randomUUID)
+      runAsyncSequence(TableQuery[UserTable].forceInsert(fresh))
+      userDao.syncAccounts().futureValue shouldBe Seq(fresh.id -> fresh.campusId)
+      async(userDao.getByCampusIds(Seq("???", "NEW-CID")))(_ shouldBe Seq(fresh.toUniqueEntity))
     }
 
-    "update an existing employee by its keycloak representation" in {
-      val emp  = Employee("e1", "cid1", "el1", "ef1", "ee1", UUID.randomUUID())
-      val k1   = KeycloakUser("kf1", "kl1", "ke1", "e1", "cid1", None, None)
-      val res  = service.update(emp, JsSuccess(k1))(_ => None)
-      val user = res.value.asInstanceOf[Employee]
-      user.id shouldBe emp.id
-      user.systemId shouldBe emp.systemId
-      user.firstname shouldBe k1.firstname
-      user.lastname shouldBe k1.lastname
-      user.email shouldBe k1.email
+    "reject an unconfigured batch before accepting the job" in {
+      async(service.startSync().failed)(_ shouldBe an[IllegalStateException])
     }
 
-    "update an existing lecturer by its keycloak representation" in {
-      val lec  = Lecturer("l1", "cid1", "ll1", "lf1", "le1", UUID.randomUUID())
-      val k1   = KeycloakUser("kf1", "kl1", "ke1", "l1", "cid1", None, None)
-      val res  = service.update(lec, JsSuccess(k1))(_ => None)
-      val user = res.value.asInstanceOf[Lecturer]
-      user.id shouldBe lec.id
-      user.systemId shouldBe lec.systemId
-      user.firstname shouldBe k1.firstname
-      user.lastname shouldBe k1.lastname
-      user.email shouldBe k1.email
-    }
-
-    "not update an existing user if there is an id miss match" in {
-      val s1  = Employee("e1", "cid1", "el1", "ef1", "ee1", UUID.randomUUID())
-      val k1  = KeycloakUser("kf1", "kl1", "ke1", "k1", "cid1", None, None)
-      val res = service.update(s1, JsSuccess(k1))(_ => None)
-      res.left.value.startsWith("user miss match") shouldBe true
-    }
-
-    "not update an existing user if there is a parsing error" in {
-      val user = Employee("e1", "cid1", "el1", "ef1", "ee1", UUID.randomUUID())
-      val res  =
-        service.update(user, JsError("parsing error"))(_ => None)
-      res.left.value.contains("parsing error") shouldBe true
-    }
-
-    "not update an existing student if the enrollment is unknown" in {
-      val enrollment = UUID.randomUUID()
-      val stu        = Student("lec", "cid1", "sl1", "sf1", "se1", "sr1", enrollment)
-      val k1         = KeycloakUser(
-        "kf1",
-        "kl1",
-        "ke1",
-        "lec",
-        "cid1",
-        Some("D1"),
-        Some("kr1")
+    "update a student by CampusID and keep the original CampusID and UUID" in {
+      val stu    = Student("Cid1", "last", "first", "mail", "1", UUID.randomUUID())
+      val latest = KeycloakUser("kf1", "kl1", "ke1", "cid1", StudentStatus, List("MIB"), Some("002"))
+      val user   = service.update(stu.id, stu.campusId, JsSuccess(latest))(Map("mi" -> degree.id)).toUniqueEntity
+      user shouldBe stu.copy(
+        firstname = "kf1",
+        lastname = "kl1",
+        email = "ke1",
+        registrationId = "002",
+        enrollment = degree.id
       )
-      val res =
-        service.update(stu, JsSuccess(k1))(_ => None)
-      res.left.value shouldBe "no degree found for D1"
     }
 
-    "not update an existing student if enrollment or registrationId is missing" in {
-      val enrollment = UUID.randomUUID()
-      val stu        = Student("lec", "cid1", "sl1", "sf1", "se1", "sr1", enrollment)
-      val k1         = KeycloakUser("kf1", "kl1", "ke1", "lec", "cid1", None, None)
-      val res        =
-        service.update(stu, JsSuccess(k1))(_ => Some(enrollment))
-      res.left.value shouldBe "student must have a registration id and an enrollment"
+    "apply both employee and professor profiles and ignore student attributes for staff" in {
+      val employee = Employee("cid1", "last", "first", "mail", UUID.randomUUID())
+      val latest   = KeycloakUser("new", "name", "email", "cid1", EmployeeStatus, Nil, None)
+      service.update(employee.id, employee.campusId, JsSuccess(latest))(Map.empty).toUniqueEntity shouldBe
+        employee.copy(firstname = "new", lastname = "name", email = "email")
+      service
+        .update(employee.id, employee.campusId, JsSuccess(latest.copy(status = LecturerStatus)))(Map.empty)
+        .toUniqueEntity shouldBe
+        Lecturer("cid1", "name", "new", "email", employee.id)
+    }
+
+    "reject mismatched CampusIDs and invalid responses" in {
+      val user  = Employee("cid1", "last", "first", "mail", UUID.randomUUID())
+      val other = KeycloakUser("first", "last", "mail", "gm", EmployeeStatus, Nil, None)
+      an[IllegalArgumentException] should be thrownBy service.update(user.id, user.campusId, JsSuccess(other))(
+        Map.empty
+      )
+      an[IllegalArgumentException] should be thrownBy service.update(user.id, user.campusId, JsError("parsing error"))(
+        Map.empty
+      )
+    }
+
+    "use Sonstiges for an unknown program, and reject missing student numbers" in {
+      val student = Student("cid", "last", "first", "mail", "1", UUID.randomUUID())
+      val latest  = KeycloakUser("first", "last", "mail", "cid", StudentStatus, List("D1"), Some("2"))
+      val ids     = Map("sonstiges" -> degree.id)
+      service.update(student.id, student.campusId, JsSuccess(latest))(ids).enrollment shouldBe Some(degree.id)
+      an[IllegalArgumentException] should be thrownBy service.update(
+        student.id,
+        student.campusId,
+        JsSuccess(latest.copy(registrationId = None))
+      )(ids)
+    }
+
+    "accept only supported bachelor abbreviations during sync even when other LWM degrees exist" in {
+      val catalog = List("ai", "mi", "itm", "wi", "em", "ti", "vb", "mim", "ds", "sonstiges")
+        .map(code => code -> UUID.randomUUID())
+        .toMap
+      val id                       = UUID.randomUUID()
+      def enrollment(code: String) = {
+        val profile = KeycloakUser("First", "Last", "mail", "cid", StudentStatus, List(code), Some("001"))
+        service.update(id, "cid", JsSuccess(profile))(catalog).enrollment
+      }
+
+      for (
+        (code, expected) <- List(
+          "INF" -> "ai",
+          "AI"  -> "ai",
+          "Mi"  -> "mi",
+          "ITM" -> "itm",
+          "WI"  -> "wi",
+          "MIM" -> "mim",
+          "DSS" -> "ds"
+        )
+      ) {
+        withClue(code)(enrollment(code) shouldBe Some(catalog(expected)))
+      }
+      for (code <- List("ING", "EM", "TI", "VB", "WIV")) {
+        withClue(code)(enrollment(code) shouldBe Some(catalog("sonstiges")))
+      }
     }
 
     "update all users with few requests at once and continue after a failure" in {
       val students = (0 until 20).toList.map { i =>
-        UserDb(s"stu$i", "cid", "last", "first", "mail", StudentStatus, Some("1"), Some(degree.id))
+        UserDb(s"cid$i", "last", "first", "mail", StudentStatus, Some("1"), Some(degree.id))
       }
       val keycloak = new FakeKeycloak({
-        case "stu3" => Future.failed(new Throwable("timeout"))
-        case "stu4" => Future.successful(JsError("no user"))
+        case "cid3" => Future.failed(new Throwable("timeout"))
+        case "cid4" => Future.successful(JsError("no user"))
         case id     =>
           Future.successful(
-            JsSuccess(KeycloakUser("new first", "new last", "new mail", id, "cid", Some("mi"), Some("2")))
+            JsSuccess(KeycloakUser("new first", "new last", "new mail", id, StudentStatus, List("MIB"), Some("2")))
           )
       })
       runAsyncSequence(TableQuery[UserTable] ++= students)
 
-      val users = students.map(_.toUniqueEntity)
+      val users = students.map(s => s.id -> s.campusId)
       async(syncWith(keycloak).fetchAndUpdateUsers(users))(_ shouldBe UserSyncService.Summary(updated = 18, failed = 2))
 
       keycloak.mostAtOnce.get should ((be > 1).and(be <= 4))
       runAsync(TableQuery[UserTable].filter(_.id.inSet(students.map(_.id))).result) { stored =>
-        val (failed, updated) = stored.partition(u => Set("stu3", "stu4").contains(u.systemId))
+        val (failed, updated) = stored.partition(u => Set("cid3", "cid4").contains(u.campusId))
         failed.map(_.lastname).toSet shouldBe Set("last")
         updated.map(u => (u.lastname, u.registrationId.value)).toSet shouldBe Set(("new last", "2"))
         updated.flatMap(_.enrollment).toSet shouldBe Set(degree.id)
@@ -173,9 +193,9 @@ class UserSyncServiceSpec extends PostgresDbSpec {
     }
 
     "only preview the changes of a single user" in {
-      val employee = UserDb("emp", "cid", "last", "first", "mail", EmployeeStatus, None, None)
+      val employee = UserDb("cid", "last", "first", "mail", EmployeeStatus, None, None)
       val keycloak = new FakeKeycloak(id =>
-        Future.successful(JsSuccess(KeycloakUser("first", "new last", "mail", id, "cid", None, None)))
+        Future.successful(JsSuccess(KeycloakUser("first", "new last", "mail", id, EmployeeStatus, Nil, None)))
       )
       runAsyncSequence(TableQuery[UserTable] += employee)
 

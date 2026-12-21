@@ -149,15 +149,15 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
     """.as[RawJson].head)
   }
 
-  /** Ids of everyone with a report card, to resolve the GMIDs of a batch update. */
+  /** Ids of everyone with a report card, to resolve the CampusIDs of a batch update. */
   def studentsOf(course: UUID, labwork: UUID): Future[RawJson] = {
     import database.LwmPostgresProfile.api._
     import JsonSql._
 
     db.run(sql"""
-      select coalesce(json_agg(json_build_object('id', u."ID", 'systemId', u."SYSTEM_ID")), '[]')
+      select coalesce(json_agg(json_build_object('id', u."ID", 'campusId', u."CAMPUS_ID")), '[]')
       from "USERS" u
-      where u."ID" in (
+      where u."INVALIDATED" is null and u."CAMPUS_ID" not in ('', '???') and u."ID" in (
         select r."STUDENT" from "REPORT_CARD_ENTRY" r
         join "LABWORK" l on l."ID" = r."LABWORK"
         where r."LABWORK" = $labwork and l."COURSE" = $course and r."INVALIDATED" is null
@@ -239,7 +239,7 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
       GetResult(using r => (r.<<, ReportCardSummary(r.<<, r.<<, r.<<, r.<<, r.<<, r.<<, r.<<)))
 
     db.run(sql"""
-      select l."LABEL", u."SYSTEM_ID", u."LASTNAME", u."FIRSTNAME", coalesce(u."REGISTRATION_ID", ''),
+      select l."LABEL", coalesce(u."CAMPUS_ID", ''), u."LASTNAME", u."FIRSTNAME", coalesce(u."REGISTRATION_ID", ''),
         count(*) filter (where ${ReportCardEntryType.Attendance.entryType} = any(passed)),
         count(*) filter (where ${ReportCardEntryType.Certificate.entryType} = any(passed)),
         coalesce(sum(points) filter (where ${ReportCardEntryType.Bonus.entryType} = any(types)), 0)

@@ -1,5 +1,6 @@
 package dao
 
+import java.sql.Timestamp
 import java.util.UUID
 import javax.inject.Inject
 
@@ -9,11 +10,11 @@ import scala.concurrent.Future
 import dao.helper.JsonSql
 import dao.helper.TableFilter
 import database._
+import database.helper.UserStatus.StudentStatus
 import models._
 import security.CurrentUser
 import security.Grant
 import security.LWMRole._
-import slick.dbio.Effect
 import slick.jdbc.PostgresProfile.api._
 
 object AuthorityDao extends TableFilter[AuthorityTable] {
@@ -29,7 +30,11 @@ object AuthorityDao extends TableFilter[AuthorityTable] {
        |  'course', case when c."ID" is not null then
        |    json_build_object('id', c."ID", 'abbreviation', c."ABBREVIATION") end))""".stripMargin
 
-  case object InvalidatedUser extends Exception("user account is inactive")
+  sealed abstract class AccountDenied(message: String) extends Exception(message)
+  case object InvalidatedUser                          extends AccountDenied("user account is inactive")
+  case object AmbiguousUser                            extends AccountDenied("ambiguous CampusID")
+
+  case object MissingAccess extends AccountDenied("no active basic role")
 
   // Older installations can contain basic roles assigned through a course. Ignore them on every read.
   private val activeGrants =
@@ -43,11 +48,16 @@ object AuthorityDao extends TableFilter[AuthorityTable] {
 
   private[dao] val validGrants = s"$activeGrants and $validScope"
 
+  // Legacy sync could change STATUS without replacing the old basic role.
+  private val matchesStatus =
+    s"""(r."LABEL" <> '${EmployeeRole.label}' or u."STATUS" in ${UserDao.staffStatuses})
+       |and (r."LABEL" <> '${StudentRole.label}' or u."STATUS" = '${StudentStatus.label}')""".stripMargin
+
   private val validAuthorities =
     s"""from $validGrants
        |join "USERS" u on u."ID" = a."USER"
        |left join "COURSES" c on c."ID" = a."COURSE"
-       |where u."INVALIDATED" is null""".stripMargin
+       |where u."INVALIDATED" is null and $matchesStatus""".stripMargin
 }
 
 trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
@@ -59,14 +69,21 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
 
   protected def roleDao: RoleDao
 
-  def createBasicAuthorityFor(
-      user: UserDb
-  ): DBIOAction[AuthorityDb, NoStream, Effect.Read & Effect.Read & Effect.Write & Effect.Transactional] = {
-    for {
-      baseRole <- roleDao.byUserStatusQuery(user.status) if baseRole.isDefined
-      baseAuth = AuthorityDb(user.id, baseRole.get.id)
-      created <- createQuery(baseAuth)
-    } yield created
+  def createBasicAuthorityFor(user: UserDb): DBIO[AuthorityDb] = {
+    import JsonSql._
+    val id    = UUID.randomUUID
+    val label = roleDao.roleOf(user.status).label
+    sql"""
+      insert into "AUTHORITIES" ("ID", "USER", "ROLE", "LAST_MODIFIED")
+      select $id, ${user.id}, r."ID", now() from "ROLES" r
+      where r."LABEL" = $label and r."INVALIDATED" is null and not exists (
+        select from "AUTHORITIES" a where a."USER" = ${user.id} and a."ROLE" = r."ID" and a."INVALIDATED" is null
+      )
+      returning "ROLE", "LAST_MODIFIED"
+    """.as[(UUID, Timestamp)].headOption.map {
+      case Some((role, modified)) => AuthorityDb(user.id, role, lastModified = modified, id = id)
+      case None                   => throw new IllegalStateException(s"Missing or duplicate basic role for user ${user.id}")
+    }
   }
 
   def deleteFromCourse(course: UUID, id: UUID): Future[AuthorityDb] = {
@@ -95,31 +112,55 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     } yield created).transactionally
   }
 
-  /**
-   * The user with the given system id and their valid roles. System ids are compared case-insensitively and are not
-   * unique. Should several records match, user and roles come from one of them: active accounts first, then those with a
-   * role, the exact match and the lowest id. Validate the scope only after selecting the account so that ignoring
-   * malformed grants cannot switch identities. Only unknown users return `None` and trigger registration.
-   * Inactive accounts fail with `InvalidatedUser`. Active accounts without valid grants have no permissions.
-   */
-  def currentUser(systemId: String): Future[Option[CurrentUser]] = {
+  /** Only replace an existing active basic grant. Never restore revoked access or touch admin and course roles. */
+  def syncBasicAuthority(user: UserDb): DBIO[Int] = {
+    import JsonSql._
+    val label = roleDao.roleOf(user.status).label
+    // Keep an already matching grant first. Retire extra legacy grants without reactivating revoked ones.
+    sqlu"""
+      with basic as (
+        select a."ID", r."LABEL", row_number() over (order by (r."LABEL" = $label) desc, a."ID") as pos
+        from "AUTHORITIES" a join "ROLES" r on r."ID" = a."ROLE"
+        where a."USER" = ${user.id} and a."COURSE" is null and a."INVALIDATED" is null
+          and r."INVALIDATED" is null and r."LABEL" in (${StudentRole.label}, ${EmployeeRole.label})
+      )
+      update "AUTHORITIES" a set "LAST_MODIFIED" = now(),
+        "ROLE" = case when b.pos = 1 then
+          (select "ID" from "ROLES" where "LABEL" = $label and "INVALIDATED" is null) else a."ROLE" end,
+        "INVALIDATED" = case when b.pos > 1 then now() end
+      from basic b where a."ID" = b."ID" and (b.pos > 1 or b."LABEL" <> $label)
+    """
+  }
+
+  /** validScope permits only student, employee or admin without a course, just like GET /authorities. */
+  private[dao] def loginAuthorities(user: UUID): DBIO[RawJson] = {
+    import JsonSql._
+    import database.LwmPostgresProfile.api._
+    sql"""
+      select json_agg(#$authorityJson) #$validAuthorities and a."USER" = $user
+      having bool_or(a."COURSE" is null)
+    """.as[RawJson].headOption.map(_.getOrElse(throw MissingAccess))
+  }
+
+  /** Only a missing CampusID can register. Never select one of several accounts by its privileges. */
+  def currentUser(campusId: String): Future[Option[CurrentUser]] = {
     import JsonSql._
     import database.LwmPostgresProfile.api._
 
     val query = sql"""
-      select u."ID", u."INVALIDATED" is null as active, u."STATUS" in #${UserDao.staffStatuses},
-        case when #$validScope then r."LABEL" end, a."COURSE"
+      select u."ID", u."INVALIDATED" is null, u."STATUS" in #${UserDao.staffStatuses},
+        case when #$validScope and #$matchesStatus then r."LABEL" end, a."COURSE"
       from "USERS" u
       left join (#$activeGrants) on a."USER" = u."ID"
-      where lower(u."SYSTEM_ID") = lower($systemId)
-      order by active desc, a."ID" is null, u."SYSTEM_ID" = $systemId desc, u."ID"
+      where lower(u."CAMPUS_ID") = lower($campusId)
     """.as[(UUID, Boolean, Boolean, Option[String], Option[UUID])]
 
     db.run(query).map { rows =>
       rows.headOption.map {
-        case (_, false, _, _, _)  => throw InvalidatedUser
-        case (id, _, staff, _, _) =>
-          CurrentUser(id, rows.collect { case (`id`, _, _, Some(role), course) => Grant(role, course) }, staff)
+        case (id, _, _, _, _) if rows.exists(_._1 != id) => throw AmbiguousUser
+        case (_, false, _, _, _)                         => throw InvalidatedUser
+        case (id, _, staff, _, _)                        =>
+          CurrentUser(id, rows.collect { case (_, _, _, Some(role), course) => Grant(role, course) }, staff)
       }
     }
   }

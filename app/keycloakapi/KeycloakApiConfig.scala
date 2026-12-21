@@ -1,8 +1,5 @@
 package keycloakapi
 
-case class KeycloakApiConfig(
-    keycloakBaseUrl: String,
-    realm: String,
-    adminCliClientId: String,
-    adminCliClientSecret: String
-)
+import auth.KeycloakRealm
+
+case class KeycloakApiConfig(realm: KeycloakRealm, clientId: String, clientSecret: String)

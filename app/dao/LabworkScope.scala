@@ -6,7 +6,7 @@ import scala.concurrent.ExecutionContext
 
 import dao.helper.JsonSql._
 import dao.helper.NoEntityFound
-import database.helper.LdapUserStatus.StudentStatus
+import database.helper.UserStatus.StudentStatus
 import database.LwmPostgresProfile.api._
 import slick.jdbc.GetResult
 import utils.Ops.ensure
@@ -48,6 +48,7 @@ object LabworkScope {
         select count(*) from "USERS" u
         where u."ID" = any(${students.toSeq}) and u."ENROLLMENT" = l."DEGREE"
           and u."STATUS" = ${StudentStatus.label} and u."INVALIDATED" is null
+          and u."CAMPUS_ID" not in ('', '???')
       ) = ${students.size}
       from "LABWORK" l where l."ID" = $labwork and l."INVALIDATED" is null
       for no key update

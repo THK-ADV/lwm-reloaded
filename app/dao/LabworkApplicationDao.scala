@@ -20,7 +20,7 @@ import utils.date.DateTimeOps._
 object LabworkApplicationDao {
   private val fields =
     s"""'id', a."ID", 'lastModified', ${JsonSql.lastModified("a")}, 'applicant', ${JsonSql.person("u")}, 'friends', (
-       |  select coalesce(json_agg(json_build_object('id', b."ID", 'systemId', b."SYSTEM_ID")), '[]')
+       |  select coalesce(json_agg(json_build_object('id', b."ID", 'campusId', coalesce(b."CAMPUS_ID", '???'))), '[]')
        |  from "LABWORKAPPLICATION_FRIEND" f join "USERS" b on b."ID" = f."FRIEND"
        |  where f."LABWORKAPPLICATION" = a."ID"
        |)""".stripMargin
@@ -108,9 +108,9 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
       u <- a.userFk
     } yield (u, a.lastModified))
       .sortBy { case (u, _) => (u.lastname, u.firstname) }
-      .map { case (u, lastModified) => (u.systemId, u.lastname, u.firstname, lastModified) }
+      .map { case (u, lastModified) => (u.campusId.getOrElse(""), u.lastname, u.firstname, lastModified) }
       .result
-      .map(_.map { case (systemId, lastname, firstname, at) => Applicant(systemId, lastname, firstname, at.dateTime) })
+      .map(_.map { case (campusId, lastname, firstname, at) => Applicant(campusId, lastname, firstname, at.dateTime) })
 
   protected override def shouldUpdate(existing: LabworkApplicationDb, toUpdate: LabworkApplicationDb): Boolean = {
     existing.applicant == toUpdate.applicant && existing.labwork == toUpdate.labwork

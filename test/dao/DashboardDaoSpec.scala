@@ -8,8 +8,8 @@ import java.util.UUID
 import base.DateGenerator
 import base.PostgresDbSpec
 import database._
-import database.helper.LdapUserStatus
-import database.helper.LdapUserStatus._
+import database.helper.UserStatus
+import database.helper.UserStatus._
 import play.api.libs.json.JsNull
 import play.api.libs.json.JsObject
 import play.api.libs.json.JsValue
@@ -29,8 +29,8 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
   private def semester(label: String, start: LocalDate) =
     SemesterDb(label, label, start.sqlDate, start.plusDays(60).sqlDate, start.plusDays(50).sqlDate)
 
-  private def user(id: String, status: LdapUserStatus, degree: Option[UUID] = None) =
-    UserDb(id, id, s"Last-$id", s"First-$id", s"$id@example.org", status, degree.map(_ => id), degree)
+  private def user(id: String, status: UserStatus, degree: Option[UUID] = None) =
+    UserDb(id, s"Last-$id", s"First-$id", s"$id@example.org", status, degree.map(_ => id), degree)
 
   private val current = semester("current", today.minusDays(30))
   private val past    = semester("past", today.minusDays(200))
@@ -227,13 +227,17 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
       dashboard(stranger, ownEntriesOnly = false)(scheduled(_) shouldBe empty)
     }
 
-    "tell users apart whose system ids differ in case only" in
-      dashboard(twin) { json =>
-        (json \ "user" \ "id").as[UUID] shouldBe twin.id
-        (json \ "labworks").as[List[JsObject]].map(l => (l \ "id").as[UUID]) shouldBe List(foreign.id)
-        (json \ "reportCards").get shouldBe Json.arr()
-        (json \ "evaluationResults").get shouldBe Json.arr()
-      }
+    "use the account UUID even when imported CampusIDs differ in case only" in withLegacyCampusIds {
+      runAsyncSequence(TableQuery[UserTable].forceInsert(twin))
+      try
+        dashboard(twin) { json =>
+          (json \ "user" \ "id").as[UUID] shouldBe twin.id
+          (json \ "labworks").as[List[JsObject]].map(l => (l \ "id").as[UUID]) shouldBe List(foreign.id)
+          (json \ "reportCards").get shouldBe Json.arr()
+          (json \ "evaluationResults").get shouldBe Json.arr()
+        }
+      finally runAsyncSequence(TableQuery[UserTable].filter(_.id === twin.id).delete)
+    }
 
     "fail for unknown users" in
       async(dao.dashboard(UUID.randomUUID, ownEntriesOnly = true).failed)(_ shouldBe a[NoSuchElementException])
@@ -247,7 +251,7 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
 
     DBIO.seq(
       TableQuery[DegreeTable].forceInsertAll(List(degree, other)),
-      TableQuery[UserTable].forceInsertAll(List(student, twin, friend, employee, lecturer, stranger)),
+      TableQuery[UserTable].forceInsertAll(List(student, friend, employee, lecturer, stranger)),
       TableQuery[SemesterTable].forceInsertAll(List(current, past)),
       TableQuery[RoomTable].forceInsertAll(List(room, newRoom)),
       TableQuery[RoleTable].forceInsertAll(List(role, retired)),

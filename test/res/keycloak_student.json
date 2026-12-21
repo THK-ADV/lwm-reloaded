@@ -2,7 +2,7 @@
   {
     "id": "$id",
     "createdTimestamp": 1607092717041,
-    "username": "ravram",
+    "username": "avram",
     "enabled": true,
     "totp": false,
     "emailVerified": false,
@@ -10,20 +10,15 @@
     "lastName": "Avram",
     "email": "foo@foo.com",
     "attributes": {
-      "registrationId": [
+      "campus-affiliation-type": [
+        "student",
+        "member"
+      ],
+      "student-id": [
         "12345678"
       ],
-      "degreeAbbrev": [
-        "MI"
-      ],
-      "systemId": [
-        "inf001"
-      ],
-      "campusId": [
-        "avram"
-      ],
-      "status": [
-        "student"
+      "campus-study-program": [
+        "MIB"
       ]
     },
     "disableableCredentialTypes": [],
