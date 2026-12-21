@@ -8,8 +8,8 @@ import java.util.UUID
 import base.DateGenerator
 import base.PostgresDbSpec
 import database._
-import database.helper.LdapUserStatus
-import database.helper.LdapUserStatus._
+import database.helper.UserStatus
+import database.helper.UserStatus._
 import play.api.libs.json.JsObject
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
@@ -28,8 +28,8 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
   private def semester(label: String, start: LocalDate) =
     SemesterDb(label, label, start.sqlDate, start.plusDays(60).sqlDate, start.plusDays(50).sqlDate)
 
-  private def user(id: String, status: LdapUserStatus, degree: Option[UUID] = None) =
-    UserDb(id, id, s"Last-$id", s"First-$id", s"$id@example.org", status, degree.map(_ => id), degree)
+  private def user(id: String, status: UserStatus, degree: Option[UUID] = None) =
+    UserDb(id, s"Last-$id", s"First-$id", s"$id@example.org", status, degree.map(_ => id), degree)
 
   private val current = semester("current", today.minusDays(30))
   private val past    = semester("past", today.minusDays(200))
@@ -144,7 +144,7 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
         json shouldBe Json.obj(
           "user" -> Json.obj(
             "id"         -> newcomer.id,
-            "systemId"   -> "newcomer",
+            "campusId"   -> "newcomer",
             "lastname"   -> "Last-newcomer",
             "firstname"  -> "First-newcomer",
             "email"      -> "newcomer@example.org",

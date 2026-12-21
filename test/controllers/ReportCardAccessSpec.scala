@@ -31,8 +31,8 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
 
   private val manager  = employees(1)
   private val admin    = employees(2)
-  private val owner    = students.head.copy(systemId = "owner")
-  private val stranger = students(1).copy(systemId = "stranger")
+  private val owner    = students.head.copy(campusId = "cid-owner")
+  private val stranger = students(1).copy(campusId = "cid-stranger")
 
   private val myCard      = card(mine)
   private val foreignCard = card(foreign)
@@ -57,7 +57,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
 
   // The group of a third labwork, which the stranger shares with another student.
   private val shared        = LabworkDb("shared", "", mine.semester, mine.course, mine.degree)
-  private val mate          = students(2).copy(systemId = "mate")
+  private val mate          = students(2).copy(campusId = "cid-mate")
   private val group         = GroupDb("A", shared.id, Set.empty)
   private val strangersCard = card(shared).copy(student = stranger.id)
   private val element       = AssignmentEntryDb(shared.id, 0, "Aufgabe 1", Set.empty, 1)
@@ -65,7 +65,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
   private def role(role: LWMRole) = roles.find(_.label == role.label).get.id
 
   private def send(user: UserDb, method: String, uri: String, body: Option[JsValue] = None): Future[Result] = {
-    val request = FakeRequest(method, uri).withHeaders("X-User" -> user.systemId)
+    val request = FakeRequest(method, uri).withHeaders("X-User" -> user.campusId, "X-Status" -> user.status.label)
     body.fold(route(app, request).get)(json => route(app, request.withJsonBody(json)).get)
   }
 

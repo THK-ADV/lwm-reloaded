@@ -38,7 +38,7 @@ class AuthorityActionSpec
       when(authDaoMock.currentUser(anyString)).thenReturn(Future.successful(Some(user)))
 
       val result = authAction.invokeBlock(
-        IdRequest(FakeRequest(), "systemId value"),
+        IdRequest(FakeRequest(), "campusId value"),
         (r: AuthRequest[?]) => {
           r.user mustBe user
           r.currentUser mustBe Some(user)
@@ -50,16 +50,16 @@ class AuthorityActionSpec
     }
 
     "fail with status code 'Conflict' if no authorities are found" in {
-      val systemId = "inf123"
-      when(authDaoMock.currentUser(systemId)).thenReturn(Future.successful(None))
+      val campusId = "inf123"
+      when(authDaoMock.currentUser(campusId)).thenReturn(Future.successful(None))
 
       val result = authAction.invokeBlock(
-        IdRequest(FakeRequest(), systemId),
+        IdRequest(FakeRequest(), campusId),
         (r: AuthRequest[?]) => Future.successful(Results.Conflict)
       )
 
       status(result) mustBe CONFLICT
-      contentAsJson(result) mustBe Json.obj("status" -> "KO", "message" -> s"no user found with systemId $systemId")
+      contentAsJson(result) mustBe Json.obj("status" -> "KO", "message" -> s"no user found with campusId $campusId")
     }
 
     "forbid inactive accounts without triggering registration" in {
@@ -74,7 +74,7 @@ class AuthorityActionSpec
     "omit database details when resolving authorities fails" in {
       when(authDaoMock.currentUser(anyString)).thenReturn(Future.failed(new java.sql.SQLException("private row")))
       val result = authAction.invokeBlock(
-        IdRequest(FakeRequest(), "systemId value"),
+        IdRequest(FakeRequest(), "campusId value"),
         (r: AuthRequest[?]) => Future.successful(Results.Ok)
       )
       status(result) mustBe INTERNAL_SERVER_ERROR
@@ -85,7 +85,7 @@ class AuthorityActionSpec
       when(authDaoMock.currentUser(anyString)).thenReturn(Future.failed(new Throwable("some message")))
 
       val result = authAction.invokeBlock(
-        IdRequest(FakeRequest(), "systemId value"),
+        IdRequest(FakeRequest(), "campusId value"),
         (r: AuthRequest[?]) => Future.successful(Results.Ok)
       )
 

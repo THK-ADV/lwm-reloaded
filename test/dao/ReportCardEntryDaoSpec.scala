@@ -208,7 +208,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
           "labwork"         -> Json.obj("course" -> lab.course),
           "student"         -> Json.obj(
             "id"        -> students.head.id,
-            "systemId"  -> students.head.systemId,
+            "campusId"  -> students.head.campusId,
             "lastname"  -> students.head.lastname,
             "firstname" -> students.head.firstname
           ),
@@ -275,7 +275,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
             "id"     -> note.id,
             "author" -> Json.obj(
               "id"        -> employees.head.id,
-              "systemId"  -> employees.head.systemId,
+              "campusId"  -> employees.head.campusId,
               "lastname"  -> employees.head.lastname,
               "firstname" -> employees.head.firstname
             ),
@@ -300,10 +300,21 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       async(dao.studentsOf(lab.course, lab.id)) { json =>
         Json.parse(json.value).as[Set[JsObject]] shouldBe students
           .take(2)
-          .map(s => Json.obj("id" -> s.id, "systemId" -> s.systemId))
+          .map(s => Json.obj("id" -> s.id, "campusId" -> s.campusId))
           .toSet
       }
       async(dao.studentsOf(otherCourse, lab.id))(_.value shouldBe "[]")
+    }
+
+    "keep historical cards but exclude unlinked students from CampusID batch selection" in {
+      val student = students.head
+      val field   = TableQuery[UserTable].filter(_.id === student.id).map(_.campusId)
+      insertCards(cardOn(day, 8)(student))()
+      runAsyncSequence(field.update(None))
+      try {
+        async(dao.studentsOf(lab.course, lab.id))(_.value shouldBe "[]")
+        async(dao.summaries(lab.course, lab.id))(_.map(_._2.campusId) shouldBe Seq(""))
+      } finally runAsyncSequence(field.update(Some(student.campusId)))
     }
 
     "count cards, attendances and certificates per assignment" in {
@@ -389,7 +400,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
 
       def summary(student: UserDb, attendances: Int, certificates: Int, bonus: Int) =
         lab.label -> ReportCardSummary(
-          student.systemId,
+          student.campusId,
           student.lastname,
           student.firstname,
           student.registrationId.get,

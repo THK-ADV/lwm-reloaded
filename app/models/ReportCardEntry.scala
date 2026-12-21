@@ -32,7 +32,7 @@ case class ReportCardEntryDescription(
 
 /** What a student has achieved in a labwork. */
 case class ReportCardSummary(
-    systemId: String,
+    campusId: String,
     lastname: String,
     firstname: String,
     registrationId: String,

@@ -11,7 +11,6 @@ import controllers.helper.JsonParser
 import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
-import controllers.helper.Secured
 import dao.AuthorityDao
 import logger.AccessLoggingAction.log
 import models.AuthorityProtocol
@@ -28,7 +27,6 @@ final class AuthorityController @Inject() (
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
 ) extends AbstractController(cc)
-    with Secured
     with SecureControllerContext
     with ResultOps
     with RequestOps

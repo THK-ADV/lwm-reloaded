@@ -22,8 +22,9 @@ final class LabworkApplicationControllerSpec extends PostgresDbSpec {
 
   private val applicationDao = app.injector.instanceOf(classOf[LabworkApplicationDao])
 
-  private val degrees               = AbstractDaoSpec.populateDegrees(1)
-  private val lecturer              = AbstractDaoSpec.populateEmployees(1).head.copy(systemId = "lecturer")
+  private val degrees  = AbstractDaoSpec.populateDegrees(1)
+  private val lecturer =
+    AbstractDaoSpec.populateEmployees(1).head.copy(campusId = "cid-lecturer")
   private val List(anna, ben, carl) = AbstractDaoSpec.populateStudents(3)(degrees): @unchecked
   private val semester              = AbstractDaoSpec.populateSemester(1).head
   private val course                = CourseDb("", "", "", lecturer.id, 1)
@@ -62,7 +63,7 @@ final class LabworkApplicationControllerSpec extends PostgresDbSpec {
   }
 
   private def send(method: String, path: String, user: UserDb, body: Option[JsObject] = None) = {
-    val request = FakeRequest(method, path).withHeaders("X-User" -> user.systemId)
+    val request = FakeRequest(method, path).withHeaders("X-User" -> user.campusId, "X-Status" -> user.status.label)
     route(app, body.fold(request.withJsonBody(Json.obj()))(request.withJsonBody(_))).get
   }
 
@@ -103,6 +104,18 @@ final class LabworkApplicationControllerSpec extends PostgresDbSpec {
       status(send(POST, "/labworkApplications", ben, body(carl.id))) shouldBe UNAUTHORIZED
       status(send(POST, "/labworkApplications", ben, body(ben.id))) shouldBe CREATED
       stored(_.map(_._1) should contain theSameElementsAs List(anna.id, ben.id))
+    }
+
+    "reject a partner without a CampusID even if the submitted UUID and degree are valid" in {
+      val unlinked = ben.copy(id = UUID.randomUUID, campusId = UserDb.MissingCampusId)
+      runAsyncSequence(TableQuery[UserTable].forceInsert(unlinked))
+      try {
+        status(send(POST, "/labworkApplications", ben, body(ben.id, unlinked.id))) shouldBe BAD_REQUEST
+        status(
+          send(PUT, s"/labworkApplications/${application.id}", anna, body(anna.id, unlinked.id))
+        ) shouldBe BAD_REQUEST
+        stored(_ shouldBe Vector(anna.id -> Set.empty))
+      } finally runAsyncSequence(TableQuery[UserTable].filter(_.id === unlinked.id).delete)
     }
 
     "check the degree of applicants and partners on submission and revision" in {

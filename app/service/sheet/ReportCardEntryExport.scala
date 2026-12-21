@@ -34,7 +34,7 @@ object ReportCardEntryExport extends DefaultExportTemplate {
     RowHeader(
       List(
         Row("#")             -> Low,
-        Row("GMID")          -> Medium,
+        Row("CampusID")      -> Medium,
         Row("Nachname")      -> AutoFit,
         Row("Vorname")       -> AutoFit,
         Row("MatrikelNr.")   -> Medium,
@@ -52,7 +52,7 @@ object ReportCardEntryExport extends DefaultExportTemplate {
       case (summary, index) =>
         List(
           Row((index + 1).toString),
-          Row(summary.systemId),
+          Row(summary.campusId),
           Row(summary.lastname),
           Row(summary.firstname),
           Row(summary.registrationId),

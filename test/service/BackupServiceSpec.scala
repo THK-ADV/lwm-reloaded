@@ -32,8 +32,8 @@ final class BackupServiceSpec extends PostgresDbSpec {
   private val invalidated = Some(Timestamp.valueOf("2020-01-01 00:00:00"))
   private val special     = RoomDb("\"quoted\" \\ back\nslash ü €", "", 1, invalidated = invalidated)
   private val lecturer    = employees.head.copy(
-    systemId = "lecturer",
-    status = database.helper.LdapUserStatus.LecturerStatus,
+    campusId = UserDb.MissingCampusId,
+    status = database.helper.UserStatus.LecturerStatus,
     id = UUID.randomUUID
   )
   private val courseAuthority = AuthorityDb(employees.head.id, roles.head.id, Some(courses.head.id))
@@ -102,13 +102,15 @@ final class BackupServiceSpec extends PostgresDbSpec {
 
     "write every kind of entity in the format of the API" in {
       insertTimetableEntries()
+      val fallbackId = db.run(TableQuery[DegreeTable].filter(_.label === "Sonstiges").map(_.id).result.head).futureValue
+      val fallback   = Degree("Sonstiges", "Sonstiges", fallbackId)
 
       async(service.backup(destFolder, shouldOverride = true)) { files =>
         val actual   = files.map(f => f.getName -> read(f)).toMap
         val expected = Map(
           "User.json"               -> json((lecturer :: employees ++ students).map(_.toUniqueEntity)),
           "Course.json"             -> json(courses.map(_.toUniqueEntity: CourseLike)),
-          "Degree.json"             -> json(degrees.map(_.toUniqueEntity)),
+          "Degree.json"             -> json(fallback :: degrees.map(_.toUniqueEntity)),
           "LabworkApplication.json" -> json(labworkApplications.map(_.toUniqueEntity)),
           "Labwork.json"            -> json(labworks.map(_.toUniqueEntity)),
           "Role.json"               -> json(roles.map(_.toUniqueEntity)),

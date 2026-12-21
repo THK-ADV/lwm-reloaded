@@ -5,7 +5,7 @@ import java.util.UUID
 
 import dao.helper.TableFilter
 import database._
-import database.helper.LdapUserStatus._
+import database.helper.UserStatus._
 import models._
 import security.CurrentUser
 import security.Grant
@@ -34,11 +34,11 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
 
     "create a associated basic authority for a given user" in {
       val employee =
-        UserDb("id", "cid", "last", "first", "mail", EmployeeStatus, None, None)
+        UserDb("cid-1", "last", "first", "mail", EmployeeStatus, None, None)
       val lecturer =
-        UserDb("id", "cid", "last", "first", "mail", LecturerStatus, None, None)
+        UserDb("cid-2", "last", "first", "mail", LecturerStatus, None, None)
       val student =
-        UserDb("id", "cid", "last", "first", "mail", StudentStatus, None, None)
+        UserDb("cid-3", "last", "first", "mail", StudentStatus, None, None)
 
       runAsyncSequence(
         TableQuery[UserTable].forceInsertAll(List(employee, lecturer, student)),
@@ -62,8 +62,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
 
     "not create a associated basic authority for a given user if he already has one" in {
       val student = UserDb(
-        "system id",
-        "cid",
+        "cid-4",
         "last",
         "first",
         "mail",
@@ -83,8 +82,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
 
     "delete authorities as long as the are not associated with a basic role" in {
       val student = UserDb(
-        UUID.randomUUID.toString,
-        "cid",
+        "cid-5",
         "last",
         "first",
         "mail",
@@ -93,8 +91,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
         None
       )
       val otherUser = UserDb(
-        UUID.randomUUID.toString,
-        "cid",
+        "cid-6",
         "last",
         "first",
         "mail",
@@ -126,8 +123,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
 
     "never delete an authority which is associated with a basic role" in {
       val student = UserDb(
-        UUID.randomUUID.toString,
-        "cid",
+        "cid-7",
         "last",
         "first",
         "mail",
@@ -136,8 +132,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
         None
       )
       val otherUser = UserDb(
-        UUID.randomUUID.toString,
-        "cid",
+        "cid-8",
         "last",
         "first",
         "mail",
@@ -172,8 +167,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
 
     "create course manager authority for a given course" in {
       val lecturer = UserDb(
-        UUID.randomUUID.toString,
-        "cid",
+        "cid-9",
         "last",
         "first",
         "mail",
@@ -198,10 +192,9 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       )
     }
 
-    "successfully return all authorities for a user's system id" in {
+    "successfully return all authorities for a user's CampusID" in {
       val lecturer1 = UserDb(
-        UUID.randomUUID.toString,
-        "cid",
+        "prof1",
         "last",
         "first",
         "mail",
@@ -210,8 +203,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
         None
       )
       val lecturer2 = UserDb(
-        UUID.randomUUID.toString,
-        "cid",
+        "prof2",
         "last",
         "first",
         "mail",
@@ -220,8 +212,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
         None
       )
       val lecturer3 = UserDb(
-        UUID.randomUUID.toString,
-        "cid",
+        "prof3",
         "last",
         "first",
         "mail",
@@ -243,69 +234,60 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
         dao.createManyQuery(auths)
       )
 
-      async(dao.currentUser(lecturer1.systemId.toUpperCase)) { user =>
+      async(dao.currentUser(lecturer1.campusId.toUpperCase)) { user =>
         user.value.id shouldBe lecturer1.id
         user.value.grants should contain theSameElementsAs List(
           Grant(EmployeeRole.label, None),
           Grant(Admin.label, None)
         )
       }
-      async(dao.currentUser(lecturer2.systemId))(
+      async(dao.currentUser(lecturer2.campusId))(
         _ shouldBe Some(CurrentUser(lecturer2.id, Seq(Grant(EmployeeRole.label, None)), isStaff = true))
       )
     }
 
-    "take user and roles from one record if a system id occurs twice" in {
-      val first  = UserDb("twice" + UUID.randomUUID, "", "", "", "", EmployeeStatus, None, None, id = new UUID(0, 1))
-      val second = first.copy(id = new UUID(0, 2))
+    "resolve different CampusIDs independently when a system id occurs twice" in {
+      val first =
+        UserDb("cid-first", "", "", "", EmployeeStatus, None, None, id = new UUID(0, 1))
+      val second = first.copy(campusId = "cid-second", id = new UUID(0, 2))
 
       runAsyncSequence(
         TableQuery[UserTable].forceInsertAll(List(second, first)),
+        sqlu"""update "USERS" set "SYSTEM_ID" = 'twice' where "CAMPUS_ID" in ('cid-first', 'cid-second')""",
         dao.createManyQuery(List(AuthorityDb(second.id, adminRole.id), AuthorityDb(first.id, employeeRole.id)))
       )
 
-      async(dao.currentUser(first.systemId))(
+      async(dao.currentUser(first.campusId))(
         _ shouldBe Some(CurrentUser(first.id, Seq(Grant(EmployeeRole.label, None)), isStaff = true))
       )
-      async(app.injector.instanceOf(classOf[UserDao]).getBySystemId(first.systemId, atomic = false))(
-        _.map(_.id) shouldBe Some(first.id)
+      async(dao.currentUser("twice"))(_ shouldBe None)
+      async(dao.currentUser(second.campusId))(
+        _ shouldBe Some(CurrentUser(second.id, Seq(Grant(Admin.label, None)), isStaff = true))
       )
     }
 
-    "prefer the exact system id over one in a different case" in {
-      val lower = UserDb("same" + UUID.randomUUID, "", "", "", "", EmployeeStatus, None, None)
-      val upper = lower.copy(systemId = lower.systemId.toUpperCase, id = UUID.randomUUID)
-
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsertAll(List(lower, upper)),
-        dao.createManyQuery(List(AuthorityDb(lower.id, employeeRole.id), AuthorityDb(upper.id, adminRole.id)))
-      )
-
-      async(dao.currentUser(lower.systemId))(
-        _ shouldBe Some(CurrentUser(lower.id, Seq(Grant(EmployeeRole.label, None)), isStaff = true))
-      )
-      async(dao.currentUser(upper.systemId))(
-        _ shouldBe Some(CurrentUser(upper.id, Seq(Grant(Admin.label, None)), isStaff = true))
-      )
-    }
-
-    "prefer the account with a role if several share a system id" in {
-      val first  = UserDb("twice" + UUID.randomUUID, "", "", "", "", EmployeeStatus, None, None, id = new UUID(0, 3))
-      val second = first.copy(id = new UUID(0, 4))
-
+    "deny ambiguous CampusIDs even if just one account has a grant or matches the case" in withLegacyCampusIds {
+      val first  = UserDb("duplicate", "", "", "", EmployeeStatus, None, None)
+      val second = first.copy(campusId = "DUPLICATE", id = UUID.randomUUID)
       runAsyncSequence(
         TableQuery[UserTable].forceInsertAll(List(first, second)),
-        dao.tableQuery.forceInsert(AuthorityDb(second.id, employeeRole.id))
+        dao.tableQuery.forceInsert(AuthorityDb(second.id, adminRole.id))
       )
-
-      async(dao.currentUser(first.systemId))(_.map(_.id) shouldBe Some(second.id))
+      for (id <- List(first.campusId, second.campusId))
+        async(dao.currentUser(id).failed)(_ shouldBe AuthorityDao.AmbiguousUser)
+      async(dao.currentUser("first"))(_ shouldBe None)
+      runAsyncSequence(TableQuery[UserTable].filter(_.id === first.id).delete)
     }
 
-    "prefer an active account over an inactive exact match and exclude inactive roles" in {
-      val active   = employees.head.copy(systemId = "active", id = UUID.randomUUID)
-      val inactive = active.copy(systemId = "ACTIVE", id = UUID.randomUUID, invalidated = Some(active.lastModified))
-      val retired  = courseManager.copy(id = UUID.randomUUID, invalidated = Some(active.lastModified))
-      val course   = courses.head.id
+    "keep inactive accounts and roles out of CampusID authorization" in {
+      val active   = employees.head.copy(campusId = "active-cid", id = UUID.randomUUID)
+      val inactive = active.copy(
+        campusId = "inactive-cid",
+        id = UUID.randomUUID,
+        invalidated = Some(active.lastModified)
+      )
+      val retired = courseManager.copy(id = UUID.randomUUID, invalidated = Some(active.lastModified))
+      val course  = courses.head.id
       runAsyncSequence(
         TableQuery[UserTable].forceInsertAll(List(active, inactive)),
         TableQuery[RoleTable].forceInsert(retired),
@@ -318,7 +300,8 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
         )
       )
 
-      async(dao.currentUser(inactive.systemId))(
+      async(dao.currentUser(inactive.campusId).failed)(_ shouldBe AuthorityDao.InvalidatedUser)
+      async(dao.currentUser(active.campusId))(
         _ shouldBe Some(CurrentUser(active.id, Seq(Grant(EmployeeRole.label, None)), isStaff = true))
       )
       async(dao.ofCourse(course))(_.value shouldBe "[]")
@@ -326,27 +309,28 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       runAsyncSequence(
         TableQuery[UserTable].filter(_.id === active.id).map(_.invalidated).update(Some(active.lastModified))
       )
-      async(dao.currentUser(active.systemId).failed)(_ shouldBe AuthorityDao.InvalidatedUser)
+      async(dao.currentUser(active.campusId).failed)(_ shouldBe AuthorityDao.InvalidatedUser)
     }
 
     "keep the selected account even if only its duplicate has a correctly scoped grant" in {
-      val first  = UserDb("legacy" + UUID.randomUUID, "", "", "", "", StudentStatus, None, None)
-      val second = first.copy(systemId = first.systemId.toUpperCase, id = UUID.randomUUID)
+      val first  = UserDb("legacy1", "", "", "", StudentStatus, None, None)
+      val second = first.copy(campusId = "legacy2", id = UUID.randomUUID)
       runAsyncSequence(
         TableQuery[UserTable].forceInsertAll(List(first, second)),
+        sqlu"""update "USERS" set "SYSTEM_ID" = 'same' where "CAMPUS_ID" in ('legacy1', 'legacy2')""",
         dao.tableQuery.forceInsertAll(
           List(AuthorityDb(first.id, studentRole.id, Some(courses.head.id)), AuthorityDb(second.id, adminRole.id))
         )
       )
 
-      async(dao.currentUser(first.systemId))(_ shouldBe Some(CurrentUser(first.id, Seq.empty, isStaff = false)))
-      async(dao.currentUser(second.systemId))(
+      async(dao.currentUser(first.campusId))(_ shouldBe Some(CurrentUser(first.id, Seq.empty, isStaff = false)))
+      async(dao.currentUser(second.campusId))(
         _ shouldBe Some(CurrentUser(second.id, Seq(Grant(Admin.label, None)), isStaff = false))
       )
     }
 
     "distinguish a known user without valid authorities from an unknown user" in {
-      val user      = UserDb(UUID.randomUUID.toString, "", "", "", "", EmployeeStatus, None, None)
+      val user      = UserDb("no-grants", "", "", "", EmployeeStatus, None, None)
       val authority = AuthorityDb(user.id, employeeRole.id)
 
       runAsyncSequence(
@@ -355,7 +339,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
         dao.invalidateSingle(authority.id)
       )
 
-      async(dao.currentUser(user.systemId))(_ shouldBe Some(CurrentUser(user.id, Seq.empty, isStaff = true)))
+      async(dao.currentUser(user.campusId))(_ shouldBe Some(CurrentUser(user.id, Seq.empty, isStaff = true)))
       async(dao.currentUser("unknown"))(_ shouldBe None)
     }
   }

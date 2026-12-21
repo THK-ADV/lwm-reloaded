@@ -33,7 +33,6 @@ object SemesterController {
 @Singleton
 final class SemesterController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     val abstractDao: SemesterDao,
     val securedAction: SecurityActionChain
 ) extends AbstractCRUDController[SemesterProtocol, SemesterTable, SemesterDb, Semester](cc) {

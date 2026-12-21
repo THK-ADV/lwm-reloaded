@@ -17,7 +17,7 @@ final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, T
 
   private lazy val privateLabs       = populateLabworks(10)(semesters, courses, degrees)
   private lazy val privateBlacklists = populateBlacklists(50)
-  private lazy val privateEmployees  = populateEmployees(30)
+  private lazy val privateEmployees  = populateEmployees(30, prefix = "extra-")
 
   protected override def name: String = "timetable"
 

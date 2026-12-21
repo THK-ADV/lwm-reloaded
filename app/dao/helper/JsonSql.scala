@@ -25,7 +25,7 @@ object JsonSql {
 
   /** The name parts and ids every list of people needs. */
   def person(user: String): String =
-    s"""json_build_object('id', $user."ID", 'systemId', $user."SYSTEM_ID", 'lastname', $user."LASTNAME",
+    s"""json_build_object('id', $user."ID", 'campusId', coalesce($user."CAMPUS_ID", '???'), 'lastname', $user."LASTNAME",
        |  'firstname', $user."FIRSTNAME")""".stripMargin
 
   def roomLabel(room: String): String =

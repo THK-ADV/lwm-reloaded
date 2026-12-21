@@ -54,7 +54,7 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, Group] {
       u <- m.userFk
     } yield (g.label, u))
       .sortBy { case (label, u) => (label, u.lastname, u.firstname) }
-      .map { case (label, u) => (label, u.systemId, u.lastname, u.firstname, u.email) }
+      .map { case (label, u) => (label, u.campusId.getOrElse(""), u.lastname, u.firstname, u.email) }
       .result
       .map(_.map(GroupMember.apply.tupled))
 

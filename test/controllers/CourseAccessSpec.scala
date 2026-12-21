@@ -6,7 +6,7 @@ import auth.OAuthAuthorization
 import base.HeaderAuthorization
 import base.PostgresDbSpec
 import database._
-import database.helper.LdapUserStatus._
+import database.helper.UserStatus._
 import play.api.inject.bind
 import play.api.libs.json.JsArray
 import play.api.libs.json.JsObject
@@ -27,10 +27,10 @@ class CourseAccessSpec extends PostgresDbSpec {
 
   private val Seq(degree, otherDegree) = degrees.take(2): @unchecked
 
-  private def employee(id: String) = UserDb(id, s"c-$id", s"l-$id", s"f-$id", s"$id@mail", EmployeeStatus, None, None)
+  private def employee(id: String) = UserDb(s"c-$id", s"l-$id", s"f-$id", s"$id@mail", EmployeeStatus, None, None)
 
   private def student(id: String, registration: String = "", degree: DegreeDb = degree) =
-    UserDb(id, s"c-$id", s"l-$id", s"f-$id", s"$id@mail", StudentStatus, Some(registration), Some(degree.id))
+    UserDb(s"c-$id", s"l-$id", s"f-$id", s"$id@mail", StudentStatus, Some(registration), Some(degree.id))
 
   private val admin     = employee("admin")
   private val manager   = employee("Manager")
@@ -96,7 +96,8 @@ class CourseAccessSpec extends PostgresDbSpec {
     )
 
   private def send(user: UserDb, method: String, uri: String, body: Option[JsValue] = None) = {
-    val request = FakeRequest(method, uri).withHeaders("X-User" -> user.systemId.toLowerCase)
+    val request =
+      FakeRequest(method, uri).withHeaders("X-User" -> user.campusId.toLowerCase, "X-Status" -> user.status.label)
     body.fold(route(app, request).get)(json => route(app, request.withJsonBody(json)).get)
   }
 
@@ -107,12 +108,12 @@ class CourseAccessSpec extends PostgresDbSpec {
     contentAsJson(result)
   }
 
-  private def systemIds(json: JsValue) = json.as[List[JsObject]].map(p => (p \ "systemId").as[String])
+  private def campusIds(json: JsValue) = json.as[List[JsObject]].map(p => (p \ "campusId").as[String])
 
   private val courseUri = s"/courses/${course.id}"
 
   private def person(user: UserDb) =
-    Json.obj("id" -> user.id, "systemId" -> user.systemId, "lastname" -> user.lastname, "firstname" -> user.firstname)
+    Json.obj("id" -> user.id, "campusId" -> user.campusId, "lastname" -> user.lastname, "firstname" -> user.firstname)
 
   "The api" should {
 
@@ -120,7 +121,7 @@ class CourseAccessSpec extends PostgresDbSpec {
       val buddies = s"/users/buddies/${degree.id}"
 
       status(route(app, FakeRequest(GET, buddies)).get) shouldBe UNAUTHORIZED
-      status(send(stranger.copy(systemId = "unknown"), GET, buddies)) shouldBe CONFLICT
+      status(send(stranger.copy(campusId = "unknown"), GET, buddies)) shouldBe CONFLICT
       status(send(stranger, GET, buddies)) shouldBe FORBIDDEN
       status(send(stranger, GET, "/authorities")) shouldBe FORBIDDEN
       status(send(manager, GET, buddies)) shouldBe FORBIDDEN
@@ -146,14 +147,18 @@ class CourseAccessSpec extends PostgresDbSpec {
 
     "limit student partner selection to their degree" in {
       read(applicant, s"/users/buddies/${otherDegree.id}") shouldBe JsArray.empty
-      val hint = read(applicant, s"/labworks/${labwork.id}/users/${applicant.id}/buddies/${stranger.systemId}")
+      val hint = read(applicant, s"/labworks/${labwork.id}/users/${applicant.id}/buddies/${stranger.campusId}")
       (hint \\ "id") shouldBe empty
       (hint \\ "type").map(_.as[String]) shouldBe Seq("NotExisting")
       read(admin, s"/users/buddies/${otherDegree.id}").as[List[JsObject]] should have size 1
     }
 
     "reject direct registration of an inactive account" in {
-      val blocked = applicant.copy(id = UUID.randomUUID, systemId = "Blocked", invalidated = Some(course.lastModified))
+      val blocked = applicant.copy(
+        id = UUID.randomUUID,
+        campusId = "blocked-cid",
+        invalidated = Some(course.lastModified)
+      )
       runAsyncSequence(TableQuery[UserTable].forceInsert(blocked))
       try {
         status(send(blocked, POST, "/users")) shouldBe FORBIDDEN
@@ -278,9 +283,9 @@ class CourseAccessSpec extends PostgresDbSpec {
 
     "return people to choose from by status and degree" in {
       read(manager, s"$courseUri/users?status=student&degree=${otherDegree.id}") shouldBe Json.arr(person(stranger))
-      systemIds(read(manager, s"$courseUri/users")) should contain theSameElementsAs people.map(_.systemId)
-      systemIds(read(admin, "/users/people?status=employee&status=lecturer")) should contain theSameElementsAs
-        List(admin, manager, lecturer).map(_.systemId)
+      campusIds(read(manager, s"$courseUri/users")) should contain theSameElementsAs people.map(_.campusId)
+      campusIds(read(admin, "/users/people?status=employee&status=lecturer")) should contain theSameElementsAs
+        List(admin, manager, lecturer).map(_.campusId)
       read(manager, s"$courseUri/users?status=lecturer&degree=${degree.id}") shouldBe JsArray.empty
       status(send(manager, GET, s"$courseUri/users?status=unknown")) shouldBe BAD_REQUEST
     }
@@ -303,8 +308,10 @@ class CourseAccessSpec extends PostgresDbSpec {
 
         // A change in the directory status need not have changed the basic role.
         runAsyncSequence(assistantStatus.update(LecturerStatus.label), managerStatus.update(StudentStatus.label))
-        read(assistant, s"$courseUri/users/students") shouldBe Json.arr(person(applicant))
-        read(manager, s"$courseUri/users/students") shouldBe JsArray.empty
+        status(send(manager, GET, s"$courseUri/users/students")) shouldBe CONFLICT
+        status(send(assistant, GET, s"$courseUri/users/students")) shouldBe CONFLICT
+        read(assistant.copy(status = LecturerStatus), s"$courseUri/users/students") shouldBe Json.arr(person(applicant))
+        read(manager.copy(status = StudentStatus), s"$courseUri/users/students") shouldBe JsArray.empty
       } finally
         runAsyncSequence(
           assistantStatus.update(assistant.status.label),
@@ -315,9 +322,9 @@ class CourseAccessSpec extends PostgresDbSpec {
       read(admin, s"$courseUri/users/students") shouldBe JsArray.empty
     }
 
-    "show students nothing but the system id of possible buddies" in {
+    "show students nothing but the CampusID of possible buddies" in {
       read(applicant, s"/users/buddies/${degree.id}").as[List[JsObject]] should contain theSameElementsAs
-        List(assistant, applicant).map(s => Json.obj("id" -> s.id, "systemId" -> s.systemId))
+        List(assistant, applicant).map(s => Json.obj("id" -> s.id, "campusId" -> s.campusId))
     }
 
     "return all users with their degree" in {
@@ -326,7 +333,6 @@ class CourseAccessSpec extends PostgresDbSpec {
       users should have size people.size.toLong
       users should contain(
         person(stranger) ++ Json.obj(
-          "campusId"       -> stranger.campusId,
           "email"          -> stranger.email,
           "registrationId" -> "",
           "enrollment"     -> otherDegree.label
@@ -337,19 +343,22 @@ class CourseAccessSpec extends PostgresDbSpec {
     "resolve users by name and campus id" in {
       def post(uri: String, text: String) =
         contentAsJson(
-          route(app, FakeRequest(POST, uri).withHeaders("X-User" -> admin.systemId).withTextBody(text)).get
+          route(app, FakeRequest(POST, uri).withHeaders("X-User" -> admin.campusId).withTextBody(text)).get
         )
 
-      val namesake = applicant.copy(systemId = "namesake", id = UUID.randomUUID)
+      val namesake = applicant.copy(campusId = "namesake", id = UUID.randomUUID)
       runAsyncSequence(TableQuery[UserTable].forceInsert(namesake))
 
       val byName = post("/users/resolveByName", "l-assistant, f-assistant\r\nl-applicant,f-applicant\nl-admin,f-admin")
-      (byName \ "gmids").as[String] shouldBe "assistant"
-      systemIds((byName \ "duplicates").get) should contain theSameElementsAs List("applicant", "namesake")
+      (byName \ "campusIds").as[String] shouldBe assistant.campusId
+      campusIds((byName \ "duplicates").get) should contain theSameElementsAs List(
+        applicant.campusId,
+        namesake.campusId
+      )
       (byName \ "unknown").as[List[String]] shouldBe List("l-admin,f-admin")
 
-      val byId = post("/users/byCampusIds?map=systemId", "C-STRANGER\nc-admin\n\nnobody")
-      byId shouldBe Json.obj("found" -> Json.arr("stranger", "admin"), "notFound" -> Json.arr("nobody"))
+      val byId = post("/users/byCampusIds?map=campusId", "C-STRANGER\nc-admin\n\nnobody")
+      byId shouldBe Json.obj("found" -> Json.arr(stranger.campusId, admin.campusId), "notFound" -> Json.arr("nobody"))
 
       runAsyncSequence(TableQuery[UserTable].filter(_.id === namesake.id).delete)
     }

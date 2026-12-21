@@ -4,12 +4,12 @@ import java.util.UUID
 
 import scala.concurrent.Future
 
-import dao.helper.DBResult
 import dao.helper.TableFilter.idFilter
 import dao.UserDao._
 import database._
-import database.helper.LdapUserStatus
-import database.helper.LdapUserStatus._
+import database.helper.UserStatus
+import database.helper.UserStatus._
+import keycloakapi.KeycloakUser
 import models._
 import models.helper.Allowed
 import models.helper.Almost
@@ -38,7 +38,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         .shuffle(List(StudentStatus, EmployeeStatus, LecturerStatus))
         .head
 
-    def studentAttributes(status: LdapUserStatus, number: Int) = {
+    def studentAttributes(status: UserStatus, number: Int) = {
       if (status == StudentStatus)
         (Some(number.toString), Some(degrees(nextInt(maxDegrees)).id))
       else
@@ -54,7 +54,6 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         i.toString,
         i.toString,
         i.toString,
-        i.toString,
         status,
         regId,
         enrollment
@@ -62,11 +61,17 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
     }.toList
   }
 
-  val chosenDegree = degrees.last
+  val chosenDegree             = degrees.last
+  private val bachelorPrograms = Map(
+    "IFB" -> DegreeDb("Allgemeine Informatik (Bachelor)", "AI"),
+    "MIB" -> DegreeDb("Medieninformatik (Bachelor)", "MI"),
+    "ITM" -> DegreeDb("IT-Management (Informatik, Ba.)", "ITM"),
+    "WII" -> DegreeDb("Wirtschaftsinformatik (Bachelor)", "WI")
+  )
 
   val semester = populateSemester(1).head
 
-  val employee = UserDb("", "", "", "", "", EmployeeStatus, None, None)
+  val employee = UserDb("test-employee", "", "", "", EmployeeStatus, None, None)
 
   val course = CourseDb("", "", "", employee.id, 1)
 
@@ -85,7 +90,6 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
           .get
           .toUniqueEntity
         StudentAtom(
-          u.systemId,
           u.campusId,
           u.lastname,
           u.firstname,
@@ -97,7 +101,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       }
 
       val employee     = dbUser.find(_.status == EmployeeStatus)
-      val employeeAtom = employee.map(e => Employee(e.systemId, e.campusId, e.lastname, e.firstname, e.email, e.id))
+      val employeeAtom = employee.map(e => Employee(e.campusId, e.lastname, e.firstname, e.email, e.id))
 
       async(dao.get(List(idFilter(student.get.id)), atomic = false))(
         _.headOption shouldBe student.map(_.toUniqueEntity)
@@ -122,7 +126,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         .filter(u => u.lastname.contains("5"))
         .map(_.toUniqueEntity)
       val possibleUsers3 =
-        dbUser.filter(_.systemId == "10").map(_.toUniqueEntity)
+        dbUser.filter(_.campusId == "10").map(_.toUniqueEntity)
 
       async(
         dao.get(
@@ -146,7 +150,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       async(
         dao.get(
           List(
-            systemIdFilter("10")
+            campusIdFilter("10")
           ),
           atomic = false
         )
@@ -156,212 +160,52 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         dao.get(
           List(
             lastnameFilter("3"),
-            systemIdFilter("4")
+            campusIdFilter("4")
           ),
           atomic = false
         )
       )(_.isEmpty shouldBe true)
     }
 
-    "make a student by given properties" in {
-      val degree = degrees(nextInt(maxDegrees))
-      val res    = dao.makeUserModel(
-        "make student systemId",
-        "make student campusId",
-        "make student last",
-        "make student first",
-        "make student email",
-        StudentStatus.label,
-        Some("make student regId"),
-        Some(degree.abbreviation)
-      )
+    "map CampusID programs to existing degrees and use Sonstiges for unknown or absent programs" in {
+      val student = KeycloakUser("First", "Last", "mail", "campus", StudentStatus, List("unknown", "MIB"), Some("001"))
+      async(dao.makeUserModel(student)) { user =>
+        user.campusId shouldBe student.campusId
+        user.registrationId shouldBe Some("001")
+        user.enrollment shouldBe Some(bachelorPrograms("MIB").id)
+      }
+      val fallback = degreeDao.getSingleWhere(_.label === "Sonstiges").futureValue.value
+      for (programs <- List(Nil, List("unknown"), List("DSS"))) {
+        async(dao.makeUserModel(student.copy(studyPrograms = programs)))(_.enrollment shouldBe Some(fallback.id))
+      }
+      degreeDao.getSingleWhere(_.abbreviation === "unknown").futureValue shouldBe None
+      async(dao.makeUserModel(student.copy(registrationId = None)).failed)(_ shouldBe an[IllegalArgumentException])
+    }
 
-      async(res) { user =>
-        user.systemId shouldBe "make student systemId"
-        user.campusId shouldBe "make student campusId"
-        user.lastname shouldBe "make student last"
-        user.firstname shouldBe "make student first"
-        user.email shouldBe "make student email"
-        user.status shouldBe StudentStatus
-        user.registrationId.value shouldBe "make student regId"
-        user.enrollment.value shouldBe degree.id
+    "enrol students in the four supported informatics bachelor programs on login" in {
+      for ((code, degree) <- bachelorPrograms) {
+        val profile =
+          KeycloakUser("First", "Last", "mail", s"bachelor-${degree.id}", StudentStatus, List(code), Some("001"))
+        val user = dao.login(profile).futureValue._1
+        user shouldBe Student(profile.campusId, "Last", "First", "mail", "001", degree.id, user.id)
       }
     }
 
-    "fail to make any user if properties are wrong" in {
-      val query1 = dao.makeUserModel(
-        "make student systemId",
-        "make student campusId",
-        "make student last",
-        "make student first",
-        "make student email",
-        StudentStatus.label,
-        None,
-        None
-      )
-      val query2 = dao.makeUserModel(
-        "make student systemId",
-        "make student campusId",
-        "make student last",
-        "make student first",
-        "make student email",
-        StudentStatus.label,
-        Some("x"),
-        None
-      )
-      val query3 = dao.makeUserModel(
-        "make student systemId",
-        "make student campusId",
-        "make student last",
-        "make student first",
-        "make student email",
-        StudentStatus.label,
-        None,
-        Some("x")
-      )
-
-      List(query1, query2, query3).foreach { action =>
-        async(action.failed)(
-          _.getLocalizedMessage.containsSlice(
-            "must have a associated registration-id and degree abbreviation"
-          ) shouldBe true
-        )
+    "omit student data for employees and lecturers" in {
+      for (status <- List(EmployeeStatus, LecturerStatus)) {
+        val profile = KeycloakUser("first", "last", "mail", "staff", status, List("MIB"), Some("123"))
+        async(dao.makeUserModel(profile)) { user =>
+          user.status shouldBe status
+          user.registrationId shouldBe None
+          user.enrollment shouldBe None
+        }
       }
     }
-
-    "fail to make a student if status is wrong" in {
-      val degree = degrees(nextInt(maxDegrees))
-      val query  = dao.makeUserModel(
-        "make student systemId",
-        "make student campusId",
-        "make student last",
-        "make student first",
-        "make student email",
-        "bad status",
-        Some("make student regId"),
-        Some(degree.abbreviation)
-      )
-
-      async(query.failed) { throwable =>
-        throwable.getLocalizedMessage.containsSlice("status") shouldBe true
-      }
-    }
-
-    "create a degree if abbreviation is not found" in {
-      val query = for {
-        user <- dao.makeUserModel(
-          "make student systemId",
-          "make student campusId",
-          "make student last",
-          "make student first",
-          "make student email",
-          StudentStatus.label,
-          Some("make student regId"),
-          Some("unknown abbrev")
-        )
-        degree <- degreeDao.getSingle(user.enrollment.get)
-      } yield (user, degree.get)
-
-      async(query) {
-        case (user, degree) =>
-          user.systemId shouldBe "make student systemId"
-          user.campusId shouldBe "make student campusId"
-          user.lastname shouldBe "make student last"
-          user.firstname shouldBe "make student first"
-          user.email shouldBe "make student email"
-          user.status shouldBe StudentStatus
-          user.registrationId shouldBe Some("make student regId")
-          user.enrollment shouldBe Some(degree.id)
-      }
-    }
-
-    "make a employee by given properties" in {
-      val query = dao.makeUserModel(
-        "make employee systemId",
-        "make employee campusId",
-        "make employee last",
-        "make employee first",
-        "make employee email",
-        EmployeeStatus.label,
-        None,
-        None
-      )
-
-      async(query) { user =>
-        user.systemId shouldBe "make employee systemId"
-        user.campusId shouldBe "make employee campusId"
-        user.lastname shouldBe "make employee last"
-        user.firstname shouldBe "make employee first"
-        user.email shouldBe "make employee email"
-        user.status shouldBe EmployeeStatus
-        user.registrationId shouldBe None
-        user.enrollment shouldBe None
-      }
-    }
-
-    "make a lecturer by given properties" in {
-      val query = dao.makeUserModel(
-        "make lecturer systemId",
-        "make lecturer campusId",
-        "make lecturer last",
-        "make lecturer first",
-        "make lecturer email",
-        LecturerStatus.label,
-        None,
-        None
-      )
-
-      async(query) { user =>
-        user.systemId shouldBe "make lecturer systemId"
-        user.campusId shouldBe "make lecturer campusId"
-        user.lastname shouldBe "make lecturer last"
-        user.firstname shouldBe "make lecturer first"
-        user.email shouldBe "make lecturer email"
-        user.status shouldBe LecturerStatus
-        user.registrationId shouldBe None
-        user.enrollment shouldBe None
-      }
-    }
-
-    /* "create a student with dedicated basic authority" in {
-       val degree = degrees(nextInt(maxDegrees))
-       val user = UserDb("student systemId", "student last", "student first", "student email", StudentStatus, Some("regId"), Some(degree.id))
-
-       async(dao.createOrUpdateWithBasicAuthority(user)) {
-         case (createdUser, createdAuth) =>
-           createdUser shouldBe user
-           createdAuth.user shouldBe user.id
-           createdAuth.course shouldBe empty
-       }
-     }
-
-     "create a employee with dedicated basic authority" in {
-       val user = UserDb("employee systemId", "employee last", "employee first", "employee email", EmployeeStatus, None, None)
-
-       async(dao.createOrUpdateWithBasicAuthority(user)) {
-         case (createdUser, createdAuth) =>
-           createdUser shouldBe user
-           createdAuth.user shouldBe user.id
-           createdAuth.course shouldBe empty
-       }
-     }
-
-     "create a lecturer with dedicated basic authority" in {
-       val user = UserDb("lecturer systemId", "lecturer last", "lecturer first", "lecturer email", LecturerStatus, None, None)
-
-       async(dao.createWithBasicAuthorityQuery(user)) {
-         case (createdUser, createdAuth) =>
-           createdUser shouldBe user
-           createdAuth.user shouldBe user.id
-           createdAuth.course shouldBe empty
-       }
-     }*/
 
     "create and update student with dedicated basic authority" in {
       val degree = degrees(nextInt(maxDegrees))
 
       val user = UserDb(
-        "another student systemId",
         "another student campusId",
         "another student last",
         "another student first",
@@ -371,7 +215,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         Some(degree.id)
       )
       async(dao.createOrUpdateWithBasicAuthority(user))(
-        _ shouldBe DBResult.Created(user)
+        _ shouldBe user
       )
 
       val updated = user.copy(
@@ -379,13 +223,12 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         email = "updated student email"
       )
       async(dao.createOrUpdateWithBasicAuthority(updated))(
-        _ shouldBe DBResult.Updated(updated)
+        _ shouldBe updated
       )
     }
 
     "create and update employee with dedicated basic authority" in {
       val user = UserDb(
-        "another employee systemId",
         "another employee campusId",
         "another employee last",
         "another employee first",
@@ -395,7 +238,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         None
       )
       async(dao.createOrUpdateWithBasicAuthority(user))(
-        _ shouldBe DBResult.Created(user)
+        _ shouldBe user
       )
 
       val updated = user.copy(
@@ -403,13 +246,12 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         email = "updated employee email"
       )
       async(dao.createOrUpdateWithBasicAuthority(updated))(
-        _ shouldBe DBResult.Updated(updated)
+        _ shouldBe updated
       )
     }
 
     "create and update lecturer with dedicated basic authority" in {
       val user = UserDb(
-        "another lecturer systemId",
         "another lecturer campusId",
         "another lecturer last",
         "another lecturer first",
@@ -419,7 +261,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         None
       )
       async(dao.createOrUpdateWithBasicAuthority(user))(
-        _ shouldBe DBResult.Created(user)
+        _ shouldBe user
       )
 
       val updated = user.copy(
@@ -427,56 +269,140 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         email = "updated lecturer email"
       )
       async(dao.createOrUpdateWithBasicAuthority(updated))(
-        _ shouldBe DBResult.Updated(updated)
+        _ shouldBe updated
       )
     }
 
-    "prevent registration from replacing a deactivated account" in {
-      val disabled =
-        employee.copy(systemId = "Disabled", invalidated = Some(employee.lastModified), id = UUID.randomUUID)
+    "prevent registration from replacing a deactivated or ambiguous account" in {
+      val disabled = employee.copy(
+        campusId = "Disabled",
+        invalidated = Some(employee.lastModified),
+        id = UUID.randomUUID
+      )
+      val request = employee.copy(campusId = "disabled", id = UUID.randomUUID)
       runAsyncSequence(TableQuery[UserTable].forceInsert(disabled))
-      async(
-        dao
-          .createOrUpdateWithBasicAuthority(
-            "disabled",
-            "campus",
-            "last",
-            "first",
-            "mail",
-            EmployeeStatus.label,
-            None,
-            None
-          )
-          .failed
-      )(_ shouldBe AuthorityDao.InvalidatedUser)
-      async(dao.getBySystemId("disabled", atomic = false))(_ shouldBe None)
+      async(dao.createOrUpdateWithBasicAuthority(request).failed)(_ shouldBe AuthorityDao.InvalidatedUser)
+      async(db.run(TableQuery[UserTable].forceInsert(request)).failed)(
+        _.asInstanceOf[java.sql.SQLException].getSQLState shouldBe "23505"
+      )
+      withLegacyCampusIds {
+        runAsyncSequence(TableQuery[UserTable].forceInsert(request))
+        try async(dao.createOrUpdateWithBasicAuthority(request).failed)(_ shouldBe AuthorityDao.AmbiguousUser)
+        finally runAsyncSequence(TableQuery[UserTable].filter(_.id === request.id).delete)
+      }
     }
 
-    "update a known user by the attributes of a token" in {
-      def login(lastname: String) =
-        dao.createOrUpdateWithBasicAuthority(
-          "token systemId",
-          "token campusId",
-          lastname,
-          "token first",
-          "token email",
-          EmployeeStatus.label,
-          None,
-          None
-        )
-
-      val users = for {
-        created <- login("before")
-        updated <- login("after")
-        stored  <- dao.getBySystemId("token systemId", atomic = false)
-      } yield (created.entity, updated, stored.value)
-
-      async(users) {
-        case (created, updated, stored) =>
-          updated shouldBe a[DBResult.Updated[?]]
-          updated.entity.id shouldBe created.id
-          stored shouldBe created.copy(lastname = "after").toUniqueEntity
+    "link by CampusID only and retain the original UUID, system id and unrelated grants through status changes" in {
+      import security.LWMRole._
+      val legacy = employee.copy(campusId = "Legacy-CID", id = UUID.randomUUID)
+      val grant  = AuthorityDb(legacy.id, roles.find(_.label == CourseManager.label).get.id, Some(course.id))
+      val admin  = AuthorityDb(legacy.id, roles.find(_.label == Admin.label).get.id)
+      runAsyncSequence(
+        TableQuery[UserTable].forceInsert(legacy),
+        sqlu"""update "USERS" set "SYSTEM_ID" = 'legacy-gm' where "CAMPUS_ID" = 'Legacy-CID'""",
+        dao.authorityDao.createBasicAuthorityFor(legacy),
+        TableQuery[AuthorityTable].forceInsertAll(List(grant, admin))
+      )
+      val profile =
+        UserDb("legacy-cid", "After", "First", "new", StudentStatus, Some("001"), Some(chosenDegree.id))
+      async(dao.createOrUpdateWithBasicAuthority(profile)) { result =>
+        result.id shouldBe legacy.id
+        result.campusId shouldBe legacy.campusId
       }
+      def roleLabels = dao.authorityDao.currentUser(legacy.campusId).futureValue.value.grants.map(_.role).toSet
+      roleLabels shouldBe Set(Admin.label, StudentRole.label, CourseManager.label)
+      val stored = dao.getSingle(legacy.id, atomic = false).futureValue.value
+      stored.lastname shouldBe "After"
+      stored.status shouldBe StudentStatus
+      async(dao.createOrUpdateWithBasicAuthority(legacy.copy(status = LecturerStatus)))(_ => ())
+      roleLabels shouldBe Set(Admin.label, EmployeeRole.label, CourseManager.label)
+      runAsync(TableQuery[UserTable].filter(_.id === legacy.id).result.head) { staff =>
+        staff.registrationId shouldBe Some("001")
+        staff.enrollment shouldBe None
+      }
+      val unrelated = legacy.copy(campusId = "legacy-gm", id = UUID.randomUUID)
+      async(dao.createOrUpdateWithBasicAuthority(unrelated)) { created =>
+        created.id shouldBe unrelated.id
+        created.campusId shouldBe "legacy-gm"
+      }
+      runAsync(sql"""select "SYSTEM_ID" from "USERS" where "CAMPUS_ID" = 'Legacy-CID'""".as[String].head)(
+        _ shouldBe "legacy-gm"
+      )
+      runAsync(sql"""select "SYSTEM_ID" is null from "USERS" where "CAMPUS_ID" = 'legacy-gm'""".as[Boolean].head)(
+        _ shouldBe true
+      )
+      dao.authorityDao.currentUser(unrelated.campusId).futureValue.value.grants.map(_.role) shouldBe Seq(
+        EmployeeRole.label
+      )
+    }
+
+    "retain one matching global grant when legacy basic roles overlap" in {
+      import security.LWMRole._
+      val user                          = employee.copy(campusId = "multiple", id = UUID.randomUUID)
+      def grant(role: security.LWMRole) = AuthorityDb(user.id, roles.find(_.label == role.label).get.id)
+      val keep                          = grant(EmployeeRole)
+      runAsyncSequence(
+        TableQuery[UserTable].forceInsert(user),
+        TableQuery[AuthorityTable].forceInsertAll(List(keep, grant(StudentRole), grant(Admin)))
+      )
+      async(dao.createOrUpdateWithBasicAuthority(user))(_ => ())
+      val grants = dao.authorityDao.currentUser(user.campusId).futureValue.value.grants
+      grants.map(_.role) should contain theSameElementsAs List(Admin.label, EmployeeRole.label)
+      runAsync(TableQuery[AuthorityTable].filter(_.id === keep.id).map(_.invalidated).result.head)(_ shouldBe None)
+    }
+
+    "repair stale basic roles without reviving revoked access or rewriting unchanged profiles" in {
+      import security.LWMRole._
+      val stale   = employee.copy(campusId = "stale", id = UUID.randomUUID)
+      val oldRole = AuthorityDb(stale.id, roles.find(_.label == StudentRole.label).get.id)
+      runAsyncSequence(TableQuery[UserTable].forceInsert(stale), TableQuery[AuthorityTable].forceInsert(oldRole))
+      def grants = dao.authorityDao.currentUser("stale").futureValue.value.grants.map(_.role)
+      grants shouldBe empty
+      async(
+        dao.createOrUpdateWithBasicAuthority(
+          stale.copy(lastModified = java.sql.Timestamp.valueOf("2001-01-01 01:00:00"))
+        )
+      ) {
+        _.lastModified shouldBe stale.lastModified
+      }
+      grants shouldBe Seq(EmployeeRole.label)
+      runAsyncSequence(dao.authorityDao.invalidateSingle(oldRole.id))
+      async(dao.createOrUpdateWithBasicAuthority(stale))(_ => ())
+      grants shouldBe empty
+    }
+
+    "reject a targeted sync if the CampusID was reassigned or the original user disappeared" in {
+      val profile = employee.copy(campusId = "cid-sync", id = UUID.randomUUID)
+      val oldId   = Some(UUID.randomUUID)
+      async(dao.createOrUpdateWithBasicAuthority(profile, oldId).failed)(_ shouldBe AuthorityDao.AmbiguousUser)
+      dao.authorityDao.currentUser(profile.campusId).futureValue shouldBe None
+      runAsyncSequence(TableQuery[UserTable].forceInsert(profile))
+      async(dao.createOrUpdateWithBasicAuthority(profile.copy(lastname = "changed"), oldId).failed)(
+        _ shouldBe AuthorityDao.AmbiguousUser
+      )
+      dao.getSingle(profile.id, atomic = false).futureValue.value.lastname shouldBe profile.lastname
+    }
+
+    "roll back the entire registration if its basic role is missing" in {
+      val user        = employee.copy(campusId = "rollback", id = UUID.randomUUID)
+      val role        = roles.find(_.label == security.LWMRole.EmployeeRole.label).get
+      val invalidated = TableQuery[RoleTable].filter(_.id === role.id).map(_.invalidated)
+      runAsyncSequence(invalidated.update(Some(role.lastModified)))
+      try {
+        async(dao.createOrUpdateWithBasicAuthority(user).failed)(_ shouldBe an[IllegalStateException])
+        dao.authorityDao.currentUser(user.campusId).futureValue shouldBe None
+      } finally runAsyncSequence(invalidated.update(None))
+    }
+
+    "serialize concurrent first logins and create one account with one basic role" in {
+      val user          = employee.copy(campusId = "parallel")
+      val registrations =
+        Future.sequence(List.fill(4)(dao.createOrUpdateWithBasicAuthority(user.copy(id = UUID.randomUUID))))
+      async(registrations) { results =>
+        results.map(_.id).distinct should have size 1
+      }
+      runAsync(dao.tableQuery.filter(_.campusId === "parallel").length.result)(_ shouldBe 1)
+      dao.authorityDao.currentUser("parallel").futureValue.value.grants should have size 1
     }
 
     "deny buddy requests properly" in {
@@ -491,7 +417,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       async(dao.buddyResult(student.id, invalidBuddy, labwork.id))(
         _ shouldBe NotExisting(invalidBuddy)
       )
-      async(dao.buddyResult(student.id, buddy.systemId, labwork.id))(
+      async(dao.buddyResult(student.id, buddy.campusId, labwork.id))(
         _ shouldBe Denied(buddy.toUniqueEntity)
       )
     }
@@ -528,7 +454,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       )
 
       async(dao.labworkApplicationDao.createMany(lapps))(_ should not be empty)
-      async(dao.buddyResult(student.id, buddy.systemId, labwork.id))(
+      async(dao.buddyResult(student.id, buddy.campusId, labwork.id))(
         _ shouldBe Allowed(buddy.toUniqueEntity)
       )
       async(Future.traverse(lapps)(l => dao.labworkApplicationDao.invalidate(l.id)))(
@@ -568,7 +494,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       )
 
       async(dao.labworkApplicationDao.createMany(lapps))(_ should not be empty)
-      async(dao.buddyResult(student.id, buddy.systemId, labwork.id))(
+      async(dao.buddyResult(student.id, buddy.campusId, labwork.id))(
         _ shouldBe Almost(buddy.toUniqueEntity)
       )
     }
@@ -579,7 +505,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       TableQuery[SemesterTable].forceInsert(semester),
       TableQuery[UserTable].forceInsert(employee),
       TableQuery[CourseTable].forceInsert(course),
-      TableQuery[DegreeTable].forceInsertAll(degrees),
+      TableQuery[DegreeTable].forceInsertAll(degrees ++ bachelorPrograms.values),
       TableQuery[LabworkTable].forceInsertAll(List(labwork, otherLabwork)),
       TableQuery[RoleTable].forceInsertAll(roles)
     )
@@ -588,7 +514,6 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
 
   protected override val dbEntity: UserDb =
     UserDb(
-      "delete",
       "delete",
       "delete",
       "delete",
@@ -602,7 +527,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
     dbEntity.copy(id = UUID.randomUUID)
 
   protected override val invalidUpdateOfDbEntity: UserDb =
-    dbEntity.copy(systemId = "new SystemId")
+    dbEntity.copy(campusId = "new CampusId")
 
   protected override val validUpdateOnDbEntity: UserDb =
     dbEntity.copy(lastname = "married", enrollment = Some(degrees.last.id))
@@ -610,7 +535,6 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
   protected override val dbEntities: List[UserDb] = dbUser
 
   protected override val lwmAtom: User = StudentAtom(
-    dbEntity.systemId,
     dbEntity.campusId,
     dbEntity.lastname,
     dbEntity.firstname,

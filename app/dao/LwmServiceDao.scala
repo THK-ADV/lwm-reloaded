@@ -12,7 +12,7 @@ import dao.helper.Core
 import dao.helper.JsonSql
 import dao.helper.TableFilter
 import database._
-import database.helper.LdapUserStatus
+import database.helper.UserStatus
 import models._
 import service.ReportCardEvaluationService
 import slick.jdbc.PostgresProfile.api._
@@ -44,7 +44,7 @@ trait LwmServiceDao extends Core {
       kind: ExplicitEvaluationType
   ): Future[Int]
 
-  def mergeUser(originSystemId: String, dropSystemId: String): Future[List[String]]
+  def mergeUser(origin: UUID, drop: UUID): Future[List[String]]
 
   def duplicateStudents(): Future[Map[String, Seq[Student]]]
 
@@ -65,7 +65,6 @@ final class LwmServiceDaoImpl @Inject() (
   import TableFilter.labworkFilter
   import TableFilter.userFilter
   import utils.Ops.ensure
-  import utils.Ops.unwrap
 
   def insertStudentToGroup(course: UUID, student: UUID, labwork: UUID, group: UUID): Future[Int] =
     changeGroups(course, labwork, group)(for {
@@ -247,10 +246,10 @@ final class LwmServiceDaoImpl @Inject() (
    * Users with a role in a course can't be dropped, nor can those who took part in the same labwork with both accounts,
    * because nobody can tell which record counts. Other references, such as written annotations, fail the deletion.
    */
-  def mergeUser(originSystemId: String, dropSystemId: String): Future[List[String]] = {
+  def mergeUser(origin: UUID, drop: UUID): Future[List[String]] = {
     import dao.helper.JsonSql._
 
-    def merge(origin: UUID, drop: UUID) =
+    val merge =
       for {
         _ <- ensure(origin != drop, "origin and drop must be different users")
         // Writers lock a labwork before foreign keys take locks on users. Follow that order and
@@ -267,13 +266,19 @@ final class LwmServiceDaoImpl @Inject() (
             where m."STUDENT" in ($origin, $drop)
           ) order by "ID" for no key update""".as[UUID]
         users <- sql"""
-          select "ID" from "USERS" where "ID" in ($origin, $drop) and "INVALIDATED" is null
-          order by "ID" for update""".as[UUID]
-        _             <- ensure(users.size == 2, "both accounts must still be active")
-        courseRelated <- sql"""
-          select exists (select from "AUTHORITIES"
-            where "USER" = $drop and "COURSE" is not null and "INVALIDATED" is null)""".as[Boolean].head
-        _ <- ensure(!courseRelated, s"$dropSystemId is still related to a course")
+          select "ID", "CAMPUS_ID" from "USERS" where "ID" in ($origin, $drop) and "INVALIDATED" is null
+          order by "ID" for update""".as[(UUID, Option[String])]
+        _ <- ensure(users.size == 2, "both accounts must still be active")
+        _ <- ensure(
+          users.exists { case (id, campusId) => id == origin && campusId.exists(UserDb.hasCampusId) },
+          "the retained account must have a CampusID"
+        )
+        protectedGrants <- sql"""
+          select exists (select from "AUTHORITIES" a join "ROLES" r on r."ID" = a."ROLE"
+            where a."USER" = $drop and a."INVALIDATED" is null and
+              (a."COURSE" is not null or r."LABEL" not in
+                (${security.LWMRole.StudentRole.label}, ${security.LWMRole.EmployeeRole.label})))""".as[Boolean].head
+        _ <- ensure(!protectedGrants, s"$drop is still related to a course or has privileged access")
 
         conflicts <- sql"""
           select distinct l."LABEL" || ' (' || s."ABBREVIATION" || ')' from (
@@ -298,7 +303,7 @@ final class LwmServiceDaoImpl @Inject() (
           order by 1""".as[String]
         _ <- ensure(
           conflicts.isEmpty,
-          s"$originSystemId and $dropSystemId both took part in ${conflicts.mkString(", ")}"
+          s"$origin and $drop both took part in ${conflicts.mkString(", ")}"
         )
 
         // Nobody is their own friend or a friend twice after the merge.
@@ -338,16 +343,12 @@ final class LwmServiceDaoImpl @Inject() (
         s"deleteStudents $users"
       )
 
-    for {
-      origin <- getUser(originSystemId)
-      drop   <- getUser(dropSystemId)
-      res    <- db.run(merge(origin.id, drop.id).transactionally)
-    } yield res
+    db.run(merge.transactionally)
   }
 
   override def duplicateStudents(): Future[Map[String, Seq[Student]]] = {
     val registered = userDao
-      .filterValidOnly(UserDao.statusFilter(LdapUserStatus.StudentStatus))
+      .filterValidOnly(UserDao.statusFilter(UserStatus.StudentStatus))
       .filterNot(withoutRegistrationId)
     val duplicates =
       registered.groupBy(_.registrationId).map((id, users) => (id, users.length)).filter(_._2 > 1).map(_._1)
@@ -357,7 +358,7 @@ final class LwmServiceDaoImpl @Inject() (
 
   override def usersWithoutRegistrationId(): Future[Seq[Student]] =
     students(
-      userDao.filterValidOnly(UserDao.statusFilter(LdapUserStatus.StudentStatus)).filter(withoutRegistrationId)
+      userDao.filterValidOnly(UserDao.statusFilter(UserStatus.StudentStatus)).filter(withoutRegistrationId)
     )
 
   private def students(query: Query[UserTable, UserDb, Seq]): Future[Seq[Student]] =
@@ -365,7 +366,4 @@ final class LwmServiceDaoImpl @Inject() (
 
   private def withoutRegistrationId(user: UserTable): Rep[Boolean] =
     user.registrationId.getOrElse("").inSet(Set("", "0000000000"))
-
-  private def getUser(systemId: String) =
-    unwrap(userDao.getBySystemId(systemId, atomic = false), () => s"no user found for systemId $systemId")
 }

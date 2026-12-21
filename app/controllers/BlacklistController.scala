@@ -35,7 +35,6 @@ object BlacklistController {
 @Singleton
 final class BlacklistController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     val abstractDao: BlacklistDao,
     val blacklistService: BlacklistApiService,
     val securedAction: SecurityActionChain

@@ -4,16 +4,14 @@ import java.sql.Timestamp
 import java.time.LocalDateTime
 import java.util.UUID
 
-import database.helper.LdapUserStatus
-import database.helper.LdapUserStatus._
+import database.helper.UserStatus
+import database.helper.UserStatus._
 import models._
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps.LocalDateTimeConverter
 
 class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
-  def systemId = column[String]("SYSTEM_ID")
-
-  def campusId = column[String]("CAMPUS_ID")
+  def campusId = column[Option[String]]("CAMPUS_ID")
 
   def lastname = column[String]("LASTNAME")
 
@@ -29,7 +27,6 @@ class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
 
   override def * =
     (
-      systemId,
       campusId,
       lastname,
       firstname,
@@ -44,8 +41,7 @@ class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
 
   def mapRow: (
       (
-          String,
-          String,
+          Option[String],
           String,
           String,
           String,
@@ -58,7 +54,6 @@ class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
       )
   ) => UserDb = {
     case (
-          systemId,
           campusId,
           lastname,
           firstname,
@@ -71,12 +66,11 @@ class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
           id
         ) =>
       UserDb(
-        systemId,
-        campusId,
+        campusId.getOrElse(UserDb.MissingCampusId),
         lastname,
         firstname,
         email,
-        LdapUserStatus(status).get,
+        UserStatus(status).get,
         registrationId,
         enrollment,
         lastModified,
@@ -87,8 +81,7 @@ class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
 
   def unmapRow: UserDb => Option[
     (
-        String,
-        String,
+        Option[String],
         String,
         String,
         String,
@@ -102,8 +95,7 @@ class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
   ] = { user =>
     Option(
       (
-        user.systemId,
-        user.campusId,
+        Option.unless(user.campusId == UserDb.MissingCampusId)(user.campusId),
         user.lastname,
         user.firstname,
         user.email,
@@ -118,13 +110,19 @@ class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
   }
 }
 
+object UserDb {
+  // Existing user JSON and backups use this marker. In PostgreSQL an unlinked account has NULL.
+  val MissingCampusId = "???"
+
+  def hasCampusId(value: String): Boolean = value.nonEmpty && value != MissingCampusId
+}
+
 case class UserDb(
-    systemId: String,
     campusId: String,
     lastname: String,
     firstname: String,
     email: String,
-    status: LdapUserStatus,
+    status: UserStatus,
     registrationId: Option[String],
     enrollment: Option[UUID],
     lastModified: Timestamp = LocalDateTime.now.timestamp,
@@ -136,7 +134,6 @@ case class UserDb(
     status match {
       case StudentStatus =>
         Student(
-          systemId,
           campusId,
           lastname,
           firstname,
@@ -146,8 +143,8 @@ case class UserDb(
           id
         )
       case EmployeeStatus =>
-        Employee(systemId, campusId, lastname, firstname, email, id)
+        Employee(campusId, lastname, firstname, email, id)
       case LecturerStatus =>
-        Lecturer(systemId, campusId, lastname, firstname, email, id)
+        Lecturer(campusId, lastname, firstname, email, id)
     }
 }

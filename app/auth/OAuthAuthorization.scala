@@ -7,7 +7,7 @@ import play.api.mvc.Request
 trait OAuthAuthorization {
   import auth.OAuthAuthorization._
 
-  def authorized[R](request: Request[R]): Future[VerifiedToken]
+  def authorized[R](request: Request[R]): Future[UserToken]
 
   def bearerToken(request: Request[?]): Option[String] =
     request.headers

@@ -10,9 +10,7 @@ import scala.concurrent.Future
 import controllers.helper.JsonParser
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
-import controllers.helper.Secured
 import dao.AssignmentEntryDao
-import dao.AuthorityDao
 import models.AssignmentEntryProtocol
 import play.api.libs.json.Json
 import play.api.mvc.AbstractController
@@ -24,12 +22,10 @@ import security.SecurityActionChain
 @Singleton
 final class AssignmentEntryController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     assignmentEntryDao: AssignmentEntryDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
 ) extends AbstractController(cc)
-    with Secured
     with SecureControllerContext
     with ResultOps
     with JsonParser {

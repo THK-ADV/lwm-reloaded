@@ -1,0 +1,8 @@
+.git
+.env
+.idea
+.bsp
+logs
+**/target
+conf/application.conf
+conf/keycloak.json

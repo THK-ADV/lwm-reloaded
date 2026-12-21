@@ -42,8 +42,8 @@ trait ResultOps {
   protected def notFound(element: String): Result = NotFound(msgJson(s"No such element for $element"))
 
   private def recoverBadRequest(): PartialFunction[Throwable, Result] = {
-    case AuthorityDao.InvalidatedUser => Forbidden(errorJson(AuthorityDao.InvalidatedUser))
-    case NonFatal(e)                  =>
+    case denied: AuthorityDao.AccountDenied => Forbidden(errorJson(denied))
+    case NonFatal(e)                        =>
       errorLogger.error(e.getMessage)
       badRequest(e)
   }

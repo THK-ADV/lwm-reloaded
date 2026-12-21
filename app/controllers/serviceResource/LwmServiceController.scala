@@ -10,8 +10,6 @@ import controllers.helper.JsonParser
 import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
-import controllers.helper.Secured
-import dao.AuthorityDao
 import dao.LwmServiceDao
 import play.api.libs.json.Json
 import play.api.libs.json.Reads
@@ -28,13 +26,11 @@ import security.SecurityActionChain
 
 final class LwmServiceController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     val securedAction: SecurityActionChain,
     val serviceDao: LwmServiceDao,
     implicit val executionContext: ExecutionContext
 ) extends AbstractController(cc)
     with RequestOps
-    with Secured
     with SecureControllerContext
     with ResultOps
     with JsonParser {
@@ -75,8 +71,8 @@ final class LwmServiceController @Inject() (
     contextFrom(Update).asyncAction { request =>
       (for {
         json   <- Future.fromTry(unwrap(request))
-        origin <- Future.fromTry(asTry(string(json.\("origin"))))
-        drop   <- Future.fromTry(asTry(string(json.\("drop"))))
+        origin <- Future.fromTry(asTry((json \ "origin").validate[UUID]))
+        drop   <- Future.fromTry(asTry((json \ "drop").validate[UUID]))
         res    <- serviceDao.mergeUser(origin, drop)
       } yield res).jsonResult
     }

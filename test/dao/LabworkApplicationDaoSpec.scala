@@ -47,7 +47,7 @@ class LabworkApplicationDaoSpec
 
   private val expandedLabworks = labworks.drop(5)
 
-  private val expandedStudents = populateStudents(100)(degrees)
+  private val expandedStudents = populateStudents(100, prefix = "extra-")(degrees)
 
   private def randomAvoiding(element: UUID, source: List[UUID], atLeastOne: Boolean): Set[UUID] = {
     random(source.filterNot(_ == element), atLeastOne)

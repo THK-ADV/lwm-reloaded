@@ -4,6 +4,8 @@ import scala.concurrent.Future
 
 import auth.OAuthAuthorization
 import auth.UserToken
+import keycloakapi.KeycloakUser
+import database.helper.UserStatus.EmployeeStatus
 import base.LwmFakeApplication
 import org.mockito.Mockito._
 import org.scalatestplus.mockito.MockitoSugar
@@ -25,32 +27,22 @@ class AuthorizationActionSpec extends PlaySpec with GuiceOneAppPerSuite with Lwm
     "pass user authorization" in {
       when(authMock.authorized(any)).thenReturn(
         Future.successful(
-          UserToken(
-            "id",
-            "first",
-            "last",
-            "systemId value",
-            "campusId value",
-            "email",
-            "status",
-            Some("abbreviation"),
-            Some("regId")
-          )
+          UserToken("id", KeycloakUser("first", "last", "email", "campusId value", EmployeeStatus, Nil, None))
         )
       )
 
-      val action = authAction((r: IdRequest[AnyContent]) => Results.Ok(r.systemId))
+      val action = authAction((r: IdRequest[AnyContent]) => Results.Ok(r.campusId))
       val result = call(action, FakeRequest())
 
       status(result) mustEqual OK
-      contentAsString(result) mustEqual "systemId value"
+      contentAsString(result) mustEqual "campusId value"
     }
 
     "return unauthorized when authorization fails" in {
       when(authMock.authorized(any))
         .thenReturn(Future.failed(new Throwable("some message")))
 
-      val action = authAction((r: IdRequest[AnyContent]) => Results.Ok(r.systemId))
+      val action = authAction((r: IdRequest[AnyContent]) => Results.Ok(r.campusId))
       val result = call(action, FakeRequest())
 
       status(result) mustEqual UNAUTHORIZED
@@ -58,7 +50,7 @@ class AuthorizationActionSpec extends PlaySpec with GuiceOneAppPerSuite with Lwm
     }
 
     "keep stored data out of errors even when the action handles a failed database operation" in {
-      val token = UserToken("id", "first", "last", "systemId", "campusId", "email", "status", None, None)
+      val token = UserToken("id", KeycloakUser("first", "last", "email", "campusId", EmployeeStatus, Nil, None))
       when(authMock.authorized(any)).thenReturn(Future.successful(token))
       val errors = List(new java.sql.SQLException("private row"), dao.helper.ModelAlreadyExists("input", "private row"))
       errors.foreach { error =>
@@ -69,7 +61,7 @@ class AuthorizationActionSpec extends PlaySpec with GuiceOneAppPerSuite with Lwm
     }
 
     "not blame the login when the request of a known user fails" in {
-      val token = UserToken("id", "first", "last", "systemId", "campusId", "email", "status", None, None)
+      val token = UserToken("id", KeycloakUser("first", "last", "email", "campusId", EmployeeStatus, Nil, None))
       when(authMock.authorized(any)).thenReturn(Future.successful(token))
 
       val failures = List[IdRequest[AnyContent] => Future[Result]](

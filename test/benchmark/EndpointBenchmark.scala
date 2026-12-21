@@ -20,7 +20,6 @@ import scala.jdk.CollectionConverters._
 
 import auth.OAuthAuthorization
 import auth.UserToken
-import auth.VerifiedToken
 import base.ApplicationConfig
 import com.typesafe.config.ConfigFactory
 import com.zaxxer.hikari.HikariConfig
@@ -230,8 +229,10 @@ object EndpointBenchmark {
         "lwm.backup.localTime"    -> "",
         "lwm.blacklist.localTime" -> "",
         "lwm.semester.localTime"  -> "",
-        "keycloak.api.baseUrl"    -> "https://auth.example.invalid",
-        "keycloak.api.realm"      -> "bench"
+        "keycloak.authUrl"        -> "https://auth.example.invalid",
+        "keycloak.realm"          -> "bench",
+        "keycloak.clientId"       -> "lwm-backend",
+        "keycloak.clientSecret"   -> ""
       )
       .overrides(
         bind(classOf[Database]).toInstance(
@@ -291,8 +292,9 @@ object EndpointBenchmark {
       sql"""select s."ID" from "SEMESTERS" s where current_date between s."START" and s."END" and s."INVALIDATED" is null"""
     val query = for {
       semester <- valid.as[UUID].head
-      admin    <- sql"""select u."SYSTEM_ID" from "AUTHORITIES" a join "USERS" u on u."ID" = a."USER"
+      admin    <- sql"""select u."STATUS" || ':' || u."CAMPUS_ID" from "AUTHORITIES" a join "USERS" u on u."ID" = a."USER"
                         join "ROLES" r on r."ID" = a."ROLE" where r."LABEL" = 'Administrator' and a."INVALIDATED" is null
+                        and u."CAMPUS_ID" not in ('', '???') and u."INVALIDATED" is null
                         order by 1 limit 1""".as[String].head
       (labwork, course, labSemester, degree) <-
         sql"""select l."ID", l."COURSE", l."SEMESTER", l."DEGREE" from "LABWORK" l
@@ -321,10 +323,11 @@ object EndpointBenchmark {
               group by 1, 2 order by count(*) desc, 1 limit 1"""
           .as[(UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r))))
           .head
-      student <- sql"""select u."ID"::text, u."SYSTEM_ID" from "USERS" u
+      student <- sql"""select u."ID"::text, u."STATUS" || ':' || u."CAMPUS_ID" from "USERS" u
                        join "REPORT_CARD_ENTRY" r on r."STUDENT" = u."ID" and r."INVALIDATED" is null
                        join "LABWORK" l on l."ID" = r."LABWORK" and l."SEMESTER" = $semester
-                       where u."STATUS" = 'student' group by u."ID" order by count(*) desc, 1 limit 1"""
+                       where u."STATUS" = 'student' and u."CAMPUS_ID" not in ('', '???') and u."INVALIDATED" is null
+                       group by u."ID" order by count(*) desc, 1 limit 1"""
         .as[(String, String)]
         .head
       studentLabwork <- sql"""select "LABWORK" from "REPORT_CARD_ENTRY" r join "LABWORK" l on l."ID" = r."LABWORK"
@@ -333,11 +336,12 @@ object EndpointBenchmark {
       veteran <- sql"""select "STUDENT" from "REPORT_CARD_ENTRY" where "INVALIDATED" is null
                        group by 1 order by count(*) desc, 1 limit 1""".as[UUID].head
       employee <-
-        sql"""select u."SYSTEM_ID" from "USERS" u join "AUTHORITIES" a on a."USER" = u."ID" and a."INVALIDATED" is null
+        sql"""select u."STATUS" || ':' || u."CAMPUS_ID" from "USERS" u join "AUTHORITIES" a on a."USER" = u."ID" and a."INVALIDATED" is null
                         join "SCHEDULE_ENTRY" s on s."INVALIDATED" is null
                         join "LABWORK" l on l."ID" = s."LABWORK" and l."COURSE" = a."COURSE"
                         and l."SEMESTER" = $semester
-                        where u."STATUS" <> 'student' group by 1 order by count(*) desc, 1 limit 1""".as[String].head
+                        where u."STATUS" <> 'student' and u."CAMPUS_ID" not in ('', '???') and u."INVALIDATED" is null
+                        group by 1 order by count(*) desc, 1 limit 1""".as[String].head
       entryType <- sql"""select t."ID", t."ENTRY_TYPE", l."COURSE" from "REPORT_CARD_ENTRY_TYPE" t
                          join "REPORT_CARD_ENTRY" r on r."ID" = t."REPORT_CARD_ENTRY"
                          join "LABWORK" l on l."ID" = r."LABWORK"
@@ -345,6 +349,7 @@ object EndpointBenchmark {
         .as[(UUID, String, UUID)](using GetResult(using r => (uuid(r), r.nextString(), uuid(r))))
         .head
       people <- sql"""select "LASTNAME" || ',' || "FIRSTNAME", "CAMPUS_ID" from "USERS" where "STATUS" = 'student'
+                      and "CAMPUS_ID" not in ('', '???') and "INVALIDATED" is null
                       order by "ID" limit 500""".as[(String, String)]
       (plannedLabwork, plannedCourse) <-
         sql"""select l."ID", l."COURSE" from "LABWORK" l join "SCHEDULE_ENTRY" s on s."LABWORK" = l."ID"
@@ -447,7 +452,8 @@ object EndpointBenchmark {
         Scenario("student dashboard", student._2, get("/dashboard")),
         Scenario("employee dashboard, own", employee, get("/dashboard?ownEntriesOnly=true")),
         Scenario("employee dashboard, all", employee, get("/dashboard?ownEntriesOnly=false")),
-        Scenario("login authorities", employee, get("/authorities")),
+        Scenario("login with authorities", employee, Seq((POST, "/users", Some(Json.obj())))),
+        Scenario("refresh authorities", employee, get("/authorities")),
         Scenario("student report card", student._2, get(s"/labworks/$studentLabwork/reportCard")),
         Scenario("student search", admin, get(s"/studentSearch/$veteran")),
         Scenario(
@@ -634,8 +640,10 @@ object EndpointBenchmark {
 }
 
 private class BenchmarkAuthorization extends OAuthAuthorization {
-  def authorized[R](request: Request[R]): Future[VerifiedToken] = {
-    val id = request.headers("X-Bench-User")
-    Future.successful(UserToken("", "Max", "Muster", id, id, "", "", None, None))
+  def authorized[R](request: Request[R]): Future[UserToken] = {
+    val identity = request.headers("X-Bench-User").split(":", 2)
+    val status   = database.helper.UserStatus(identity.head).get
+    val id       = identity.last
+    Future.successful(UserToken("", keycloakapi.KeycloakUser("Max", "Muster", "mail", id, status, Nil, None)))
   }
 }

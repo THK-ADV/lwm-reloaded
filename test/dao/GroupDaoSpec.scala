@@ -18,7 +18,7 @@ final class GroupDaoSpec extends AbstractExpandableDaoSpec[GroupTable, GroupDb, 
 
   import AbstractDaoSpec._
 
-  private lazy val privateStudents = populateStudents(20 * 8 * 2)(degrees)
+  private lazy val privateStudents = populateStudents(20 * 8 * 2, prefix = "extra-")(degrees)
   private lazy val privateLabs     = populateLabworks(10)(semesters, courses, degrees)
 
   private def takeSomeStudents(amount: Int) =

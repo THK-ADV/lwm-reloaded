@@ -22,7 +22,6 @@ abstract class AbstractQueryController[T <: Table[
   DbModel
 ] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity](cc: ControllerComponents)
     extends AbstractController(cc)
-    with Secured
     with SecureControllerContext
     with ResultOps
     with AttributeFilter

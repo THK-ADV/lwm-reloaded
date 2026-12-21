@@ -9,7 +9,6 @@ import scala.util.Success
 
 import base.DatabaseSpec
 import dao.helper.NoEntityFound
-import dao.AuthorityDao
 import org.scalatestplus.mockito.MockitoSugar
 import play.api.libs.json._
 import play.api.mvc._
@@ -32,7 +31,6 @@ class AbstractCRUDControllerSpec extends DatabaseSpec with MockitoSugar with Res
   val controller = new FakeAbstractCRUDController(
     app.injector.instanceOf(classOf[ControllerComponents]),
     dao,
-    app.injector.instanceOf(classOf[AuthorityDao]),
     app.injector.instanceOf(classOf[SecurityActionChain]),
   )
 

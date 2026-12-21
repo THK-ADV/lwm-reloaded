@@ -23,7 +23,7 @@ object AccessLoggingAction extends RequestOps {
   private def log(request: Request[AnyContent], result: Result): Unit =
     logger.info(
       s"""
-         |request: user=${request.systemId}
+         |request: user=${request.campusId}
          |method=${request.method}
          |uri=${request.uri}
          |remote-address=${request.remoteAddress}

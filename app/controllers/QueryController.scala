@@ -6,7 +6,6 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import controllers.helper._
-import dao.AuthorityDao
 import dao.UserDao
 import play.api.libs.functional.syntax._
 import play.api.libs.json._
@@ -21,7 +20,6 @@ import utils.student_query_engine.StudentQueryEngine
 
 final class QueryController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     val securedAction: SecurityActionChain,
     private val userDao: UserDao,
     private val queryEngine: StudentQueryEngine,
@@ -29,7 +27,6 @@ final class QueryController @Inject() (
 ) extends AbstractController(cc)
     with JsonParser
     with ResultOps
-    with Secured
     with SecureControllerContext
     with AttributeFilter {
 

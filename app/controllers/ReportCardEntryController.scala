@@ -11,8 +11,6 @@ import controllers.helper.JsonParser
 import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
-import controllers.helper.Secured
-import dao.AuthorityDao
 import dao.ReportCardEntryDao
 import models.ReportCardEntryDescription
 import play.api.mvc.AbstractController
@@ -27,12 +25,10 @@ import utils.Ops.OptionOps
 @Singleton
 final class ReportCardEntryController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     reportCardEntryDao: ReportCardEntryDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
 ) extends AbstractController(cc)
-    with Secured
     with SecureControllerContext
     with ResultOps
     with RequestOps

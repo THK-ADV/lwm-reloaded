@@ -11,7 +11,7 @@ import dao.helper.NoEntityFound
 import dao.helper.TableFilter.labworkFilter
 import dao.helper.TableFilter.userFilter
 import database._
-import database.helper.LdapUserStatus.StudentStatus
+import database.helper.UserStatus.StudentStatus
 import models.LabworkApplication
 import models.ReportCardEntry
 import slick.dbio.DBIOAction
@@ -44,6 +44,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
     withFriends = true
   )(labworks, students)
 
+  private def newStudent(degree: UUID) =
+    UserDb(UUID.randomUUID.toString, "", "", "", StudentStatus, Some(""), Some(degree))
+
   protected override def beforeEach(): Unit = {
     super.beforeEach()
 
@@ -60,17 +63,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
   "A LwmServiceDao" should {
 
     "insert a student into an existing group even if an application exists" in {
-      val labwork = labworks.head
-      val student = UserDb(
-        "",
-        "",
-        "",
-        "",
-        "",
-        StudentStatus,
-        Some(""),
-        Some(labwork.degree)
-      )
+      val labwork           = labworks.head
+      val student           = newStudent(labwork.degree)
       val groups            = createGroups
       val reportCardEntries =
         createReportCardEntries(groups).filterNot(_.labwork == labwork.id)
@@ -90,17 +84,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
     "insert a student into an existing group by creating a new application" in {
       val labwork = labworks.head
-      val student = UserDb(
-        "",
-        "",
-        "",
-        "",
-        "",
-        StudentStatus,
-        Some(""),
-        Some(labwork.degree)
-      )
-      val added = GroupDb(
+      val student = newStudent(labwork.degree)
+      val added   = GroupDb(
         "foo",
         labworks.find(_.id != labwork.id).get.id,
         Set(student.id)
@@ -121,17 +106,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
     }
 
     "insert a student into an existing group by creating a new application and copying reportCardEntries" in {
-      val labwork = labworks.head
-      val student = UserDb(
-        "",
-        "",
-        "",
-        "",
-        "",
-        StudentStatus,
-        Some(""),
-        Some(labwork.degree)
-      )
+      val labwork           = labworks.head
+      val student           = newStudent(labwork.degree)
       val groups            = createGroups
       val reportCardEntries = createReportCardEntries(groups)
 
@@ -240,16 +216,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
     "fail inserting a student into an existing group if he has already one" in {
       val labwork = labworks.head
-      val student = UserDb(
-        "",
-        "",
-        "",
-        "",
-        "",
-        StudentStatus,
-        Some(""),
-        Some(labwork.degree)
-      )
+      val student = newStudent(labwork.degree)
       val groups  = createGroups
       val destGrp = groups.find(_.labwork == labwork.id).get
       val added   = destGrp.copy(members = destGrp.members + student.id)
@@ -271,18 +238,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
     "remove a student from an existing group by removing application, membership and reportCardEntries" in {
       val labwork = labworks.head
-      val student = UserDb(
-        "",
-        "",
-        "",
-        "",
-        "",
-        StudentStatus,
-        Some(""),
-        Some(labwork.degree)
-      )
-      var groups = createGroups
-      var group  = groups.find(_.labwork == labwork.id).get
+      val student = newStudent(labwork.degree)
+      var groups  = createGroups
+      var group   = groups.find(_.labwork == labwork.id).get
       group = group.copy(members = group.members + student.id)
       groups = groups.map(g => if (g.id == group.id) group else g)
 
@@ -309,18 +267,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
     "remove a student from an existing group even if no reportCardEntries exists" in {
       val labwork = labworks.head
-      val student = UserDb(
-        "",
-        "",
-        "",
-        "",
-        "",
-        StudentStatus,
-        Some(""),
-        Some(labwork.degree)
-      )
-      var groups = createGroups
-      var group  = groups.find(_.labwork == labwork.id).get
+      val student = newStudent(labwork.degree)
+      var groups  = createGroups
+      var group   = groups.find(_.labwork == labwork.id).get
       group = group.copy(members = group.members + student.id)
       groups = groups.map(g => if (g.id == group.id) group else g)
 
@@ -348,18 +297,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
     "fail removing a student from a group if he is no member of that group" in {
       val labwork = labworks.head
-      val student = UserDb(
-        "",
-        "",
-        "",
-        "",
-        "",
-        StudentStatus,
-        Some(""),
-        Some(labwork.degree)
-      )
-      val groups = createGroups
-      val group  = groups
+      val student = newStudent(labwork.degree)
+      val groups  = createGroups
+      val group   = groups
         .find(g => g.labwork == labwork.id && !g.members.contains(student.id))
         .get
 
@@ -375,18 +315,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
     "fail removing a student from an existing group if he has no valid application" in {
       val labwork = labworks.head
-      val student = UserDb(
-        "",
-        "",
-        "",
-        "",
-        "",
-        StudentStatus,
-        Some(""),
-        Some(labwork.degree)
-      )
-      var groups = createGroups
-      var group  = groups.find(_.labwork == labwork.id).get
+      val student = newStudent(labwork.degree)
+      var groups  = createGroups
+      var group   = groups.find(_.labwork == labwork.id).get
       group = group.copy(members = group.members + student.id)
       groups = groups.map(g => if (g.id == group.id) group else g)
 
@@ -402,18 +333,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
     "fail removing a student from an existing group if he would be the last one" in {
       val labwork = labworks.head
-      val student = UserDb(
-        "",
-        "",
-        "",
-        "",
-        "",
-        StudentStatus,
-        Some(""),
-        Some(labwork.degree)
-      )
-      var groups = createGroups
-      var group  = groups.find(_.labwork == labwork.id).get
+      val student = newStudent(labwork.degree)
+      var groups  = createGroups
+      var group   = groups.find(_.labwork == labwork.id).get
       group = group.copy(members = Set(student.id))
       groups = groups.map(g => if (g.id == group.id) group else g)
 
@@ -428,17 +350,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
     }
 
     "move a student into another group by changing the membership and copying reportCardEntries" in {
-      val labwork = labworks.head
-      val student = UserDb(
-        "",
-        "",
-        "",
-        "",
-        "",
-        StudentStatus,
-        Some(""),
-        Some(labwork.degree)
-      )
+      val labwork  = labworks.head
+      val student  = newStudent(labwork.degree)
       var groups   = createGroups
       var srcGroup = groups.find(_.labwork == labwork.id).get
       srcGroup = srcGroup.copy(members = srcGroup.members + student.id)
@@ -483,17 +396,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
     }
 
     "fail moving a student into another group if src- and dest- reportCardEntries are inconsistent" in {
-      val labwork = labworks.head
-      val student = UserDb(
-        "",
-        "",
-        "",
-        "",
-        "",
-        StudentStatus,
-        Some(""),
-        Some(labwork.degree)
-      )
+      val labwork  = labworks.head
+      val student  = newStudent(labwork.degree)
       var groups   = createGroups
       var srcGroup = groups.find(_.labwork == labwork.id).get
       srcGroup = srcGroup.copy(members = srcGroup.members + student.id)
@@ -518,17 +422,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
     }
 
     "fail moving a student into another group if he has no group in the first place" in {
-      val labwork = labworks.head
-      val student = UserDb(
-        "",
-        "",
-        "",
-        "",
-        "",
-        StudentStatus,
-        Some(""),
-        Some(labwork.degree)
-      )
+      val labwork  = labworks.head
+      val student  = newStudent(labwork.degree)
       var groups   = createGroups
       var srcGroup = groups.find(_.labwork == labwork.id).get
       srcGroup = srcGroup.copy(members = srcGroup.members + student.id)
@@ -552,17 +447,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
     }
 
     "fail moving a student into another group if he would be the last one" in {
-      val labwork = labworks.head
-      val student = UserDb(
-        "",
-        "",
-        "",
-        "",
-        "",
-        StudentStatus,
-        Some(""),
-        Some(labwork.degree)
-      )
+      val labwork  = labworks.head
+      val student  = newStudent(labwork.degree)
       var groups   = createGroups
       var srcGroup = groups.find(_.labwork == labwork.id).get
       srcGroup = srcGroup.copy(members = Set(student.id))
@@ -584,17 +470,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
     }
 
     "fail moving a student into another group if reportCardEntries are not supported" in {
-      val labwork = labworks.head
-      val student = UserDb(
-        "",
-        "",
-        "",
-        "",
-        "",
-        StudentStatus,
-        Some(""),
-        Some(labwork.degree)
-      )
+      val labwork  = labworks.head
+      val student  = newStudent(labwork.degree)
       var groups   = createGroups
       var srcGroup = groups.find(_.labwork == labwork.id).get
       srcGroup = srcGroup.copy(members = srcGroup.members + student.id)
@@ -619,13 +496,13 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
     }
 
     "merge a dropped student into the origin" in {
-      def student(id: String) = UserDb(id, "", "", "", "", StudentStatus, Some(id), Some(degrees.head.id))
+      def student(id: String) = UserDb(id, "", "", "", StudentStatus, Some(id), Some(degrees.head.id))
 
-      // The system ids differ in case only, as they do for the same person registered twice.
+      // An unlinked account can only be selected by its UUID.
       val origin       = student("merge")
-      val drop         = student("MERGE")
+      val drop         = student("MERGE").copy(campusId = UserDb.MissingCampusId)
       val friend       = student("friend")
-      val role         = RoleDb("merge")
+      val role         = RoleDb(security.LWMRole.StudentRole.label)
       val lab          = labworks.head.id
       val shared       = GroupDb("shared", lab, Set(origin.id, drop.id))
       val own          = GroupDb("own", labworks(1).id, Set(drop.id, friend.id))
@@ -648,7 +525,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         TableQuery[ReportCardEvaluationTable].forceInsert(eval)
       )
 
-      async(dao.mergeUser(origin.systemId, drop.systemId))(
+      async(dao.mergeUser(drop.id, origin.id).failed)(_.getMessage should include("must have a CampusID"))
+      async(dao.mergeUser(origin.id, drop.id))(
         _ shouldBe List(
           "mergeApps 2",
           "mergeFriends 0",
@@ -673,9 +551,22 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       runAsync(TableQuery[UserTable].filter(_.id === drop.id).exists.result)(_ shouldBe false)
     }
 
+    "preserve a global administrator on the dropped account and refuse the merge" in {
+      val admin = employees.head.copy(id = UUID.randomUUID, campusId = UserDb.MissingCampusId)
+      val role  = RoleDb(security.LWMRole.Admin.label)
+      val grant = AuthorityDb(admin.id, role.id)
+      runAsyncSequence(
+        TableQuery[UserTable].forceInsert(admin),
+        TableQuery[RoleTable].forceInsert(role),
+        TableQuery[AuthorityTable].forceInsert(grant)
+      )
+      async(dao.mergeUser(students.head.id, admin.id).failed)(_.getMessage should include("privileged access"))
+      runAsync(TableQuery[AuthorityTable].filter(_.id === grant.id).exists.result)(_ shouldBe true)
+    }
+
     "change nothing if a student can't be dropped" in {
-      val origin      = UserDb("origin", "", "", "", "", StudentStatus, Some("1"), Some(degrees.head.id))
-      val drop        = origin.copy(systemId = "drop", id = UUID.randomUUID)
+      val origin      = UserDb("origin", "", "", "", StudentStatus, Some("1"), Some(degrees.head.id))
+      val drop        = origin.copy(campusId = "drop", id = UUID.randomUUID)
       val role        = RoleDb("drop")
       val authority   = AuthorityDb(drop.id, role.id, Some(courses.head.id))
       val application = LabworkApplicationDb(labworks.head.id, drop.id, Set.empty)
@@ -687,16 +578,16 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         TableQuery[LabworkApplicationTable].forceInsert(application)
       )
 
-      async(dao.mergeUser(origin.systemId, drop.systemId).failed)(_.getMessage should include("related to a course"))
-      async(dao.mergeUser(origin.systemId, origin.systemId).failed)(_.getMessage should include("different users"))
+      async(dao.mergeUser(origin.id, drop.id).failed)(_.getMessage should include("related to a course"))
+      async(dao.mergeUser(origin.id, origin.id).failed)(_.getMessage should include("different users"))
       runAsync(TableQuery[LabworkApplicationTable].filter(_.id === application.id).map(_.user).result)(
         _ shouldBe Seq(drop.id)
       )
     }
 
     "change nothing if both accounts took part in the same labwork" in {
-      val origin = UserDb("both1", "", "", "", "", StudentStatus, Some("2"), Some(degrees.head.id))
-      val drop   = origin.copy(systemId = "both2", id = UUID.randomUUID)
+      val origin = UserDb("both1", "", "", "", StudentStatus, Some("2"), Some(degrees.head.id))
+      val drop   = origin.copy(campusId = "both2", id = UUID.randomUUID)
       val both   = List(origin, drop)
       val lab    = labworks.head
       val abbr   = semesters.find(_.id == lab.semester).get.abbreviation
@@ -705,8 +596,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
       def refused(write: DBIO[Any], undo: DBIO[Any]): Unit = {
         runAsyncSequence(write.map(_ => ()))
-        async(dao.mergeUser(origin.systemId, drop.systemId).failed)(
-          _.getMessage shouldBe s"both1 and both2 both took part in ${lab.label} ($abbr)"
+        async(dao.mergeUser(origin.id, drop.id).failed)(
+          _.getMessage shouldBe s"${origin.id} and ${drop.id} both took part in ${lab.label} ($abbr)"
         )
         runAsyncSequence(undo.map(_ => ()))
       }
@@ -726,18 +617,18 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         TableQuery[ReportCardEvaluationTable].forceInsertAll(evaluations),
         TableQuery[ReportCardEvaluationTable].filter(_.id.inSet(evaluations.map(_.id))).delete
       )
-      val groups = both.map(u => GroupDb(u.systemId, lab.id, Set(u.id)))
+      val groups = both.map(u => GroupDb(u.campusId, lab.id, Set(u.id)))
       refused(
         groupDap.createManyQuery(groups),
         groupDap.groupMembershipQuery.filter(_.group.inSet(groups.map(_.id))).delete
       )
 
-      async(dao.mergeUser(origin.systemId, drop.systemId))(_ should contain("deleteStudents 1"))
+      async(dao.mergeUser(origin.id, drop.id))(_ should contain("deleteStudents 1"))
     }
 
     "find students with the same or without a registration id" in {
       def student(id: String, registrationId: String) =
-        UserDb(id, "", "", "", "", StudentStatus, Some(registrationId), Some(degrees.head.id))
+        UserDb(id, "", "", "", StudentStatus, Some(registrationId), Some(degrees.head.id))
 
       val duplicates  = List(student("dup1", "4711"), student("dup2", "4711"))
       val invalidated = student("dup3", "4711").copy(invalidated = Some(duplicates.head.lastModified))

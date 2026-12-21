@@ -62,7 +62,7 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
         )
       )
       select json_build_object(
-        'user', json_build_object('id', st."ID", 'systemId', st."SYSTEM_ID", 'lastname', st."LASTNAME",
+        'user', json_build_object('id', st."ID", 'campusId', coalesce(st."CAMPUS_ID", '???'), 'lastname', st."LASTNAME",
           'firstname', st."FIRSTNAME", 'email', st."EMAIL",
           'enrollment', (select d."LABEL" from "DEGREES" d where d."ID" = st."ENROLLMENT")),
         'semester', viewer."SEMESTER",

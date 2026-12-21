@@ -29,7 +29,7 @@ object GroupMemberExport extends DefaultExportTemplate {
     RowHeader(
       List(
         Row("Gruppe")   -> Medium,
-        Row("GMID")     -> Medium,
+        Row("CampusID") -> Medium,
         Row("Nachname") -> AutoFit,
         Row("Vorname")  -> AutoFit,
         Row("Email")    -> AutoFit
@@ -41,6 +41,6 @@ object GroupMemberExport extends DefaultExportTemplate {
 
   private def content(members: Seq[GroupMember]): List[List[Row]] =
     members.iterator
-      .map(m => List(Row(m.group), Row(m.systemId), Row(m.lastname), Row(m.firstname), Row(m.email)))
+      .map(m => List(Row(m.group), Row(m.campusId), Row(m.lastname), Row(m.firstname), Row(m.email)))
       .toList
 }

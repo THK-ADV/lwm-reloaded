@@ -10,7 +10,6 @@ import scala.util.Failure
 import scala.util.Success
 
 import auth.OAuthAuthorization
-import auth.UserToken
 import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import play.api.libs.json.Json
@@ -30,7 +29,7 @@ case class AuthorizationAction @Inject() (auth: OAuthAuthorization)(val parser: 
   override def invokeBlock[A](request: Request[A], block: IdRequest[A] => Future[Result]): Future[Result] =
     auth
       .authorized(request)
-      .map { case token: UserToken => IdRequest(request.withUserToken(token), token.systemId) }
+      .map { token => IdRequest(request.withUserToken(token), token.profile.campusId) }
       .transformWith {
         case Success(authorized) =>
           Future.delegate(block(authorized)).recover {

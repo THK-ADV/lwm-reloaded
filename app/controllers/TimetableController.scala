@@ -10,8 +10,6 @@ import scala.concurrent.Future
 import controllers.helper.JsonParser
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
-import controllers.helper.Secured
-import dao.AuthorityDao
 import dao.TimetableDao
 import database.TimetableDb
 import models.TimetableProtocol
@@ -27,12 +25,10 @@ import utils.date.DateTimeOps.LocalDateConverter
 @Singleton
 final class TimetableController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     timetableDao: TimetableDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
 ) extends AbstractController(cc)
-    with Secured
     with SecureControllerContext
     with ResultOps
     with JsonParser {

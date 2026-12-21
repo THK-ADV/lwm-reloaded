@@ -29,7 +29,7 @@ object ApplicantExport extends DefaultExportTemplate {
     RowHeader(
       List(
         Row("#")                -> Low,
-        Row("GMID")             -> Medium,
+        Row("CampusID")         -> Medium,
         Row("Nachname")         -> AutoFit,
         Row("Vorname")          -> AutoFit,
         Row("Anmeldezeitpunkt") -> AutoFit
@@ -44,7 +44,7 @@ object ApplicantExport extends DefaultExportTemplate {
       case (applicant, index) =>
         List(
           Row((index + 1).toString),
-          Row(applicant.systemId),
+          Row(applicant.campusId),
           Row(applicant.lastname),
           Row(applicant.firstname),
           Row(applicant.lastModified.format(DateTimeFormatter.ofPattern("dd.MM.yy"))),

@@ -8,8 +8,6 @@ import scala.concurrent.ExecutionContext
 
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
-import controllers.helper.Secured
-import dao.AuthorityDao
 import dao.GroupDao
 import dao.LabworkScope
 import play.api.mvc.AbstractController
@@ -24,12 +22,10 @@ import utils.Ops.ensure
 @Singleton
 final class GroupController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     groupDao: GroupDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
 ) extends AbstractController(cc)
-    with Secured
     with SecureControllerContext
     with ResultOps
     with FileStreamResult {

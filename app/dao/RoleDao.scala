@@ -6,8 +6,8 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import dao.helper.TableFilter
-import database.helper.LdapUserStatus
-import database.helper.LdapUserStatus._
+import database.helper.UserStatus
+import database.helper.UserStatus._
 import database.RoleDb
 import database.RoleTable
 import models._
@@ -36,15 +36,11 @@ trait RoleDao extends AbstractDao[RoleTable, RoleDb, Role] {
     db.run(query.result.map(_.map(_.toUniqueEntity)))
   }
 
-  def byUserStatusQuery(status: LdapUserStatus): DBIOAction[Option[RoleDb], NoStream, Effect.Read] = {
-    byRoleLabelQuery(roleOf(status).label)
-  }
-
   def byRoleLabelQuery(label: String): DBIOAction[Option[RoleDb], NoStream, Effect.Read] = {
     filterValidOnly(_.label === label).take(1).result.headOption
   }
 
-  private def roleOf(status: LdapUserStatus): BasicRole =
+  private[dao] def roleOf(status: UserStatus): BasicRole =
     status match {
       case EmployeeStatus | LecturerStatus => EmployeeRole
       case StudentStatus                   => StudentRole

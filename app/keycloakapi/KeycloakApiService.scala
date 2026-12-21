@@ -3,6 +3,7 @@ package keycloakapi
 import javax.inject.Inject
 import javax.inject.Singleton
 
+import scala.concurrent.duration._
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
@@ -20,16 +21,16 @@ class KeycloakApiService @Inject() (
     private implicit val ctx: ExecutionContext
 ) {
   private def authUrl =
-    s"${config.keycloakBaseUrl}/auth/realms/master/protocol/openid-connect/token"
+    s"${config.realm.url}/protocol/openid-connect/token"
 
   private def usersUrl =
-    s"${config.keycloakBaseUrl}/auth/admin/realms/${config.realm}/users"
+    config.realm.usersUrl
 
   private def authPayload =
     Map(
       "grant_type"    -> "client_credentials",
-      "client_secret" -> config.adminCliClientSecret,
-      "client_id"     -> config.adminCliClientId
+      "client_secret" -> config.clientSecret,
+      "client_id"     -> config.clientId
     )
 
   def parseBearerToken(js: JsValue): Future[String] =
@@ -43,28 +44,52 @@ class KeycloakApiService @Inject() (
   def parseKeycloakUser(js: JsValue): JsResult[List[KeycloakUser]] =
     js.validate[List[KeycloakUser]]
 
-  def authenticate: Future[String] =
-    ws
-      .url(authUrl)
-      .withHttpHeaders(
-        "Accept"       -> "application/json",
-        "Content-Type" -> "application/x-www-form-urlencoded"
-      )
-      .post(authPayload)
-      .flatMap(r => parseBearerToken(r.json))
+  private final class Token(val bearer: String, val renewAt: Deadline)
+  private var cached = Option.empty[Future[Token]]
 
-  def fetchUser[A](user: A)(username: A => String): Future[(A, JsResult[KeycloakUser])] = {
-    def go(token: String) =
+  // Share an in-flight renewal. A late 401 from an older token must not evict its replacement.
+  private def accessToken(rejected: Option[Token] = None): Future[Token] =
+    synchronized {
+      cached
+        .filter(_.value.forall(_.toOption.exists(t => !rejected.contains(t) && t.renewAt.hasTimeLeft())))
+        .getOrElse {
+          val pending = requestToken()
+          cached = Some(pending)
+          pending
+        }
+    }
+
+  private def requestToken(): Future[Token] = {
+    val start = Deadline.now
+    if (config.clientSecret.isEmpty) Future.failed(new IllegalStateException("Keycloak sync is not configured"))
+    else
+      ws.url(authUrl).withHttpHeaders("Accept" -> "application/json").post(authPayload).flatMap { response =>
+        if (response.status != 200)
+          Future.failed(new IllegalStateException(s"Keycloak authentication failed (${response.status})"))
+        else {
+          val json     = response.json
+          val lifetime = (json \ "expires_in").asOpt[Long].getOrElse(0L)
+          parseBearerToken(json).map(token => new Token(token, start + (lifetime - 5).max(0L).seconds))
+        }
+      }
+  }
+
+  def authenticate: Future[String] = accessToken().map(_.bearer)
+
+  def fetchUser(campusId: String): Future[JsResult[KeycloakUser]] = {
+    def lookup(token: Token, retry: Boolean): Future[JsResult[KeycloakUser]] =
       ws.url(usersUrl)
-        .withHttpHeaders(
-          "Authorization" -> token,
-          "Content-Type"  -> "application/json"
-        )
-        .withQueryStringParameters("username" -> username(user))
+        .withHttpHeaders("Authorization" -> token.bearer)
+        .withQueryStringParameters("username" -> campusId, "exact" -> "true")
         .get()
-        .map(r => (user, takeFirst(parseKeycloakUser(r.json))))
-
-    authenticate.flatMap(go)
+        .flatMap { response =>
+          response.status match {
+            case 401 if retry => accessToken(Some(token)).flatMap(lookup(_, retry = false))
+            case 200          => Future.successful(takeFirst(parseKeycloakUser(response.json)))
+            case code         => Future.failed(new IllegalStateException(s"Keycloak user lookup failed ($code)"))
+          }
+        }
+    accessToken().flatMap(lookup(_, retry = true))
   }
 
   private def takeFirst(

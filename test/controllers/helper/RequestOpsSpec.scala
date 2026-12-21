@@ -1,6 +1,8 @@
 package controllers.helper
 
 import auth.UserToken
+import keycloakapi.KeycloakUser
+import database.helper.UserStatus.EmployeeStatus
 import base.TestBaseDefinition
 import org.scalatest.wordspec.AnyWordSpec
 import play.api.test.FakeRequest
@@ -43,29 +45,19 @@ class RequestOpsSpec extends AnyWordSpec with TestBaseDefinition with RequestOps
     }
 
     "extract user token if present" in {
-      val fake  = FakeRequest("GET", "/")
-      val token = UserToken(
-        "id",
-        "first",
-        "last",
-        "systemId value",
-        "campusId value",
-        "email",
-        "status",
-        Some("abbreviation"),
-        Some("regId")
-      )
+      val fake    = FakeRequest("GET", "/")
+      val token   = UserToken("id", KeycloakUser("first", "last", "email", "campusId value", EmployeeStatus, Nil, None))
       val updated = fake.addAttr(RequestOps.UserToken, token)
 
       updated.userToken.value shouldBe token
-      updated.systemId.value shouldBe "systemId value"
+      updated.campusId.value shouldBe "campusId value"
     }
 
     "not extract user token if absent" in {
       val fake = FakeRequest("GET", "/")
 
       fake.userToken shouldBe None
-      fake.systemId shouldBe None
+      fake.campusId shouldBe None
     }
   }
 }

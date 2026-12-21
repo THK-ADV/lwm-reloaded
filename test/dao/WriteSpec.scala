@@ -88,15 +88,15 @@ final class WriteSpec extends PostgresDbSpec {
 
   "Concurrent writes" should {
     "check both accounts for conflicts after the pending application commits" in {
-      val origin   = students.head.copy(systemId = "origin", id = UUID.randomUUID)
-      val drop     = students.head.copy(systemId = "drop", id = UUID.randomUUID)
+      val origin   = students.head.copy(campusId = "origin", id = UUID.randomUUID)
+      val drop     = students.head.copy(campusId = "drop", id = UUID.randomUUID)
       val service  = app.injector.instanceOf(classOf[LwmServiceDao])
       val existing = LabworkApplicationDb(lab.id, drop.id, Set.empty)
       val pending  = LabworkApplicationDb(lab.id, origin.id, Set.empty)
       runAsyncSequence(TableQuery[UserTable].forceInsertAll(List(origin, drop)), lappDao.createQuery(existing))
 
       val merged = afterLock(LabworkScope.lock(lab.course, lab.id).andThen(lappDao.createQuery(pending))) {
-        service.mergeUser(origin.systemId, drop.systemId)
+        service.mergeUser(origin.id, drop.id)
       }
       async(merged.failed)(_.getMessage should include("both took part"))
       async(lappDao.preferences(lab.id))(_.map(_._1).toSet shouldBe Set(origin.id, drop.id))

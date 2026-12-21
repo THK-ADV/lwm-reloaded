@@ -10,7 +10,6 @@ import scala.concurrent.Future
 import dao.helper.TableFilter.courseFilter
 import dao.helper.TableFilter.idFilter
 import dao.AnnotationDao
-import dao.AuthorityDao
 import dao.ReportCardEntryDao
 import database.AnnotationDb
 import database.AnnotationTable
@@ -64,7 +63,6 @@ class AnnotationController @Inject() (
     cc: ControllerComponents,
     val abstractDao: AnnotationDao,
     reportCardEntryDao: ReportCardEntryDao,
-    val authorityDao: AuthorityDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
 ) extends AbstractCRUDController[AnnotationProtocol, AnnotationTable, AnnotationDb, AnnotationLike](cc) {

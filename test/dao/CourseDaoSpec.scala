@@ -64,7 +64,7 @@ class CourseDaoSpec extends AbstractDaoSpec[CourseTable, CourseDb, CourseLike] {
     }
   }
 
-  private val privateEmployees = populateEmployees(2)
+  private val privateEmployees = populateEmployees(2, prefix = "extra-")
 
   protected override val dbEntity: CourseDb =
     CourseDb("label", "description", "abbreviation", privateEmployees.head.id, 3)

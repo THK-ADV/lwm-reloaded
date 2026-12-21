@@ -9,7 +9,7 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import dao.helper.JsonSql
-import database.helper.LdapUserStatus.StudentStatus
+import database.helper.UserStatus.StudentStatus
 import models.RawJson
 import slick.jdbc.PostgresProfile.api._
 

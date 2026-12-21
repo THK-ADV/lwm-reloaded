@@ -11,8 +11,14 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import base.AsyncSpec
+import database.helper.UserStatus._
+import keycloakapi.KeycloakUser
 import base.TestBaseDefinition
+import di.KeycloakRealmProvider
 import org.scalatest.wordspec.AnyWordSpec
+import play.api.Configuration
+import play.api.Environment
+import play.api.Mode
 import pdi.jwt.JwtAlgorithm
 import pdi.jwt.JwtClaim
 import pdi.jwt.JwtHeader
@@ -27,17 +33,17 @@ final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinitio
 
   private implicit val clock: Clock = Clock.systemUTC()
 
-  private val realm   = KeycloakRealm("https://auth.example.org/auth/", "LWM")
+  private val realm   = KeycloakRealm("https://auth.example.org/auth/", "LWM", "lwm-frontend-dev")
   private val kid     = "key-id"
   private val keyPair = generateKeyPair()
 
   private val jwks = {
     val key    = keyPair.getPublic.asInstanceOf[RSAPublicKey]
     val encode = (b: BigInt) => Base64.getUrlEncoder.withoutPadding.encodeToString(b.toByteArray.dropWhile(_ == 0))
-    val encKey = Json.obj("kid" -> "enc-key", "kty" -> "RSA", "use" -> "enc")
     val sigKey =
       Json.obj("kid" -> kid, "kty" -> "RSA", "n" -> encode(key.getModulus), "e" -> encode(key.getPublicExponent))
 
+    val encKey = sigKey ++ Json.obj("kid" -> "enc-key", "use" -> "enc")
     Json.obj("keys" -> Json.arr(encKey, sigKey))
   }
 
@@ -54,17 +60,17 @@ final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinitio
   private val auth = new KeycloakAuthorization(realm, ws)
 
   private val claims = Json.obj(
-    "jti"            -> "token-id",
-    "iss"            -> realm.url,
-    "typ"            -> "Bearer",
-    "firstName"      -> "Max",
-    "lastName"       -> "Mustermann",
-    "systemId"       -> "MMUSTERM",
-    "campusId"       -> "MMuster",
-    "email"          -> "max@example.org",
-    "status"         -> "student",
-    "degreeAbbrev"   -> "AI",
-    "registrationId" -> "11111111"
+    "jti"                     -> "token-id",
+    "iss"                     -> realm.url,
+    "typ"                     -> "Bearer",
+    "azp"                     -> realm.frontendClient,
+    "given_name"              -> "Max",
+    "family_name"             -> "Mustermann",
+    "preferred_username"      -> "MMuster",
+    "email"                   -> "max@example.org",
+    "campus-affiliation-type" -> Json.arr("member", "assistant", "student"),
+    "campus-study-program"    -> Json.arr("IFB"),
+    "student-id"              -> "01111111"
   )
 
   private def generateKeyPair(): KeyPair = {
@@ -85,35 +91,78 @@ final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinitio
 
   "A KeycloakAuthorization" should {
 
+    "select only the deployed frontend client in production" in {
+      val config = Configuration("keycloak.authUrl" -> realm.authServerUrl, "keycloak.realm" -> realm.realm)
+      val prod   = new KeycloakRealmProvider(Environment.simple(mode = Mode.Prod), config).get
+      val dev    = new KeycloakRealmProvider(Environment.simple(mode = Mode.Dev), config).get
+      dev shouldBe realm
+      val deployed                = new KeycloakAuthorization(prod, ws)
+      def request(client: String) = {
+        val token = sign(claims ++ Json.obj("azp" -> client))
+        deployed.authorized(FakeRequest().withHeaders("Authorization" -> s"Bearer $token"))
+      }
+      async(request("lwm-frontend-prod"))(_.id shouldBe "token-id")
+      async(request("lwm-frontend-dev").failed)(_ shouldBe a[Throwable])
+    }
+
     "verify a valid token and extract its user attributes" in {
       async(authorize(sign(claims))) {
         _ shouldBe UserToken(
           "token-id",
-          "Max",
-          "Mustermann",
-          "mmusterm",
-          "mmuster",
-          "max@example.org",
-          "student",
-          Some("AI"),
-          Some("11111111")
+          KeycloakUser("Max", "Mustermann", "max@example.org", "mmuster", StudentStatus, List("IFB"), Some("01111111"))
         )
       }
     }
 
-    "treat degree and registration id as optional" in {
-      async(authorize(sign(claims - "degreeAbbrev" - "registrationId"))) {
-        case token: UserToken => (token.degreeAbbrev, token.registrationId) shouldBe (None, None)
+    "prefer professor then staff over student regardless of order, without requiring student fields" in {
+      for (
+        (claim, expected) <- List(
+          Json.arr("student", "employee", "professor") -> LecturerStatus,
+          Json.arr("student", "employee")              -> EmployeeStatus,
+          Json.arr(" STAFF ", "student")               -> EmployeeStatus,
+          Json.toJson("staff")                         -> EmployeeStatus
+        )
+      ) {
+        val token = claims ++ Json.obj("campus-affiliation-type" -> claim)
+        for (payload <- List(token, token - "campus-study-program" - "student-id"))
+          async(authorize(sign(payload))) {
+            case UserToken(_, profile) =>
+              profile.status shouldBe expected
+              profile.registrationId shouldBe None
+          }
+      }
+    }
+
+    "accept students with missing study program and exactly one student number" in {
+      async(authorize(sign((claims - "campus-study-program") ++ Json.obj("student-id" -> Json.arr("0123"))))) {
+        case UserToken(_, profile) =>
+          profile.studyPrograms shouldBe empty
+          profile.registrationId shouldBe Some("0123")
       }
     }
 
     "reject tokens which are expired, forged, issued by another realm or not of type bearer" in {
       val tokens = List(
+        JwtJson.encode(
+          JwtHeader(Some(JwtAlgorithm.RS256), keyId = Some(kid)),
+          JwtClaim(claims.toString),
+          keyPair.getPrivate
+        ),
         sign(claims, expiresIn = -60),
+        sign(claims, kid = "enc-key"),
         sign(claims, keyPair = generateKeyPair()),
         sign(claims + ("iss" -> Json.toJson("https://evil.example.org/realms/LWM"))),
         sign(claims + ("typ" -> Json.toJson("Refresh"))),
-        sign(claims - "systemId")
+        sign(claims - "preferred_username"),
+        sign(claims ++ Json.obj("preferred_username" -> " ")),
+        sign(claims ++ Json.obj("preferred_username" -> " ??? ")),
+        sign(claims - "student-id"),
+        sign(claims ++ Json.obj("student-id" -> Json.arr("1", "2"))),
+        sign(claims ++ Json.obj("campus-affiliation-type" -> Json.arr("member", "assistant"))),
+        sign(claims ++ Json.obj("azp" -> "frontend")),
+        sign(claims ++ Json.obj("azp" -> "lwm-frontend-prod")),
+        sign(claims - "azp"),
+        sign((claims - "campus-affiliation-type") ++ Json.obj("status" -> "employee", "systemId" -> "mmuster"))
       )
 
       tokens.foreach(token => authorize(token).failed.futureValue shouldBe a[Throwable])

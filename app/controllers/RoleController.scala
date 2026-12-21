@@ -7,7 +7,6 @@ import scala.util.Failure
 import scala.util.Success
 import scala.util.Try
 
-import dao.AuthorityDao
 import dao.RoleDao
 import database.RoleDb
 import database.RoleTable
@@ -27,7 +26,6 @@ object RoleController {
 final class RoleController @Inject() (
     cc: ControllerComponents,
     val abstractDao: RoleDao,
-    val authorityDao: AuthorityDao,
     val securedAction: SecurityActionChain
 ) extends AbstractQueryController[RoleTable, RoleDb, Role](cc) {
 
