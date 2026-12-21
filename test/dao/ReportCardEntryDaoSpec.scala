@@ -317,41 +317,6 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       } finally runAsyncSequence(field.update(Some(student.campusId)))
     }
 
-    "count cards, attendances and certificates per assignment" in {
-      val cards   = students.take(3).map(cardOn(day, 8)(_)) :+ cardOn(day, 8, index = 1)(students.head)
-      val deleted = removed(cardOn(day, 8)(students(3)))
-      insertCards(deleted :: cards*)(
-        ReportCardEntryTypeDb(cards.head.id, "Anwesenheitspflichtig", Some(true)),
-        ReportCardEntryTypeDb(cards.head.id, "Testat", Some(true)),
-        ReportCardEntryTypeDb(cards(1).id, "Anwesenheitspflichtig", Some(true)),
-        ReportCardEntryTypeDb(cards(1).id, "Testat", Some(false)),
-        ReportCardEntryTypeDb(cards(2).id, "Anwesenheitspflichtig", None),
-        ReportCardEntryTypeDb(deleted.id, "Testat", Some(true))
-      )
-      val course   = courses.find(_.id == lab.course).get
-      val semester = semesters.find(_.id == lab.semester).get
-
-      def expected(course: CourseDb, labworks: JsObject*) =
-        Json.obj("course" -> course.abbreviation, "semester" -> semester.abbreviation, "labworks" -> labworks)
-
-      async(dao.statistics(course.id, semester.id))(
-        _.map(json => Json.parse(json.value)).value shouldBe expected(
-          course,
-          Json.obj(
-            "label"       -> lab.label,
-            "assignments" -> Json.arr(
-              Json.obj("index" -> 0, "total" -> 3, "attended" -> 2, "certified" -> 1),
-              Json.obj("index" -> 1, "total" -> 1, "attended" -> 0, "certified" -> 0)
-            )
-          )
-        )
-      )
-      async(dao.statistics(otherCourse, semester.id))(
-        _.map(json => Json.parse(json.value)).value shouldBe expected(courses.find(_.id == otherCourse).get)
-      )
-      async(dao.statistics(UUID.randomUUID, semester.id))(_ shouldBe None)
-    }
-
     "count ordinary and rescheduled members of upcoming slots" in {
       val early      = students.take(3).map(cardOn(day, 8)(_))
       val late       = cardOn(day, 10)(students(3))

@@ -97,7 +97,6 @@ GET           /courses/:c/labworks/:l/reportCardEntries/sheet                  c
 GET           /courses/:c/labworks/:l/reportCardEntries/students               controllers.ReportCardEntryController.studentsFrom(c: java.util.UUID, l: java.util.UUID)
 GET           /courses/:c/labworks/:l/reportCardEntries/count                  controllers.ReportCardEntryController.countFrom(c: java.util.UUID, l: java.util.UUID)
 DELETE        /courses/:c/labworks/:l/reportCardEntries                        controllers.ReportCardEntryController.invalidateFrom(c: java.util.UUID, l: java.util.UUID)
-GET           /courses/:c/semesters/:s/reportCardEntries/statistics            controllers.ReportCardEntryController.statisticsFrom(c: java.util.UUID, s: java.util.UUID)
 GET           /courses/:c/reportCardEntries/scheduleEntry/:sid                 controllers.ReportCardEntryController.fromScheduleEntry(c: java.util.UUID, sid: java.util.UUID)
 GET           /courses/:c/rescheduleCandidates/semesters/:sid                  controllers.ReportCardEntryController.rescheduleCandidates(c: java.util.UUID, sid: java.util.UUID)
 

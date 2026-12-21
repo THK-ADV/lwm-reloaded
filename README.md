@@ -131,4 +131,4 @@ createdb -T lwm lwm_bench && vacuumdb --analyze lwm_bench
 BENCH_DB_URL=jdbc:postgresql://localhost:5432/lwm_bench sbt 'Test/runMain benchmark.EndpointBenchmark'
 ```
 
-Set `BENCH_DB_USER` and `BENCH_DB_PASSWORD` if needed. An argument such as `"dashboard|statistics"` selects scenarios by name. `BENCH_OUT=result.json` saves the numbers.
+Set `BENCH_DB_USER` and `BENCH_DB_PASSWORD` if needed. An argument such as `"dashboard|groups"` selects scenarios by name. `BENCH_OUT=result.json` saves the numbers.

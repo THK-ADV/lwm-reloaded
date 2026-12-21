@@ -46,11 +46,6 @@ final class ReportCardEntryController @Inject() (
       reportCardEntryDao.studentsOf(course, labwork).rawResult
     }
 
-  def statisticsFrom(course: UUID, semester: UUID) =
-    restrictedContext(course.toString)(GetAll).asyncAction { _ =>
-      reportCardEntryDao.statistics(course, semester).rawResult(semester.toString)
-    }
-
   def fromScheduleEntry(course: UUID, scheduleEntry: UUID) =
     restrictedContext(course.toString)(GetAll).asyncAction { _ =>
       reportCardEntryDao.participantsOf(course, scheduleEntry).rawResult
