@@ -301,6 +301,54 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       )
     }
 
+    "get local blacklists that are unique per day within the timetable only" in {
+      create()
+      val other = timetable.copy(labwork = foreign.id, localBlacklist = Set.empty, id = UUID.randomUUID)
+      async(timetableDao.createIn(otherCourse.id, other))(_ => ())
+      val exam  = BlacklistDb("exam", day.sqlDate, localTime(10).sqlTime, localTime(12).sqlTime, global = false)
+      val again = exam.copy(id = UUID.randomUUID)
+
+      async(timetableDao.addBlacklist(course.id, timetable.id, exam))(
+        blacklists(_) shouldBe Seq("global", "exam", "local")
+      )
+      async(timetableDao.addBlacklist(otherCourse.id, other.id, again))(blacklists(_) shouldBe Seq("exam"))
+      failing("the timetable already blocks this label or slot")(
+        timetableDao.addBlacklist(course.id, timetable.id, again.copy(id = UUID.randomUUID))
+      )
+      failing("the timetable already blocks this label or slot")(
+        timetableDao.addBlacklist(course.id, timetable.id, again.copy(label = "other", id = UUID.randomUUID))
+      )
+      failing("only local blacklists can be added to a timetable")(
+        timetableDao.addBlacklist(course.id, timetable.id, again.copy(label = "x", global = true))
+      )
+      unknown(timetableDao.addBlacklist(otherCourse.id, timetable.id, again.copy(label = "x")))
+      runAsync(TableQuery[BlacklistTable].filter(_.label === "exam").length.result)(_ shouldBe 2)
+    }
+
+    "change its own local blacklists only" in {
+      create()
+      val moved = local.copy(label = "moved", start = localTime(8).sqlTime, end = localTime(9).sqlTime)
+
+      async(timetableDao.updateBlacklist(course.id, timetable.id, moved)) { raw =>
+        (json(raw) \\ "label").map(_.as[String]) should contain("moved")
+        (json(raw) \\ "start").map(_.as[String]) should contain("08:00:00")
+      }
+      failing("the timetable already blocks this label or slot")(
+        timetableDao.updateBlacklist(course.id, timetable.id, moved.copy(label = "global", date = day.sqlDate))
+      )
+      failing("blacklist is not a local blacklist of the timetable")(
+        timetableDao.updateBlacklist(course.id, timetable.id, global.copy(label = "x", global = false))
+      )
+      unknown(timetableDao.updateBlacklist(otherCourse.id, timetable.id, moved.copy(label = "x")))
+
+      val other = timetable.copy(labwork = foreign.id, localBlacklist = Set(local.id), id = UUID.randomUUID)
+      async(timetableDao.createIn(otherCourse.id, other))(_ => ())
+      failing("blacklist is also used by another course")(
+        timetableDao.updateBlacklist(course.id, timetable.id, moved.copy(label = "again"))
+      )
+      runAsync(TableQuery[BlacklistTable].filter(_.id === local.id).map(_.label).result)(_ shouldBe Seq("moved"))
+    }
+
     "be saved while others remove its blacklists" in {
       val days       = (0 until 40).toList
       val holidays   = days.map(i => BlacklistDb.entireDay(s"holiday $i", day.plusDays(i), global = true))

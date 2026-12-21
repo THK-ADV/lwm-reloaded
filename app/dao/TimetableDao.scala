@@ -52,17 +52,52 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
   private def write(course: UUID, timetable: TimetableDb)(action: TimetableDb => DBIO[TimetableDb]): Future[RawJson] =
     transaction(LabworkScope.lock(course, timetable.labwork) >> action(timetable) >> json(timetable.id))
 
-  /** Takes a blacklist off the timetable. Only invalidate local blacklists after their last use. */
-  def removeBlacklist(course: UUID, timetable: UUID, blacklist: UUID): Future[RawJson] = {
-    val now      = LocalDateTime.now.timestamp
-    val existing = filterBy(List(idFilter(timetable), courseFilter(course)))
+  /** Adds a new local blacklist to the timetable. Its label and time slot must be unique on that day. */
+  def addBlacklist(course: UUID, timetable: UUID, blacklist: BlacklistDb): Future[RawJson] =
+    transaction(for {
+      _      <- lock(course, timetable)
+      _      <- ensureLocalAndUnique(timetable, blacklist)
+      _      <- blacklistQuery += blacklist
+      _      <- timetableBlacklistQuery += TimetableBlacklist(timetable, blacklist.id)
+      _      <- touch(course, timetable)
+      result <- json(timetable)
+    } yield result)
+
+  /** Changes a local blacklist of the timetable unless another course uses it as well. */
+  def updateBlacklist(course: UUID, timetable: UUID, blacklist: BlacklistDb): Future[RawJson] = {
+    val ofTimetable = timetableBlacklistQuery.filter(b => b.timetable === timetable && b.blacklist === blacklist.id)
+    val elsewhere   = timetableBlacklistQuery
+      .filter(_.blacklist === blacklist.id)
+      .join(tableQuery)
+      .on(_.timetable === _.id)
+      .join(TableQuery[LabworkTable])
+      .on(_._2.labwork === _.id)
+      .filter(_._2.course =!= course)
 
     transaction(for {
-      labwork <- existing.map(_.labwork).result.headOption
-      _       <- labwork.fold[DBIO[Unit]](DBIO.failed(NoEntityFound))(LabworkScope.lock(course, _))
+      _       <- lock(course, timetable)
+      _       <- ensureLocalAndUnique(timetable, blacklist)
+      shared  <- elsewhere.exists.result
+      _       <- ensure(!shared, "blacklist is also used by another course")
+      updated <- blacklistQuery
+        .filter(b => b.id === blacklist.id && !b.global && b.isValid && ofTimetable.exists)
+        .map(b => (b.label, b.date, b.start, b.end, b.lastModified))
+        .update((blacklist.label, blacklist.date, blacklist.start, blacklist.end, blacklist.lastModified))
+      _      <- ensure(updated == 1, "blacklist is not a local blacklist of the timetable")
+      _      <- touch(course, timetable)
+      result <- json(timetable)
+    } yield result)
+  }
+
+  /** Takes a blacklist off the timetable. Only invalidate local blacklists after their last use. */
+  def removeBlacklist(course: UUID, timetable: UUID, blacklist: UUID): Future[RawJson] = {
+    val now = LocalDateTime.now.timestamp
+
+    transaction(for {
+      _       <- lock(course, timetable)
       removed <- timetableBlacklistQuery.filter(b => b.timetable === timetable && b.blacklist === blacklist).delete
       _       <- ensure(removed > 0, "blacklist is not a local blacklist of the timetable")
-      _       <- existing.map(_.lastModified).update(now)
+      _       <- touch(course, timetable, now)
       _       <- blacklistQuery
         .filter(b => b.id === blacklist && !b.global && b.isValid)
         .filterNot(b => timetableBlacklistQuery.filter(_.blacklist === b.id).exists)
@@ -70,6 +105,34 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
         .update((now, Some(now)))
       result <- json(timetable)
     } yield result)
+  }
+
+  private def ofCourse(course: UUID, timetable: UUID) = filterBy(List(idFilter(timetable), courseFilter(course)))
+
+  /** Fails unless the timetable belongs to the course and serializes changes to its labwork. */
+  private def lock(course: UUID, timetable: UUID): DBIO[Unit] =
+    ofCourse(course, timetable).map(_.labwork).result.headOption.flatMap {
+      case Some(labwork) => LabworkScope.lock(course, labwork)
+      case None          => DBIO.failed(NoEntityFound)
+    }
+
+  private def touch(course: UUID, timetable: UUID, now: java.sql.Timestamp = LocalDateTime.now.timestamp) =
+    ofCourse(course, timetable).map(_.lastModified).update(now)
+
+  /** Another valid blacklist of the timetable on the same day must neither share the label nor the time slot. */
+  private def ensureLocalAndUnique(timetable: UUID, blacklist: BlacklistDb): DBIO[Unit] = {
+    val conflicts = timetableBlacklistQuery
+      .filter(_.timetable === timetable)
+      .join(blacklistQuery)
+      .on(_.blacklist === _.id)
+      .filter {
+        case (_, b) =>
+          b.id =!= blacklist.id && b.isValid && b.date === blacklist.date &&
+          (b.label === blacklist.label || b.start === blacklist.start && b.end === blacklist.end)
+      }
+
+    ensure(!blacklist.global, "only local blacklists can be added to a timetable") >>
+      conflicts.exists.result.flatMap(exists => ensure(!exists, "the timetable already blocks this label or slot"))
   }
 
   private def json(timetable: UUID): DBIO[RawJson] = {
