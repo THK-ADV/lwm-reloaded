@@ -10,8 +10,6 @@ import scala.concurrent.Future
 import controllers.helper.JsonParser
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
-import controllers.helper.Secured
-import dao.AuthorityDao
 import dao.LabworkScope
 import dao.ReportCardEntryDao
 import play.api.libs.json.Json
@@ -28,11 +26,9 @@ class MailController @Inject() (
     cc: ControllerComponents,
     mailerService: MailerService,
     reportCardEntryDao: ReportCardEntryDao,
-    val authorityDao: AuthorityDao,
     val securedAction: SecurityActionChain,
     implicit val context: ExecutionContext
 ) extends AbstractController(cc)
-    with Secured
     with SecureControllerContext
     with JsonParser
     with ResultOps {

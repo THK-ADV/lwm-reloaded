@@ -11,8 +11,6 @@ import controllers.helper.JsonParser
 import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
-import controllers.helper.Secured
-import dao.AuthorityDao
 import dao.ReportCardEntryTypeDao
 import models.ReportCardEntryType
 import models.ReportCardEntryTypeProtocol
@@ -29,13 +27,11 @@ import utils.Ops.OptionOps
 @Singleton
 class ReportCardEntryTypeController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     entryTypeDao: ReportCardEntryTypeDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
 ) extends AbstractController(cc)
     with RequestOps
-    with Secured
     with SecureControllerContext
     with ResultOps
     with JsonParser {

@@ -8,7 +8,6 @@ import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 
 import dao.AbstractDao
-import dao.AuthorityDao
 import database.UniqueTable
 import models.UniqueDbEntity
 import models.UniqueEntity
@@ -63,7 +62,6 @@ class FakeAbstractDao @Inject() (val db: Database, implicit val executionContext
 class FakeAbstractCRUDController @Inject() (
     val cc: ControllerComponents,
     val abstractDao: FakeAbstractDao,
-    val authorityDao: AuthorityDao,
     val securedAction: SecurityActionChain
 ) extends AbstractCRUDController[FakeProtocol, FakeTable, FakeDb, FakeModel](cc) {
   protected implicit override def writes: Writes[FakeModel] = Json.writes[FakeModel]

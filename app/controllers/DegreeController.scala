@@ -30,7 +30,6 @@ object DegreeController {
 @Singleton
 final class DegreeController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     val abstractDao: DegreeDao,
     val securedAction: SecurityActionChain
 ) extends AbstractCRUDController[DegreeProtocol, DegreeTable, DegreeDb, Degree](cc) {

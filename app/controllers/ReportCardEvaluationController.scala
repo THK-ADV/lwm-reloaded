@@ -9,8 +9,6 @@ import scala.concurrent.ExecutionContext
 import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
-import controllers.helper.Secured
-import dao.AuthorityDao
 import dao.ReportCardEvaluationDao
 import play.api.mvc.AbstractController
 import play.api.mvc.ControllerComponents
@@ -24,12 +22,10 @@ import utils.Ops.whenNonEmpty
 @Singleton
 final class ReportCardEvaluationController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     evaluationDao: ReportCardEvaluationDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
 ) extends AbstractController(cc)
-    with Secured
     with SecureControllerContext
     with ResultOps
     with RequestOps

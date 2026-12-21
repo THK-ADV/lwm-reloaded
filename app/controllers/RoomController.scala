@@ -8,7 +8,6 @@ import javax.inject.Singleton
 import scala.util.Failure
 import scala.util.Try
 
-import dao.AuthorityDao
 import dao.RoomDao
 import database.RoomDb
 import database.RoomTable
@@ -29,7 +28,6 @@ object RoomController {
 @Singleton
 final class RoomController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     val abstractDao: RoomDao,
     val securedAction: SecurityActionChain
 ) extends AbstractCRUDController[RoomProtocol, RoomTable, RoomDb, Room](cc) {

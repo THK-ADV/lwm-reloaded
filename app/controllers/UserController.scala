@@ -29,7 +29,6 @@ import security.SecurityActionChain
 @Singleton
 final class UserController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     val abstractDao: UserDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext

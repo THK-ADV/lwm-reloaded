@@ -9,8 +9,6 @@ import scala.concurrent.ExecutionContext
 import controllers.helper.AttributeFilter
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
-import controllers.helper.Secured
-import dao.AuthorityDao
 import dao.UserDao
 import logger.AccessLoggingAction.log
 import play.api.libs.json.Json
@@ -24,13 +22,11 @@ import service.UserSyncService
 @Singleton
 class UserSyncController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     val securedAction: SecurityActionChain,
     val syncService: UserSyncService,
     val userDao: UserDao,
     implicit val context: ExecutionContext
 ) extends AbstractController(cc)
-    with Secured
     with SecureControllerContext
     with ResultOps
     with AttributeFilter {

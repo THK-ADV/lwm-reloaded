@@ -20,12 +20,10 @@ object DashboardController {
 @Singleton
 final class DashboardController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     val dashboardDao: DashboardDao,
     val securedAction: SecurityActionChain
 )(implicit executionContext: ExecutionContext)
     extends AbstractController(cc)
-    with Secured
     with SecureControllerContext
     with ResultOps
     with AttributeFilter

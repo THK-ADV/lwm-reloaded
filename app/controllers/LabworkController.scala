@@ -25,7 +25,6 @@ import utils.Ops.OptionOps
 @Singleton
 final class LabworkController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     val abstractDao: LabworkDao,
     val securedAction: SecurityActionChain
 ) extends AbstractCRUDController[LabworkProtocol, LabworkTable, LabworkDb, Labwork](cc) {

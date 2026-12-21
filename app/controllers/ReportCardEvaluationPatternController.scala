@@ -32,7 +32,6 @@ object ReportCardEvaluationPatternController {
 @Singleton
 final class ReportCardEvaluationPatternController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     val abstractDao: ReportCardEvaluationPatternDao,
     labworkDao: LabworkDao,
     val securedAction: SecurityActionChain,

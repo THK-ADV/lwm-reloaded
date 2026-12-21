@@ -12,7 +12,6 @@ import controllers.helper.GroupingStrategyAttributeFilter
 import controllers.helper.JsonParser
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
-import controllers.helper.Secured
 import dao._
 import models.genesis.SchedulePlan
 import models.genesis.SchedulePreview
@@ -30,7 +29,6 @@ import service._
 @Singleton
 final class ScheduleEntryController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     scheduleEntryDao: ScheduleEntryDao,
     scheduleService: ScheduleService,
     assignmentEntryDao: AssignmentEntryDao,
@@ -39,7 +37,6 @@ final class ScheduleEntryController @Inject() (
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
 ) extends AbstractController(cc)
-    with Secured
     with SecureControllerContext
     with ResultOps
     with AttributeFilter

@@ -11,13 +11,11 @@ import controllers.helper.JsonParser
 import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
-import controllers.helper.Secured
 import dao.helper.NoEntityFound
 import dao.helper.TableFilter.courseFilter
 import dao.helper.TableFilter.idFilter
 import dao.helper.TableFilter.labworkFilter
 import dao.helper.TableFilter.userFilter
-import dao.AuthorityDao
 import dao.LabworkApplicationDao
 import dao.LabworkScope
 import database.LabworkApplicationDb
@@ -41,12 +39,10 @@ import utils.Ops.OptionOps
 @Singleton
 final class LabworkApplicationController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     applicationDao: LabworkApplicationDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
 ) extends AbstractController(cc)
-    with Secured
     with SecureControllerContext
     with ResultOps
     with RequestOps

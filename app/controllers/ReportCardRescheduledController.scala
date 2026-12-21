@@ -25,7 +25,6 @@ import utils.date.DateTimeOps._
 @Singleton
 final class ReportCardRescheduledController @Inject() (
     cc: ControllerComponents,
-    val authorityDao: AuthorityDao,
     val abstractDao: ReportCardRescheduledDao,
     reportCardEntryDao: ReportCardEntryDao,
     val securedAction: SecurityActionChain,
