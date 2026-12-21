@@ -40,11 +40,63 @@ A separate production configuration such as `conf/application-prod.conf` needs t
 The database user has to own the tables and needs `CREATE` on the schema `public`, which PostgreSQL 15 and later only
 grant to the owner of the database. Back up the database before a deployment that changes the schema.
 
+### CampusID rollout
+
+For a local run, set `keycloak.authUrl` to the same Keycloak base URL as the UI,
+`keycloak.realm = "LWM"` and `keycloak.clientId = "lwm-backend"` in your local configuration.
+The old `keycloak.api` block is unused. Only administrative sync needs a client secret.
+
+Deploy the backend and UI together. For an existing installation that still needs account consolidation,
+run the reviewed, data-specific migration once on evolution 3 **before** starting this backend. Skip this
+manual step on a fresh database or after successful consolidation. Play never merges accounts automatically.
+
+Evolution 4 makes the legacy `SYSTEM_ID` optional and removes its index. Evolution 5 enforces a unique,
+case-insensitive CampusID even for deactivated accounts. It converts the old `???` placeholder to NULL.
+Multiple unlinked accounts may have NULL. Empty or space-padded IDs and unresolved duplicates stop the
+upgrade. Resolve them before retrying. An existing unique index from the private migration is reused.
+
+CampusID is the only login and human-readable identifier. Affiliation precedence is `professor` (lecturer),
+`employee`/`staff`, then `student`. A move to staff clears current enrollment and preserves the
+matriculation number for past results. Both the report card and the examination office spreadsheet
+export the full matriculation number as text, including leading zeros.
+
+- `POST /users` synchronizes the profile and returns the user with `authorities` in one transaction.
+  Login requires a matching global basic role or global admin access. Course grants stay scoped.
+  Use `GET /authorities` for subsequent refreshes. A 409 triggers one registration attempt.
+- The generic `PUT /users/:id` was removed. Use `PUT /usersSync/:id` to refresh from Keycloak
+  or add `?preview=true` to inspect changes first. `PUT /usersSync` selects active linked accounts only.
+- Partner suggestions and checks use `campusId`. Submissions still reference UUIDs.
+  `POST /users/resolveByName` returns `campusIds`. `POST /users/byCampusIds?map=campusId` returns identifiers only.
+- `PUT /service/mergeUsers` takes account UUIDs. The retained `origin` must have a CampusID.
+  Resolve active course or privileged global grants on `drop` before merging.
+
+### CampusID study programs
+
+Login and administrative sync use the same [mapping](app/keycloakapi/KeycloakUser.scala).
+For the four supported informatics bachelor programs the current LWM catalogue uses these abbreviations.
+
+| Study program | Accepted `campus-study-program` codes | LWM |
+|---|---|---|
+| Allgemeine Informatik | IFB, INF, AI | AI |
+| Medieninformatik | MIB, MI | MI |
+| IT-Management | ITM | ITM |
+| Wirtschaftsinformatik | WII, WI | WI |
+
+Codes are case-insensitive. For multiple codes the first match with an active degree wins.
+Unknown or missing codes fall back to `Sonstiges`. This includes engineering, Technische Informatik
+and Verbundstudium even when their degrees exist in LWM. The existing master mappings remain in place.
+
 ## Production with Docker Compose
 
 The `docker-compose.yaml` of the whole stack lives on the server, next to the checkouts of this repository and `lwm-ui`.
 Its `backend` service builds this directory (`build.context: lwm-reloaded`). The build copies `conf/application-prod.conf`
-and `conf/keycloak.json` into the image, so both have to exist before it and a change to them needs a new build.
+into the image. Set `keycloak.authUrl`, `keycloak.realm = "LWM"` and `keycloak.clientId = "lwm-backend"` there.
+Use `keycloak.clientSecret = ${?LWM_KEYCLOAK_CLIENT_SECRET}` to keep the value out of the image.
+The Docker build context excludes the development configuration and the legacy `keycloak.json`.
+Use the same issuer in the UI and backend. Play accepts tokens for `lwm-frontend-prod` in production and
+`lwm-frontend-dev` during development. Login uses public signing keys. For administrative user sync,
+provide the `lwm-backend` secret as `LWM_KEYCLOAK_CLIENT_SECRET` at runtime. The old `keycloak.json`
+and master realm client are no longer used.
 Run these commands in the directory containing that file:
 
 ```sh
