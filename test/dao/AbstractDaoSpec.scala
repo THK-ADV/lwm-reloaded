@@ -39,7 +39,6 @@ object AbstractDaoSpec {
   lazy val maxGroups              = 4
   lazy val maxEvaluations         = 100
   lazy val maxLabworkApplications = 20
-  lazy val maxEvaluationPatterns  = 4 * 5
 
   def randomSemester = semesters(nextInt(maxSemesters))
 
@@ -296,17 +295,6 @@ object AbstractDaoSpec {
       database.LabworkApplicationDb(takeOneOf(labworks).id, applicant, friends)
     }.toList
 
-  def populateEvaluationPatterns(amount: Int)(labworks: List[LabworkDb]) =
-    (0 until amount).map { i =>
-      import models.helper.EvaluationProperty._
-      ReportCardEvaluationPatternDb(
-        takeOneOf(labworks).id,
-        i.toString,
-        nextInt(10) + 1,
-        (if (nextBoolean()) BoolBased else IntBased).toString
-      )
-    }.toList
-
   lazy val semesters = populateSemester(maxSemesters)
 
   lazy val employees = populateEmployees(maxEmployees)
@@ -358,9 +346,6 @@ object AbstractDaoSpec {
     maxLabworkApplications,
     withFriends = true
   )(labworks, students)
-
-  lazy val reportCardEvaluationpatterns =
-    populateEvaluationPatterns(maxEvaluationPatterns)(labworks)
 }
 
 abstract class EntityDaoSpec[T <: Table[

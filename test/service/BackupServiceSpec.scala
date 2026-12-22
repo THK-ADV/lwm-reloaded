@@ -36,6 +36,13 @@ final class BackupServiceSpec extends PostgresDbSpec {
   )
   private val courseAuthority = AuthorityDb(employees.head.id, roles.head.id, Some(courses.head.id))
   private val cards           = reportCardEntries.take(1500) // more than the driver fetches at once
+  private val evaluation      = ReportCardEvaluationDb(
+    students.head.id,
+    labworks.head.id,
+    passed = true,
+    explicit = true,
+    java.sql.Timestamp.valueOf("2026-02-01 10:30:00")
+  )
 
   protected override def dependencies =
     DBIO.seq(
@@ -63,7 +70,8 @@ final class BackupServiceSpec extends PostgresDbSpec {
         s.supervisor.map(u => ScheduleEntrySupervisor(s.id, u))
       ),
       TableQuery[ReportCardEntryTable] ++= cards,
-      TableQuery[ReportCardEntryTypeTable] ++= cards.flatMap(_.entryTypes)
+      TableQuery[ReportCardEntryTypeTable] ++= cards.flatMap(_.entryTypes),
+      TableQuery[ReportCardEvaluationTable] += evaluation
     )
 
   protected override def afterAll(): Unit =
@@ -110,19 +118,30 @@ final class BackupServiceSpec extends PostgresDbSpec {
           "Course.json"             -> json(courses.map(_.toUniqueEntity: CourseLike)),
           "Degree.json"             -> json(fallback :: degrees.map(_.toUniqueEntity)),
           "LabworkApplication.json" -> json(labworkApplications.map(_.toUniqueEntity)),
-          "Labwork.json"            -> json(labworks.map(_.toUniqueEntity)),
-          "Role.json"               -> json(roles.map(_.toUniqueEntity)),
-          "Room.json"               -> json((special :: rooms).map(_.toUniqueEntity)),
-          "Semester.json"           -> json(semesters.map(_.toUniqueEntity)),
-          "Timetable.json"          -> json(timetables.map(_.toUniqueEntity)),
-          "Blacklist.json"          -> json(blacklists.map(_.toUniqueEntity)),
-          "ReportCardEntry.json"    -> json(cards.map(_.toUniqueEntity)),
-          "Authority.json"          -> json((courseAuthority :: authorities).map(_.toUniqueEntity)),
-          "ScheduleEntry.json"      -> json(scheduleEntries.map(_.toUniqueEntity)),
-          "Group.json"              -> json(groups.map(_.toUniqueEntity))
+          "Labwork.json"            -> json(
+            labworks.map(l => Json.toJson(l.toUniqueEntity).as[JsObject] + ("evaluationRules" -> Json.arr()))
+          ),
+          "Role.json"                 -> json(roles.map(_.toUniqueEntity)),
+          "Room.json"                 -> json((special :: rooms).map(_.toUniqueEntity)),
+          "Semester.json"             -> json(semesters.map(_.toUniqueEntity)),
+          "Timetable.json"            -> json(timetables.map(_.toUniqueEntity)),
+          "Blacklist.json"            -> json(blacklists.map(_.toUniqueEntity)),
+          "ReportCardEntry.json"      -> json(cards.map(_.toUniqueEntity)),
+          "Authority.json"            -> json((courseAuthority :: authorities).map(_.toUniqueEntity)),
+          "ScheduleEntry.json"        -> json(scheduleEntries.map(_.toUniqueEntity)),
+          "Group.json"                -> json(groups.map(_.toUniqueEntity)),
+          "ReportCardEvaluation.json" -> Json.arr(
+            Json.obj(
+              "explicit"     -> true,
+              "labwork"      -> evaluation.labwork,
+              "lastModified" -> "2026-02-01T10:30",
+              "passed"       -> true,
+              "student"      -> evaluation.student
+            )
+          )
         )
 
-        // there are neither assignment entries nor evaluations, so they have no file
+        // there are no assignment entries, so they have no file
         actual.keySet shouldBe expected.keySet
         expected.foreach { case (name, content) => withClue(name)(actual(name) == content shouldBe true) }
       }

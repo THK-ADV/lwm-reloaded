@@ -1,5 +1,6 @@
 package dao
 
+import java.io.ByteArrayOutputStream
 import java.util.UUID
 import javax.inject.Inject
 
@@ -11,6 +12,7 @@ import dao.helper.JsonSql
 import dao.helper.TableFilter
 import database._
 import models._
+import org.postgresql.PGConnection
 import slick.jdbc.GetResult
 import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
@@ -29,6 +31,16 @@ object ReportCardEntryDao {
       |    sum("INT") as points
       |  from "REPORT_CARD_ENTRY_TYPE" where "REPORT_CARD_ENTRY" = r."ID"
       |) marks""".stripMargin
+
+  /** When and where `card` takes place as `current_slot`. Its latest move replaces the planned slot and room. */
+  def currentSlot(card: String): String =
+    s"""cross join lateral (
+       |  select m."DATE", m."START", m."END", m."ROOM", m."LAST_MODIFIED" as since from "REPORT_CARD_RESCHEDULED" m
+       |  where m."REPORT_CARD_ENTRY" = $card."ID"
+       |  union all
+       |  select $card."DATE", $card."START", $card."END", $card."ROOM", '-infinity'
+       |  order by since desc limit 1
+       |) current_slot""".stripMargin
 }
 
 trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEntryDb, ReportCardEntry] {
@@ -215,6 +227,60 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
       group by l."ID", u."ID"
       order by u."LASTNAME" collate "C", u."FIRSTNAME" collate "C"
     """.as[(String, ReportCardSummary)])
+  }
+
+  /**
+   * The report cards of a labwork as CSV with a line per student and appointment. PostgreSQL writes the lines. The byte
+   * order mark and the semicolons let a German Excel open them directly.
+   */
+  def csv(course: UUID, labwork: UUID): Future[Array[Byte]] = {
+    // A spreadsheet must not run a text as a formula.
+    def text(column: String) = s"""regexp_replace($column, '^[=+@\\t\\r-]', '''\\&')"""
+
+    def mark(entryType: ReportCardEntryType) =
+      s"""max(case "BOOL" when true then 'ja' when false then 'nein' else 'offen' end)
+         |  filter (where "ENTRY_TYPE" = '${entryType.entryType}')""".stripMargin
+
+    // COPY takes no parameters.
+    val lines = s"""
+      copy (
+        select ${text(""" u."CAMPUS_ID" """)} as "CampusID", ${text(""" u."LASTNAME" """)} as "Nachname",
+          ${text(""" u."FIRSTNAME" """)} as "Vorname", ${text(""" u."REGISTRATION_ID" """)} as "MatrikelNr",
+          ${text("g.label")} as "Gruppe", r."ASSIGNMENT_INDEX" + 1 as "Nr", ${text(""" r."LABEL" """)} as "Bezeichnung",
+          current_slot."DATE" as "Datum", to_char(current_slot."START", 'HH24:MI') as "Start",
+          to_char(current_slot."END", 'HH24:MI') as "Ende", ${text(""" o."LABEL" """)} as "Raum",
+          marks.attendance as "Anwesenheit", marks.certificate as "Testat", marks.bonus as "Bonus",
+          marks.supplement as "Zusatzleistung",
+          case e."PASSED" when true then 'ja' when false then 'nein' end as "Praktikum bestanden"
+        from "REPORT_CARD_ENTRY" r
+        join "USERS" u on u."ID" = r."STUDENT"
+        ${currentSlot("r")}
+        join "ROOMS" o on o."ID" = current_slot."ROOM"
+        cross join lateral (
+          select ${mark(ReportCardEntryType.Attendance)} as attendance,
+            ${mark(ReportCardEntryType.Certificate)} as certificate,
+            ${mark(ReportCardEntryType.Supplement)} as supplement,
+            sum("INT") filter (where "ENTRY_TYPE" = '${ReportCardEntryType.Bonus.entryType}') as bonus
+          from "REPORT_CARD_ENTRY_TYPE" where "REPORT_CARD_ENTRY" = r."ID"
+        ) marks
+        left join (
+          select m."STUDENT", min(g."LABEL") as label
+          from "GROUP" g join "GROUP_MEMBERSHIP" m on m."GROUP" = g."ID"
+          where g."LABWORK" = '$labwork'
+          group by m."STUDENT"
+        ) g on g."STUDENT" = r."STUDENT"
+        left join "REPORT_CARD_EVALUATION" e on e."LABWORK" = r."LABWORK" and e."STUDENT" = r."STUDENT"
+        where r."LABWORK" = '$labwork'
+        order by u."LASTNAME", u."FIRSTNAME", u."ID", r."ASSIGNMENT_INDEX"
+      ) to stdout with (format csv, header, delimiter ';')
+    """
+
+    db.run(LabworkScope.check(course, labwork) >> SimpleDBIO { context =>
+      val out = new ByteArrayOutputStream()
+      out.writeBytes("\uFEFF".getBytes("UTF-8"))
+      context.connection.unwrap(classOf[PGConnection]).getCopyAPI.copyOut(lines, out)
+      out.toByteArray
+    })
   }
 
   /**

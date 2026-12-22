@@ -77,13 +77,6 @@ trait EntryTypeTable {
   def entryType = column[String]("ENTRY_TYPE")
 }
 
-trait EntryTypeLikeTable {
-  self: Table[?] =>
-  def bool = column[Boolean]("BOOL")
-
-  def int = column[Int]("INT")
-}
-
 trait DateStartEndTable {
   self: Table[?] =>
   def date = column[Date]("DATE")

@@ -112,7 +112,8 @@ object PSQLBackupService {
     """),
     "Labwork" -> objects("""
       select "LABEL" "label", "DESCRIPTION" "description", "SEMESTER" "semester", "COURSE" "course",
-        "DEGREE" "degree", "SUBSCRIBABLE" "subscribable", "PUBLISHED" "published", "ID" "id"
+        "DEGREE" "degree", "SUBSCRIBABLE" "subscribable", "PUBLISHED" "published",
+        "EVALUATION_RULES" "evaluationRules", "ID" "id"
       from "LABWORK"
     """),
     "Role" -> objects("""
@@ -173,8 +174,8 @@ object PSQLBackupService {
       from "GROUP" g
     """),
     "ReportCardEvaluation" -> objects(s"""
-      select e."STUDENT" "student", e."LABWORK" "labwork", e."LABEL" "label", e."BOOL" "bool", e."INT" "int",
-        ${lastModified("e")} "lastModified", e."ID" "id"
+      select e."STUDENT" "student", e."LABWORK" "labwork", e."PASSED" "passed", e."EXPLICIT" "explicit",
+        ${lastModified("e")} "lastModified"
       from "REPORT_CARD_EVALUATION" e
     """)
   )

@@ -93,6 +93,7 @@ GET           /labworks/:l/reportCard                                          c
 POST          /courses/:c/labworks/:l/reportCardEntries                        controllers.ReportCardEntryController.createFrom(c: java.util.UUID, l: java.util.UUID)
 POST          /courses/:c/labworks/:l/reportCardEntries/extend                 controllers.ReportCardEntryController.extend(c: java.util.UUID, l: java.util.UUID)
 GET           /courses/:c/labworks/:l/reportCardEntries/sheet                  controllers.ReportCardEntryController.renderStatSheet(c: java.util.UUID, l: java.util.UUID)
+GET           /courses/:c/labworks/:l/reportCardEntries/csv                    controllers.ReportCardEntryController.csv(c: java.util.UUID, l: java.util.UUID)
 GET           /courses/:c/labworks/:l/reportCardEntries/students               controllers.ReportCardEntryController.studentsFrom(c: java.util.UUID, l: java.util.UUID)
 GET           /courses/:c/labworks/:l/reportCardEntries/count                  controllers.ReportCardEntryController.countFrom(c: java.util.UUID, l: java.util.UUID)
 GET           /courses/:c/reportCardEntries/scheduleEntry/:sid                 controllers.ReportCardEntryController.fromScheduleEntry(c: java.util.UUID, sid: java.util.UUID)
@@ -106,15 +107,14 @@ PUT           /courses/:c/labworks/:l/reportCardEntryTypes                     c
 POST          /courses/:c/reportCardReschedules                                controllers.ReportCardRescheduledController.createFrom(c)
 
 # ReportCardEvaluation restricted
-POST          /courses/:c/labworks/:l/reportCardEvaluations                    controllers.ReportCardEvaluationController.createFrom(c: java.util.UUID, l: java.util.UUID)
+GET           /courses/:c/evaluationRules                                      controllers.ReportCardEvaluationController.rules(c: java.util.UUID, semester: java.util.UUID)
+PUT           /courses/:c/evaluationRules                                      controllers.ReportCardEvaluationController.updateRules(c: java.util.UUID)
+POST          /courses/:c/evaluationRules/preview                              controllers.ReportCardEvaluationController.preview(c: java.util.UUID)
+POST          /courses/:c/reportCardEvaluations                                controllers.ReportCardEvaluationController.createFrom(c: java.util.UUID, overwrite: Boolean ?= false)
 GET           /courses/:c/labworks/:l/reportCardEvaluations                    controllers.ReportCardEvaluationController.allFrom(c: java.util.UUID, l: java.util.UUID)
 GET           /courses/:c/labworks/:l/reportCardEvaluations/sheet              controllers.ReportCardEvaluationController.renderEvaluationSheet(c: java.util.UUID, l: java.util.UUID)
-
-# ReportCardEvaluationPattern 
-POST          /courses/:c/reportCardEvaluationPatterns                         controllers.ReportCardEvaluationPatternController.createFrom(c)
-GET           /courses/:c/reportCardEvaluationPatterns                         controllers.ReportCardEvaluationPatternController.allFrom(c)
-PUT           /courses/:c/reportCardEvaluationPatterns/:id                     controllers.ReportCardEvaluationPatternController.updateFrom(c, id)
-DELETE        /courses/:c/reportCardEvaluationPatterns/:id                     controllers.ReportCardEvaluationPatternController.deleteFrom(c, id)
+PUT           /courses/:c/labworks/:l/reportCardEvaluations/:student           controllers.ReportCardEvaluationController.decide(c: java.util.UUID, l: java.util.UUID, student: java.util.UUID)
+DELETE        /courses/:c/labworks/:l/reportCardEvaluations/:student           controllers.ReportCardEvaluationController.withdraw(c: java.util.UUID, l: java.util.UUID, student: java.util.UUID)
 
 # AssignmentEntries
 POST          /courses/:c/assignmentEntries                                    controllers.AssignmentEntryController.createFrom(c)

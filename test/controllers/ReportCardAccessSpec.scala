@@ -13,6 +13,9 @@ import dao.AbstractDaoSpec._
 import database._
 import play.api.inject.bind
 import play.api.inject.guice.GuiceableModule
+import play.api.libs.json.JsNumber
+import play.api.libs.json.JsObject
+import play.api.libs.json.JsString
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
 import play.api.mvc.Result
@@ -29,10 +32,11 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
   private val mine    = labworks.head
   private val foreign = labworks.find(_.course != mine.course).get
 
-  private val manager  = employees(1)
-  private val admin    = employees(2)
-  private val owner    = students.head.copy(campusId = "cid-owner")
-  private val stranger = students(1).copy(campusId = "cid-stranger")
+  private val manager   = employees(1)
+  private val admin     = employees(2)
+  private val assistant = employees(3)
+  private val owner     = students.head.copy(campusId = "cid-owner")
+  private val stranger  = students(1).copy(campusId = "cid-stranger")
 
   private val myCard      = card(mine)
   private val foreignCard = card(foreign)
@@ -40,7 +44,6 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
   private val foreignType = ReportCardEntryTypeDb(foreignCard.id, "Testat")
   private val myRemark    = AnnotationDb(myCard.id, employees.head.id, "mine")
   private val remark      = AnnotationDb(foreignCard.id, manager.id, "foreign")
-  private val pattern     = ReportCardEvaluationPatternDb(foreign.id, "Testat", 1, "bool")
 
   private def card(labwork: LabworkDb) =
     ReportCardEntryDb(
@@ -65,7 +68,8 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
   private def role(role: LWMRole) = roles.find(_.label == role.label).get.id
 
   private def send(user: UserDb, method: String, uri: String, body: Option[JsValue] = None): Future[Result] = {
-    val request = FakeRequest(method, uri).withHeaders("X-User" -> user.campusId, "X-Status" -> user.status.label)
+    val request = FakeRequest(method, uri)
+      .withHeaders("X-User" -> user.campusId, "X-First" -> user.firstname, "X-Status" -> user.status.label)
     body.fold(route(app, request).get)(json => route(app, request.withJsonBody(json)).get)
   }
 
@@ -83,8 +87,34 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
       "room"            -> rooms.head.id
     )
 
-  private def minimum(labwork: UUID) =
-    Json.obj("labwork" -> labwork, "entryType" -> "Testat", "min" -> 2, "property" -> "bool")
+  private val rules = Json.arr(Json.obj("entryType" -> "Testat", "min" -> 1, "entries" -> List(0)))
+
+  private def rulesFor(labworks: UUID*) = Json.obj("labworks" -> labworks, "rules" -> rules)
+
+  /** The rules of a labwork as listed for the course. */
+  private def listed(user: UserDb, course: UUID, labwork: LabworkDb): Option[JsObject] =
+    contentAsJson(send(user, GET, s"/courses/$course/evaluationRules?semester=${labwork.semester}"))
+      .as[List[JsObject]]
+      .find(l => (l \ "id").as[UUID] == labwork.id)
+
+  /** Everything which reads or changes the rules or results of a labwork, except for the lists themselves. */
+  private def evaluationRequests(
+      course: UUID,
+      labwork: UUID,
+      student: UUID
+  ): List[(String, String, Option[JsValue])] = {
+    val root = s"/courses/$course/labworks/$labwork"
+    List(
+      (PUT, s"/courses/$course/evaluationRules", Some(rulesFor(labwork))),
+      (POST, s"/courses/$course/evaluationRules/preview", Some(rulesFor(labwork))),
+      (POST, s"/courses/$course/reportCardEvaluations", Some(rulesFor(labwork))),
+      (POST, s"/courses/$course/reportCardEvaluations?overwrite=true", Some(rulesFor(labwork))),
+      (PUT, s"$root/reportCardEvaluations/$student", Some(Json.obj("passed" -> true))),
+      (GET, s"$root/reportCardEvaluations/sheet", None),
+      (GET, s"$root/reportCardEntries/csv", None),
+      (DELETE, s"$root/reportCardEvaluations/$student", None)
+    )
+  }
 
   "The report card endpoints" should {
 
@@ -97,17 +127,51 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
         FORBIDDEN
     }
 
-    "deny students access to evaluations, including downloads" in {
-      val path = s"/courses/${mine.course}/labworks/${mine.id}/reportCardEvaluations"
+    "leave rules, evaluations, decisions and downloads to the course manager" in {
+      val path  = s"/courses/${mine.course}/labworks/${mine.id}/reportCardEvaluations"
+      val rules = (GET, s"/courses/${mine.course}/evaluationRules?semester=${mine.semester}", None)
+      for {
+        user                <- List(owner, assistant)
+        (method, uri, body) <- rules :: evaluationRequests(mine.course, mine.id, mate.id)
+      }
+        withClue(s"${user.campusId} $method $uri")(status(send(user, method, uri, body)) shouldBe FORBIDDEN)
       status(send(owner, GET, path)) shouldBe FORBIDDEN
-      status(send(owner, GET, s"$path/sheet")) shouldBe FORBIDDEN
-      status(send(owner, POST, path)) shouldBe FORBIDDEN
-      status(send(manager, GET, path)) shouldBe OK
+      status(send(assistant, GET, path)) shouldBe OK
+      runAsync(TableQuery[ReportCardEvaluationTable].length.result)(_ shouldBe 0)
+
+      try
+        for ((method, uri, body) <- rules :: evaluationRequests(mine.course, mine.id, owner.id))
+          withClue(s"$method $uri")(status(send(manager, method, uri, body)) shouldBe OK)
+      finally runAsyncSequence(TableQuery[ReportCardEvaluationTable].delete)
     }
 
-    "prevent grading oneself individually, in a batch or by explicit evaluation" in {
+    "keep rules and results within the course" in {
+      for ((method, uri, body) <- evaluationRequests(mine.course, foreign.id, owner.id))
+        withClue(s"$method $uri")(
+          status(send(manager, method, uri, body)) should (be(BAD_REQUEST).or(be(NOT_FOUND)))
+        )
+      contentAsJson(
+        send(manager, GET, s"/courses/${mine.course}/labworks/${foreign.id}/reportCardEvaluations")
+      ) shouldBe Json.arr()
+      for ((method, path) <- List(PUT -> "evaluationRules", POST -> "reportCardEvaluations"))
+        status(send(manager, method, s"/courses/${mine.course}/$path", Some(rulesFor(mine.id, foreign.id)))) shouldBe
+          BAD_REQUEST
+      runAsync(TableQuery[ReportCardEvaluationTable].length.result)(_ shouldBe 0)
+      listed(manager, mine.course, foreign) shouldBe None
+      listed(admin, foreign.course, foreign) shouldBe Some(
+        Json.obj(
+          "id"      -> foreign.id,
+          "label"   -> foreign.label,
+          "rules"   -> Json.arr(),
+          "entries" -> Json.arr(Json.obj("index" -> 0, "label" -> foreignCard.label, "types" -> List("Testat")))
+        )
+      )
+    }
+
+    "prevent grading oneself individually, in a batch, by rules or by explicit evaluation" in {
       val root                = s"/courses/${mine.course}"
       val batchPath           = s"$root/labworks/${mine.id}/reportCardEntryTypes"
+      val decision            = s"$root/labworks/${mine.id}/reportCardEvaluations"
       val task                = AssignmentEntryDb(mine.id, 0, myCard.label, Set.empty, 1)
       val team                = GroupDb("A", mine.id, Set.empty)
       val otherCard           = card(mine).copy(student = mate.id)
@@ -137,18 +201,29 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
         status(send(owner, PUT, s"$root/reportCardEntryTypes/${myType.id}", Some(testat))) shouldBe NOT_FOUND
         status(send(owner, PUT, batchPath, batch(mate.id, owner.id))) shouldBe FORBIDDEN
         status(send(owner, PUT, s"$root/evaluateExplicit", explicit(owner.id))) shouldBe FORBIDDEN
+        status(send(owner, PUT, s"$decision/${owner.id}", Some(Json.obj("passed" -> true)))) shouldBe FORBIDDEN
+        status(send(owner, DELETE, s"$decision/${owner.id}")) shouldBe FORBIDDEN
+        status(send(owner, PUT, s"$root/evaluationRules", Some(rulesFor(mine.id)))) shouldBe OK
+        contentAsJson(
+          send(owner, POST, s"$root/reportCardEvaluations?overwrite=true", Some(rulesFor(mine.id)))
+        ) shouldBe Json.obj("passed" -> 0, "failed" -> 1)
         runAsync(types.result)(_ should contain theSameElementsAs List(myType, otherType))
-        runAsync(TableQuery[ReportCardEvaluationTable].filter(_.user === owner.id).result)(_ shouldBe empty)
+        runAsync(TableQuery[ReportCardEvaluationTable].map(_.user).result)(_ shouldBe Seq(mate.id))
 
         val allowed = send(owner, PUT, batchPath, batch(mate.id))
         status(allowed) shouldBe CREATED
         contentAsJson(allowed).as[Int] shouldBe 1
         runAsync(types.result)(_ should contain theSameElementsAs List(myType, otherType.copy(bool = Some(false))))
+        status(send(owner, PUT, s"$decision/${mate.id}", Some(Json.obj("passed" -> false)))) shouldBe OK
         status(send(owner, PUT, s"$root/evaluateExplicit", explicit(mate.id))) shouldBe OK
         runAsync(TableQuery[GroupMembershipTable].filter(_.group === team.id).map(_.user).result)(
           _ shouldBe Seq(owner.id)
         )
-      } finally runAsyncSequence(TableQuery[AuthorityTable].filter(_.id === grant.id).delete)
+      } finally
+        runAsyncSequence(
+          TableQuery[AuthorityTable].filter(_.id === grant.id).delete,
+          TableQuery[ReportCardEvaluationTable].delete
+        )
     }
 
     "create and change only the author's annotations and preserve admin access" in {
@@ -171,34 +246,27 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
     }
 
     "only change elements of the course" in {
-      def requests(course: UUID, labwork: UUID, card: ReportCardEntryDb, entryType: ReportCardEntryTypeDb) =
+      def requests(course: UUID, card: ReportCardEntryDb, entryType: ReportCardEntryTypeDb) =
         List(
           (PUT, s"/courses/$course/reportCardEntryTypes/${entryType.id}", testat),
           (POST, s"/courses/$course/annotations", annotation(card)),
-          (POST, s"/courses/$course/reportCardReschedules", reschedule(card)),
-          (POST, s"/courses/$course/reportCardEvaluationPatterns", minimum(labwork))
+          (POST, s"/courses/$course/reportCardReschedules", reschedule(card))
         )
 
-      requests(mine.course, foreign.id, foreignCard, foreignType).foreach {
+      requests(mine.course, foreignCard, foreignType).foreach {
         case (method, uri, body) => status(send(manager, method, uri, Some(body))) shouldBe NOT_FOUND
       }
-      requests(mine.course, mine.id, myCard, myType).foreach {
+      requests(mine.course, myCard, myType).foreach {
         case (method, uri, body) => status(send(manager, method, uri, Some(body))) should (be(OK).or(be(CREATED)))
       }
 
       val annotations = s"/courses/${mine.course}/annotations/${remark.id}"
-      val patterns    = s"/courses/${mine.course}/reportCardEvaluationPatterns/${pattern.id}"
       status(send(manager, GET, s"/courses/${mine.course}/reportCardEntries/${foreignCard.id}/annotations")) shouldBe
         NOT_FOUND
       status(send(manager, PUT, annotations, Some(annotation(foreignCard)))) shouldBe NOT_FOUND
       status(send(manager, DELETE, annotations)) shouldBe NOT_FOUND
-      status(send(manager, PUT, patterns, Some(minimum(foreign.id)))) shouldBe NOT_FOUND
-      status(send(manager, DELETE, patterns)) shouldBe NOT_FOUND
 
       runAsync(TableQuery[AnnotationTable].filter(_.reportCardEntry === foreignCard.id).result)(_ shouldBe Seq(remark))
-      runAsync(TableQuery[ReportCardEvaluationPatternTable].filter(_.labwork === foreign.id).result)(
-        _ shouldBe Seq(pattern)
-      )
       runAsync(TableQuery[ReportCardEntryTypeTable].filter(_.bool).map(_.id).result)(_ shouldBe Seq(myType.id))
     }
   }
@@ -211,9 +279,28 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
         (PUT, s"$course/reportCardEntryTypes/${myType.id}"),
         (POST, s"$course/annotations"),
         (POST, s"$course/reportCardReschedules"),
-        (POST, s"$course/reportCardEvaluationPatterns")
+        (PUT, s"$course/evaluationRules"),
+        (POST, s"$course/evaluationRules/preview"),
+        (POST, s"$course/reportCardEvaluations"),
+        (PUT, s"$course/labworks/${mine.id}/reportCardEvaluations/${owner.id}")
       ).foreach { case (method, uri) => status(send(manager, method, uri, Some(Json.obj()))) shouldBe BAD_REQUEST }
-      status(send(manager, GET, s"$course/labworks/${mine.id}/reportCardEvaluations/sheet")) shouldBe BAD_REQUEST
+      List(s"$course/evaluationRules", s"$course/labworks/${mine.id}/reportCardEvaluations/sheet").foreach(uri =>
+        status(send(manager, GET, uri)) shouldBe BAD_REQUEST
+      )
+    }
+
+    "reject rules nobody could mean" in {
+      val valid   = rules.head.as[JsObject]
+      val invalid = List(
+        valid + ("entryType" -> JsString("Unbekannt")),
+        valid + ("min"       -> JsNumber(0)),
+        valid + ("entries"   -> Json.arr()),
+        valid - "min"
+      )
+      for (body <- rulesFor() :: invalid.map(rule => rulesFor(mine.id) + ("rules" -> Json.arr(rule))))
+        withClue(body)(
+          status(send(manager, PUT, s"/courses/${mine.course}/evaluationRules", Some(body))) shouldBe BAD_REQUEST
+        )
     }
   }
 
@@ -261,6 +348,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
       TableQuery[RoleTable].forceInsertAll(roles),
       TableQuery[AuthorityTable].forceInsertAll(
         AuthorityDb(admin.id, role(Admin)) :: AuthorityDb(manager.id, role(CourseManager), Some(mine.course)) ::
+          AuthorityDb(assistant.id, role(CourseEmployee), Some(mine.course)) ::
           List(owner, stranger).map(s => AuthorityDb(s.id, role(StudentRole)))
       ),
       TableQuery[ReportCardEntryTable].forceInsertAll(List(myCard, foreignCard, strangersCard)),
@@ -271,7 +359,6 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
       ),
       TableQuery[LabworkApplicationTable].forceInsert(LabworkApplicationDb(shared.id, stranger.id, Set.empty)),
       TableQuery[AssignmentEntryTable].forceInsert(element),
-      TableQuery[AnnotationTable].forceInsertAll(List(myRemark, remark)),
-      TableQuery[ReportCardEvaluationPatternTable].forceInsert(pattern)
+      TableQuery[AnnotationTable].forceInsertAll(List(myRemark, remark))
     )
 }

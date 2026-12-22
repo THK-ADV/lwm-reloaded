@@ -4,33 +4,29 @@ import java.sql.Timestamp
 import java.time.LocalDateTime
 import java.util.UUID
 
-import models.ReportCardEvaluation
-import models.UniqueDbEntity
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps.LocalDateTimeConverter
-import utils.date.DateTimeOps.SqlTimestampConverter
 
 class ReportCardEvaluationTable(tag: Tag)
     extends Table[ReportCardEvaluationDb](tag, "REPORT_CARD_EVALUATION")
-    with UniqueTable
     with UserIdTable
-    with LabworkIdTable
-    with LabelTable
-    with EntryTypeLikeTable {
+    with LabworkIdTable {
   protected override def userColumnName: String = "STUDENT"
 
-  override def * = (user, labwork, label, bool, int, lastModified, id).mapTo[ReportCardEvaluationDb]
+  def passed = column[Boolean]("PASSED")
+
+  def explicit = column[Boolean]("EXPLICIT")
+
+  def lastModified = column[Timestamp]("LAST_MODIFIED")
+
+  override def * = (user, labwork, passed, explicit, lastModified).mapTo[ReportCardEvaluationDb]
 }
 
+/** Whether a student passed a labwork, either by its rules or because someone decided it explicitly. */
 case class ReportCardEvaluationDb(
     student: UUID,
     labwork: UUID,
-    label: String,
-    bool: Boolean,
-    int: Int,
-    lastModified: Timestamp = LocalDateTime.now.timestamp,
-    id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
-  override def toUniqueEntity: ReportCardEvaluation =
-    ReportCardEvaluation(student, labwork, label, bool, int, lastModified.dateTime, id)
-}
+    passed: Boolean,
+    explicit: Boolean = false,
+    lastModified: Timestamp = LocalDateTime.now.timestamp
+)
