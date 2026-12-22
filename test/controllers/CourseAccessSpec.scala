@@ -346,7 +346,7 @@ class CourseAccessSpec extends PostgresDbSpec {
         send(
           user,
           PUT,
-          otherUri,
+          s"$otherUri?atomic=true",
           Some(
             Json.obj(
               "label"         -> otherCourse.label,
