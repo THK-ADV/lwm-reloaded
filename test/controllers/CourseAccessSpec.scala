@@ -389,6 +389,40 @@ class CourseAccessSpec extends PostgresDbSpec {
       )
     }
 
+    "hand the course manager grant over to a new lecturer" in {
+      val otherUri                               = s"/courses/${otherCourse.id}"
+      def update(user: UserDb, lecturer: UserDb) =
+        send(
+          user,
+          PUT,
+          s"$otherUri?atomic=true",
+          Some(
+            Json.obj(
+              "label"         -> otherCourse.label,
+              "description"   -> "changed",
+              "abbreviation"  -> otherCourse.abbreviation,
+              "lecturer"      -> lecturer.id,
+              "semesterIndex" -> otherCourse.semesterIndex
+            )
+          )
+        )
+
+      status(update(manager, manager)) shouldBe FORBIDDEN
+      status(send(manager, GET, s"$otherUri/authorities")) shouldBe FORBIDDEN
+
+      val changed = update(lecturer, manager)
+      status(changed) shouldBe OK
+      (contentAsJson(changed) \ "lecturer" \ "id").as[UUID] shouldBe manager.id
+      (contentAsJson(changed) \ "description").as[String] shouldBe "changed"
+      status(send(lecturer, GET, s"$otherUri/authorities")) shouldBe FORBIDDEN
+      (read(manager, s"$otherUri/authorities") \\ "user").map(u => (u \ "id").as[UUID]) shouldBe Seq(manager.id)
+
+      // An admin restores the original lecturer, so that the other examples keep their data.
+      status(update(admin, lecturer)) shouldBe OK
+      status(send(manager, GET, s"$otherUri/authorities")) shouldBe FORBIDDEN
+      status(send(lecturer, GET, s"$otherUri/authorities")) shouldBe OK
+    }
+
     "resolve users by name and campus id" in {
       def post(uri: String, text: String) =
         contentAsJson(
