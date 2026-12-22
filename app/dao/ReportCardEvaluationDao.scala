@@ -14,6 +14,7 @@ import models.EvaluationRule
 import models.Graduate
 import models.GraduatesLabwork
 import models.RawJson
+import models.ReportCardEntryType.Attendance
 import models.ReportCardEntryType.Bonus
 import play.api.libs.json.Json
 import slick.jdbc.GetResult
@@ -89,12 +90,14 @@ final class ReportCardEvaluationDaoImpl @Inject() (db: Database, private implici
   private val outcome =
     s"""rule as (
        |  select * from rows from (
-       |    jsonb_to_recordset(given.rules) as ("entryType" text, "min" int, "entries" int[])
-       |  ) with ordinality as r(type, min, entries, position)
+       |    jsonb_to_recordset(given.rules)
+       |      as ("entryType" text, "min" int, "entries" int[], "attendanceEntries" int[])
+       |  ) with ordinality as r(type, min, entries, attendances, position)
        |), achieved as (
        |  select r."STUDENT", rule.position, rule.min <= coalesce(
-       |    sum(case when rule.type = '${Bonus.entryType}' then t."INT" when t."BOOL" then 1 end) filter (
-       |      where t."ENTRY_TYPE" = rule.type and (rule.entries is null or r."ASSIGNMENT_INDEX" = any(rule.entries))
+       |    sum(case when rule.type = '${Bonus.entryType}' then t."INT" when t."BOOL" then 1 end) filter (where
+       |      t."ENTRY_TYPE" = rule.type and (rule.entries is null or r."ASSIGNMENT_INDEX" = any(rule.entries))
+       |      or t."ENTRY_TYPE" = '${Attendance.entryType}' and r."ASSIGNMENT_INDEX" = any(rule.attendances)
        |    ), 0) as met
        |  from "REPORT_CARD_ENTRY" r
        |  left join "REPORT_CARD_ENTRY_TYPE" t on t."REPORT_CARD_ENTRY" = r."ID"
@@ -279,8 +282,9 @@ final class ReportCardEvaluationDaoImpl @Inject() (db: Database, private implici
       ensureSelectable(labworks, rules)
 
   /**
-   * Selected appointments which no report card of a labwork has would fail everyone there without telling why.
-   * `materialized` and `offset 0` keep the planner from reading the entry types of all labworks.
+   * Selected appointments which no report card of a labwork has would fail everyone there without telling why. An
+   * attendance next to a certificate would count the appointment twice. `materialized` and `offset 0` keep the planner
+   * from reading the entry types of all labworks.
    */
   private def ensureSelectable(labworks: Set[UUID], rules: List[EvaluationRule]): DBIO[Unit] =
     sql"""
@@ -288,22 +292,29 @@ final class ReportCardEvaluationDaoImpl @Inject() (db: Database, private implici
         select "ID", "LABWORK", "ASSIGNMENT_INDEX" from "REPORT_CARD_ENTRY" where "LABWORK" = any(${labworks.toSeq})
       )
       select distinct rule."entryType", l."LABEL"
-      from jsonb_to_recordset(${json(rules)}::jsonb) as rule("entryType" text, "entries" int[])
-      cross join unnest(rule."entries") as selected
+      from jsonb_to_recordset(${json(rules)}::jsonb)
+        as rule("entryType" text, "entries" int[], "attendanceEntries" int[])
+      cross join lateral (
+        select unnest(rule."entries"), rule."entryType", true
+        union all
+        select unnest(rule."attendanceEntries"), ${Attendance.entryType}, true
+        union all
+        select unnest(rule."attendanceEntries"), rule."entryType", false
+      ) as needed(index, type, present)
       join "LABWORK" l on l."ID" = any(${labworks.toSeq})
-      where not exists (
+      where needed.present <> exists (
         select from card join "REPORT_CARD_ENTRY_TYPE" t on t."REPORT_CARD_ENTRY" = card."ID"
-        where card."LABWORK" = l."ID" and card."ASSIGNMENT_INDEX" = selected and t."ENTRY_TYPE" = rule."entryType"
+        where card."LABWORK" = l."ID" and card."ASSIGNMENT_INDEX" = needed.index and t."ENTRY_TYPE" = needed.type
         offset 0
       )
     """
       .as[(String, String)]
-      .flatMap { missing =>
+      .flatMap { unsuitable =>
         def all(names: Seq[String]) = names.distinct.sorted.mkString(", ")
         ensure(
-          missing.isEmpty,
-          s"Die Regel für ${all(missing.map(_._1))} wählt Termine aus, die es in den Notenheften von " +
-            s"${all(missing.map(_._2))} nicht gibt."
+          unsuitable.isEmpty,
+          s"Die Regel für ${all(unsuitable.map(_._1))} passt nicht zu den Terminen in den Notenheften von " +
+            s"${all(unsuitable.map(_._2))}."
         )
       }
 }

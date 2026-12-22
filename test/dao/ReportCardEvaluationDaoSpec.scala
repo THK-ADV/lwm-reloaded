@@ -177,6 +177,36 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
       ) shouldBe List(true, false, true, false, true, false, true, false)
     }
 
+    "count selected attendances like certificates" in {
+      def card(pretest: Mark, certificates: Int) =
+        Set(pretest, points(bonus, 9)) +: List.tabulate(6)(i =>
+          Set(passed(att), if (i < certificates) passed(cert) else failed(cert))
+        )
+      val expected = List(
+        (passed(att), 5) -> true,
+        (failed(att), 5) -> true,
+        (passed(att), 4) -> true,
+        (failed(att), 4) -> false,
+        (open(att), 4)   -> false,
+        (passed(att), 3) -> false
+      )
+      expected.zip(students).foreach { case (((pretest, n), _), s) => reportCard(s)(card(pretest, n)*) }
+      val pretest  = Some(List(0))
+      val selected = rule(cert, 5, 1 to 6*).copy(attendanceEntries = pretest)
+      // Whether all or selected certificates count makes no difference.
+      for (rules <- List(List(selected), List(rule(cert, 5).copy(attendanceEntries = pretest)))) {
+        store(rules*)
+        rulesOf(labwork) shouldBe rules
+        evaluate(overwrite = true) shouldBe Json.obj("passed" -> 3, "failed" -> 3)
+        current shouldBe expected
+          .zip(students)
+          .map { case ((_, passes), s) => s.campusId -> (Some(passes), false) }
+          .toMap
+      }
+      (preview(rule(cert, 5), selected, rule(cert, 2, 1, 2), rule(att, 7)) \ "met").as[List[Int]] shouldBe
+        List(2, 3, 6, 3)
+    }
+
     "not be met by a report card without the entry type" in {
       reportCard(student)(Set.empty, Set(passed(att)))
       met(rule(cert, 1), rule(att, 1)) shouldBe List(false, true)
@@ -233,7 +263,7 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
       for (action <- List(dao.updateRules, dao.preview(_, _, _, employees.head.id)))
         async(action(labwork.course, both, List(rule(cert, 1, 0))).failed)(
           _.getMessage shouldBe
-            "Die Regel für Testat wählt Termine aus, die es in den Notenheften von sibling nicht gibt."
+            "Die Regel für Testat passt nicht zu den Terminen in den Notenheften von sibling."
         )
       List(labwork, sibling).map(rulesOf) shouldBe List(List(rule(att, 1)), agreed)
     }
@@ -255,15 +285,17 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
       List(labwork, sibling).foreach(l => previews(l)(rules*)(l.id) shouldBe both(l.id))
     }
 
-    "not select appointments which no report card has" in {
-      reportCard(student)(Set(passed(cert)), Set(passed(att)))
+    "only refer to appointments that suit them" in {
+      reportCard(student)(Set(passed(cert), passed(att)), Set(passed(att)), Set(passed(bonus)))
+      val attendances = List(List(0), List(1, 0), List(2), List(3))
       for {
-        invalid <- List(rule(cert, 1, 1), rule(cert, 1, 0, 1, 2))
-        action  <- List(dao.updateRules, dao.preview(_, _, _, employees.head.id))
+        invalid <- List(rule(cert, 1, 1), rule(cert, 1, 0, 1, 2)) ++
+          attendances.map(indices => rule(cert, 1).copy(attendanceEntries = Some(indices)))
+        action <- List(dao.updateRules, dao.preview(_, _, _, employees.head.id))
       }
         async(action(labwork.course, Set(labwork.id), List(rule(att, 1), invalid)).failed)(
           _.getMessage shouldBe
-            s"Die Regel für Testat wählt Termine aus, die es in den Notenheften von ${labwork.label} nicht gibt."
+            s"Die Regel für Testat passt nicht zu den Terminen in den Notenheften von ${labwork.label}."
         )
       rulesOf(labwork) shouldBe Nil
 

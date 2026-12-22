@@ -11,6 +11,7 @@ import base.HeaderAuthorization
 import base.PostgresDbSpec
 import dao.AbstractDaoSpec._
 import database._
+import models.SharedRules
 import play.api.inject.bind
 import play.api.inject.guice.GuiceableModule
 import play.api.libs.json.JsNumber
@@ -295,12 +296,16 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
         valid + ("entryType" -> JsString("Unbekannt")),
         valid + ("min"       -> JsNumber(0)),
         valid + ("entries"   -> Json.arr()),
-        valid - "min"
+        valid - "min",
+        valid + ("attendanceEntries" -> Json.arr()),
+        valid + ("attendanceEntries" -> Json.arr(1)) + ("entryType" -> JsString("Bonus"))
       )
       for (body <- rulesFor() :: invalid.map(rule => rulesFor(mine.id) + ("rules" -> Json.arr(rule))))
-        withClue(body)(
+        withClue(body) {
+          // The status alone could also mean that the rules do not suit the report cards.
+          body.validate[SharedRules].isError shouldBe true
           status(send(manager, PUT, s"/courses/${mine.course}/evaluationRules", Some(body))) shouldBe BAD_REQUEST
-        )
+        }
     }
   }
 
