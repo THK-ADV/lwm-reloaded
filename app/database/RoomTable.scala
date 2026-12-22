@@ -12,7 +12,7 @@ import utils.date.DateTimeOps.LocalDateTimeConverter
 class RoomTable(tag: Tag) extends Table[RoomDb](tag, "ROOMS") with UniqueTable with LabelTable with DescriptionTable {
   def capacity = column[Int]("CAPACITY")
 
-  override def * = (label, description, capacity, lastModified, invalidated, id).mapTo[RoomDb]
+  override def * = (label, description, capacity, lastModified, id).mapTo[RoomDb]
 }
 
 case class RoomDb(
@@ -20,7 +20,6 @@ case class RoomDb(
     description: String,
     capacity: Int,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   override def toUniqueEntity: Room = Room(label, description, capacity, id)

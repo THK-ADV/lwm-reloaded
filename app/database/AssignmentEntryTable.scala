@@ -21,15 +21,15 @@ class AssignmentEntryTable(tag: Tag)
 
   def duration = column[Int]("DURATION")
 
-  override def * = (labwork, index, label, duration, lastModified, invalidated, id) <> (mapRow, unmapRow)
+  override def * = (labwork, index, label, duration, lastModified, id) <> (mapRow, unmapRow)
 
-  def mapRow: ((UUID, Int, String, Int, Timestamp, Option[Timestamp], UUID)) => AssignmentEntryDb = {
-    case (labwork, index, label, duration, lastModified, invalidated, id) =>
-      AssignmentEntryDb(labwork, index, label, Set.empty, duration, lastModified, invalidated, id)
+  def mapRow: ((UUID, Int, String, Int, Timestamp, UUID)) => AssignmentEntryDb = {
+    case (labwork, index, label, duration, lastModified, id) =>
+      AssignmentEntryDb(labwork, index, label, Set.empty, duration, lastModified, id)
   }
 
-  def unmapRow: AssignmentEntryDb => Option[(UUID, Int, String, Int, Timestamp, Option[Timestamp], UUID)] = { entry =>
-    Option((entry.labwork, entry.index, entry.label, entry.duration, entry.lastModified, entry.invalidated, entry.id))
+  def unmapRow: AssignmentEntryDb => Option[(UUID, Int, String, Int, Timestamp, UUID)] = { entry =>
+    Option((entry.labwork, entry.index, entry.label, entry.duration, entry.lastModified, entry.id))
   }
 }
 
@@ -49,7 +49,6 @@ case class AssignmentEntryDb(
     types: Set[AssignmentEntryTypeDb],
     duration: Int,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   override def toUniqueEntity: AssignmentEntry =

@@ -60,8 +60,7 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
   private val currentB = labwork("currentB", courseB, current)
   private val pastB    = labwork("pastB", courseB, past)
   private val currentC = labwork("currentC", courseC, current)
-  private val removed  = labwork("removed", courseB, current).copy(invalidated = Some(stamp))
-  private val labworks = List(pastA, currentB, pastB, currentC, removed)
+  private val labworks = List(pastA, currentB, pastB, currentC)
 
   private def card(labwork: LabworkDb, index: Int) =
     ReportCardEntryDb(
@@ -79,7 +78,7 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
   private val first     = card(currentB, 0)
   private val entryType = ReportCardEntryTypeDb(first.id, "Testat", Some(true), 3)
 
-  private def move(minute: Int, invalidated: Option[Timestamp] = None) =
+  private def move(minute: Int) =
     ReportCardRescheduledDb(
       first.id,
       today.plusDays(minute).sqlDate,
@@ -88,10 +87,9 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
       newRoom.id,
       reason = Some("Privat"),
       lastModified = Timestamp.valueOf(today.atTime(12, minute)),
-      invalidated = invalidated
     )
 
-  private val moves = List(move(2), move(1), move(3, invalidated = Some(stamp)))
+  private val moves = List(move(2), move(1))
 
   private def search(viewer: UserDb, target: UserDb = student)(assert: JsValue => Unit): Unit =
     async(dao.reportCards(viewer.id, target.id))(json => assert(Json.parse(json.value)))
@@ -189,11 +187,9 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] = {
 
-    val role                                                                                    = RoleDb(LWMRole.CourseEmployee.label)
-    val retiredAdmin                                                                            = adminRole.copy(id = UUID.randomUUID, invalidated = Some(stamp))
-    val retiredRole                                                                             = role.copy(id = UUID.randomUUID, invalidated = Some(stamp))
-    def authority(u: UserDb, r: RoleDb, course: Option[CourseDb], invalidated: Boolean = false) =
-      AuthorityDb(u.id, r.id, course.map(_.id), invalidated = Option.when(invalidated)(stamp))
+    val role                                                      = RoleDb(LWMRole.CourseEmployee.label)
+    def authority(u: UserDb, r: RoleDb, course: Option[CourseDb]) =
+      AuthorityDb(u.id, r.id, course.map(_.id))
 
     DBIO.seq(
       TableQuery[DegreeTable].forceInsert(degree),
@@ -201,19 +197,14 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
         .forceInsertAll(List(student, newcomer, assistant, former, admin, exAdmin, employee, lecturer)),
       TableQuery[SemesterTable].forceInsertAll(List(current, past)),
       TableQuery[RoomTable].forceInsertAll(List(room, newRoom)),
-      TableQuery[RoleTable].forceInsertAll(List(adminRole, role, retiredAdmin, retiredRole)),
+      TableQuery[RoleTable].forceInsertAll(List(adminRole, role)),
       TableQuery[CourseTable].forceInsertAll(List(courseA, courseB, courseC)),
       TableQuery[LabworkTable].forceInsertAll(labworks),
       TableQuery[AuthorityTable].forceInsertAll(
         List(
           authority(admin, adminRole, None),
-          authority(exAdmin, adminRole, None, invalidated = true),
-          authority(exAdmin, retiredAdmin, None),
-          authority(former, retiredRole, Some(courseB)),
           authority(student, role, None),
-          authority(former, role, Some(courseB), invalidated = true),
           authority(employee, role, Some(courseB)),
-          authority(employee, role, Some(courseC), invalidated = true),
           authority(lecturer, role, Some(courseA)),
           authority(lecturer, role, Some(courseB)),
           authority(assistant, role, Some(courseA)),
@@ -224,9 +215,8 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
         List(
           card(currentB, 1),
           first,
-          card(currentB, 2).copy(invalidated = Some(stamp)),
           card(currentB, 3).copy(student = assistant.id)
-        ) ++ List(pastA, pastB, currentC, removed).map(card(_, 0))
+        ) ++ List(pastA, pastB, currentC).map(card(_, 0))
       ),
       TableQuery[ReportCardEntryTypeTable].forceInsert(entryType),
       TableQuery[ReportCardRescheduledTable].forceInsertAll(moves),
@@ -234,7 +224,6 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
         List(
           AnnotationDb(first.id, employee.id, "a"),
           AnnotationDb(first.id, lecturer.id, "b"),
-          AnnotationDb(first.id, employee.id, "c", invalidated = Some(stamp))
         )
       )
     )

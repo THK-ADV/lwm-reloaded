@@ -12,11 +12,7 @@ trait UniqueTable {
   self: Table[?] =>
   def id = column[UUID]("ID", O.PrimaryKey)
 
-  def invalidated = column[Option[Timestamp]]("INVALIDATED")
-
   def lastModified = column[Timestamp]("LAST_MODIFIED")
-
-  final def isValid: Rep[Boolean] = invalidated.isEmpty
 
   final def lastModifiedSince(timestamp: Timestamp): Rep[Boolean] = lastModified >= timestamp
 }

@@ -66,7 +66,6 @@ final class SemesterController @Inject() (
       protocol.end.sqlDate,
       protocol.examStart.sqlDate,
       LocalDateTime.now.timestamp,
-      None,
       existingId.getOrElse(UUID.randomUUID)
     )
 

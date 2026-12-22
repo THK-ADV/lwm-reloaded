@@ -11,6 +11,8 @@ import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps.LocalDateTimeConverter
 
 class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
+  def disabledAt = column[Option[Timestamp]]("DISABLED_AT")
+
   def campusId = column[Option[String]]("CAMPUS_ID")
 
   def lastname = column[String]("LASTNAME")
@@ -35,7 +37,7 @@ class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
       registrationId,
       enrollment,
       lastModified,
-      invalidated,
+      disabledAt,
       id
     ) <> (mapRow, unmapRow)
 
@@ -62,7 +64,7 @@ class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
           registrationId,
           enrollment,
           lastModified,
-          invalidated,
+          disabledAt,
           id
         ) =>
       UserDb(
@@ -74,7 +76,7 @@ class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
         registrationId,
         enrollment,
         lastModified,
-        invalidated,
+        disabledAt,
         id
       )
   }
@@ -103,7 +105,7 @@ class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
         user.registrationId,
         user.enrollment,
         user.lastModified,
-        user.invalidated,
+        user.disabledAt,
         user.id
       )
     )
@@ -126,7 +128,7 @@ case class UserDb(
     registrationId: Option[String],
     enrollment: Option[UUID],
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
+    disabledAt: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
 

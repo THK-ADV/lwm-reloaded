@@ -21,10 +21,10 @@ object LabworkScope {
     using r => LabworkHeader(r.<<, r.<<, r.<<, r.<<, r.<<)
   )
 
-  /** Fails unless the valid labwork belongs to the course. */
+  /** Fails unless the labwork belongs to the course. */
   def check(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] =
     one(
-      sql"""select "ID" from "LABWORK" where "ID" = $labwork and "COURSE" = $course and "INVALIDATED" is null"""
+      sql"""select "ID" from "LABWORK" where "ID" = $labwork and "COURSE" = $course"""
         .as[UUID]
     ).map(_ => ())
 
@@ -35,11 +35,18 @@ object LabworkScope {
   def lock(labwork: UUID, course: Option[UUID])(implicit ctx: ExecutionContext): DBIO[Unit] =
     one(sql"""
       select "SUBSCRIBABLE" and not "PUBLISHED" from "LABWORK"
-      where "ID" = $labwork and "INVALIDATED" is null and "COURSE" = coalesce($course, "COURSE")
+      where "ID" = $labwork and "COURSE" = coalesce($course, "COURSE")
       for no key update
     """.as[Boolean]).flatMap(open => ensure(course.isDefined || open, "registration for this labwork is closed"))
 
   def lock(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] = lock(labwork, Some(course))
+
+  def ensureUnevaluated(labwork: UUID, student: Option[UUID])(implicit ctx: ExecutionContext): DBIO[Unit] =
+    sql"""select exists (select from "REPORT_CARD_EVALUATION"
+      where "LABWORK" = $labwork and ($student::uuid is null or "STUDENT" = $student))"""
+      .as[Boolean]
+      .head
+      .flatMap(found => ensure(!found, "Löschen nicht möglich. Es liegen bereits Prüfungsergebnisse vor."))
 
   /** A student can only submit or revise an application for their degree, with partners from that degree. */
   def lockRegistration(labwork: UUID, students: Set[UUID])(implicit ctx: ExecutionContext): DBIO[Unit] =
@@ -47,10 +54,10 @@ object LabworkScope {
       select l."SUBSCRIBABLE" and not l."PUBLISHED", (
         select count(*) from "USERS" u
         where u."ID" = any(${students.toSeq}) and u."ENROLLMENT" = l."DEGREE"
-          and u."STATUS" = ${StudentStatus.label} and u."INVALIDATED" is null
+          and u."STATUS" = ${StudentStatus.label} and u."DISABLED_AT" is null
           and u."CAMPUS_ID" not in ('', '???')
       ) = ${students.size}
-      from "LABWORK" l where l."ID" = $labwork and l."INVALIDATED" is null
+      from "LABWORK" l where l."ID" = $labwork
       for no key update
     """.as[(Boolean, Boolean)]).flatMap {
       case (open, eligible) =>
@@ -65,7 +72,7 @@ object LabworkScope {
       join "COURSES" c on c."ID" = l."COURSE"
       join "USERS" u on u."ID" = c."LECTURER"
       join "DEGREES" d on d."ID" = l."DEGREE"
-      where l."ID" = $labwork and l."COURSE" = $course and l."INVALIDATED" is null
+      where l."ID" = $labwork and l."COURSE" = $course
     """.as[LabworkHeader])
 
   private def one[A](query: DBIO[Vector[A]])(implicit ctx: ExecutionContext): DBIO[A] =

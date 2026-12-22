@@ -25,7 +25,7 @@ class LabworkTable(tag: Tag)
   def published = column[Boolean]("PUBLISHED")
 
   override def * =
-    (label, description, semester, course, degree, subscribable, published, lastModified, invalidated, id)
+    (label, description, semester, course, degree, subscribable, published, lastModified, id)
       .mapTo[LabworkDb]
 }
 
@@ -38,7 +38,6 @@ case class LabworkDb(
     subscribable: Boolean = false,
     published: Boolean = false,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   override def toUniqueEntity: Labwork =

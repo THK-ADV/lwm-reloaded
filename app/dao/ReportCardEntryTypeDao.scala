@@ -67,8 +67,8 @@ final class ReportCardEntryTypeDaoImpl @Inject() (
     db.run(sqlu"""
       update "REPORT_CARD_ENTRY_TYPE" t set "BOOL" = $bool, "INT" = $int, "LAST_MODIFIED" = localtimestamp
       from "REPORT_CARD_ENTRY" r join "LABWORK" l on l."ID" = r."LABWORK"
-      where r."ID" = t."REPORT_CARD_ENTRY" and t."ID" = $id and l."COURSE" = $course and t."INVALIDATED" is null
-        and r."STUDENT" <> $grader and r."INVALIDATED" is null and l."INVALIDATED" is null
+      where r."ID" = t."REPORT_CARD_ENTRY" and t."ID" = $id and l."COURSE" = $course
+        and r."STUDENT" <> $grader
     """)
 
   def updateMany(
@@ -89,9 +89,9 @@ final class ReportCardEntryTypeDaoImpl @Inject() (
       join "LABWORK" l on l."ID" = r."LABWORK"
       join "ASSIGNMENT_ENTRY" a
         on (a."LABWORK", a."LABEL", a."INDEX") = (r."LABWORK", r."LABEL", r."ASSIGNMENT_INDEX")
-      where r."ID" = t."REPORT_CARD_ENTRY" and t."ENTRY_TYPE" = $entryType and t."INVALIDATED" is null
-        and r."LABWORK" = $labwork and r."STUDENT" = any($students) and r."INVALIDATED" is null
-        and l."COURSE" = $course and l."INVALIDATED" is null and a."ID" = $assignmentEntry and a."INVALIDATED" is null
+      where r."ID" = t."REPORT_CARD_ENTRY" and t."ENTRY_TYPE" = $entryType
+        and r."LABWORK" = $labwork and r."STUDENT" = any($students)
+        and l."COURSE" = $course and a."ID" = $assignmentEntry
     """)
   }
 }

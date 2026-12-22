@@ -40,15 +40,14 @@ object AuthorityDao extends TableFilter[AuthorityTable] {
   )
 
   sealed abstract class AccountDenied(message: String) extends Exception(message)
-  case object InvalidatedUser                          extends AccountDenied("user account is inactive")
+  case object DisabledUser                             extends AccountDenied("user account is inactive")
   case object AmbiguousUser                            extends AccountDenied("ambiguous CampusID")
 
   case object MissingAccess extends AccountDenied("no active basic role")
 
   // Older installations can contain basic roles assigned through a course. Ignore them on every read.
   private val activeGrants =
-    """"AUTHORITIES" a join "ROLES" r on r."ID" = a."ROLE"
-      |  and a."INVALIDATED" is null and r."INVALIDATED" is null""".stripMargin
+    """"AUTHORITIES" a join "ROLES" r on r."ID" = a."ROLE""""
 
   private val courseLabels = courseRelated.map(_.label).mkString("'", "', '", "'")
   private val validScope   =
@@ -66,7 +65,7 @@ object AuthorityDao extends TableFilter[AuthorityTable] {
     s"""from $validGrants
        |join "USERS" u on u."ID" = a."USER"
        |left join "COURSES" c on c."ID" = a."COURSE"
-       |where u."INVALIDATED" is null and $matchesStatus""".stripMargin
+       |where u."DISABLED_AT" is null and $matchesStatus""".stripMargin
 }
 
 trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
@@ -85,8 +84,8 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     sql"""
       insert into "AUTHORITIES" ("ID", "USER", "ROLE", "LAST_MODIFIED")
       select $id, ${user.id}, r."ID", now() from "ROLES" r
-      where r."LABEL" = $label and r."INVALIDATED" is null and not exists (
-        select from "AUTHORITIES" a where a."USER" = ${user.id} and a."ROLE" = r."ID" and a."INVALIDATED" is null
+      where r."LABEL" = $label and not exists (
+        select from "AUTHORITIES" a where a."USER" = ${user.id} and a."ROLE" = r."ID"
       )
       returning "ROLE", "LAST_MODIFIED"
     """.as[(UUID, Timestamp)].headOption.map {
@@ -97,12 +96,12 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
 
   def deleteFromCourse(course: UUID, id: UUID): Future[AuthorityDb] = {
     val query = for {
-      q <- tableQuery if q.isValid && q.id === id && courseFilter(course)(q)
+      q <- tableQuery if q.id === id && courseFilter(course)(q)
       r <- q.roleFk if RoleDao.courseRelated(r)
     } yield q
 
     val action = query.forUpdate.result.headOption.flatMap {
-      case Some(authority) => deleteHardQuery(id).map(_ => authority)
+      case Some(authority) => tableQuery.filter(_.id === id).delete.map(_ => authority)
       case None            =>
         DBIO.failed(
           new Throwable(
@@ -130,14 +129,14 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
       sqlu"""
         delete from "AUTHORITIES" a using "ROLES" r
         where a."ROLE" = r."ID" and r."LABEL" = $label
-          and a."COURSE" = $course and a."USER" = $from and a."INVALIDATED" is null
+          and a."COURSE" = $course and a."USER" = $from
       """,
       sqlu"""
         insert into "AUTHORITIES" ("ID", "USER", "ROLE", "COURSE", "LAST_MODIFIED")
         select $id, $to, r."ID", $course, now() from "ROLES" r
-        where r."LABEL" = $label and r."INVALIDATED" is null and not exists (
+        where r."LABEL" = $label and not exists (
           select from "AUTHORITIES" a
-          where a."USER" = $to and a."ROLE" = r."ID" and a."COURSE" = $course and a."INVALIDATED" is null
+          where a."USER" = $to and a."ROLE" = r."ID" and a."COURSE" = $course
         )
       """
     )
@@ -152,14 +151,14 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
       with basic as (
         select a."ID", r."LABEL", row_number() over (order by (r."LABEL" = $label) desc, a."ID") as pos
         from "AUTHORITIES" a join "ROLES" r on r."ID" = a."ROLE"
-        where a."USER" = ${user.id} and a."COURSE" is null and a."INVALIDATED" is null
-          and r."INVALIDATED" is null and r."LABEL" in (${StudentRole.label}, ${EmployeeRole.label})
+        where a."USER" = ${user.id} and a."COURSE" is null
+          and r."LABEL" in (${StudentRole.label}, ${EmployeeRole.label})
+      ), retired as (
+        delete from "AUTHORITIES" a using basic b where a."ID" = b."ID" and b.pos > 1
       )
       update "AUTHORITIES" a set "LAST_MODIFIED" = now(),
-        "ROLE" = case when b.pos = 1 then
-          (select "ID" from "ROLES" where "LABEL" = $label and "INVALIDATED" is null) else a."ROLE" end,
-        "INVALIDATED" = case when b.pos > 1 then now() end
-      from basic b where a."ID" = b."ID" and (b.pos > 1 or b."LABEL" <> $label)
+        "ROLE" = (select "ID" from "ROLES" where "LABEL" = $label)
+      from basic b where a."ID" = b."ID" and b.pos = 1 and b."LABEL" <> $label
     """
   }
 
@@ -179,7 +178,7 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     import database.LwmPostgresProfile.api._
 
     val query = sql"""
-      select u."ID", u."INVALIDATED" is null, u."STATUS" in #${UserDao.staffStatuses},
+      select u."ID", u."DISABLED_AT" is null, u."STATUS" in #${UserDao.staffStatuses},
         case when #$validScope and #$matchesStatus then r."LABEL" end, a."COURSE"
       from "USERS" u
       left join (#$activeGrants) on a."USER" = u."ID"
@@ -189,7 +188,7 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     db.run(query).map { rows =>
       rows.headOption.map {
         case (id, _, _, _, _) if rows.exists(_._1 != id) => throw AmbiguousUser
-        case (_, false, _, _, _)                         => throw InvalidatedUser
+        case (_, false, _, _, _)                         => throw DisabledUser
         case (id, _, staff, _, _)                        =>
           CurrentUser(id, rows.collect { case (_, _, _, Some(role), course) => Grant(role, course) }, staff)
       }
@@ -220,7 +219,7 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
 
     val authority = AuthorityDb(user, role, Some(course))
     val action    = for {
-      assignable <- roleDao.filterValidOnly(r => r.id === role && RoleDao.courseRelated(r)).exists.result
+      assignable <- roleDao.rows.filter(r => r.id === role && RoleDao.courseRelated(r)).exists.result
       _          <- if (assignable) DBIO.unit else DBIO.failed(new Throwable(s"role $role is not related to a course"))
       _          <- createQuery(authority)
       json       <- sql"""select #$courseAuthorityJson #$validAuthorities and a."ID" = ${authority.id}""".as[RawJson].head

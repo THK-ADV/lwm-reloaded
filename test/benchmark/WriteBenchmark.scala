@@ -52,7 +52,7 @@ object WriteBenchmark {
     measure("create holidays, all new")(
       blacklistDao
         .get(List(b => b.date <= holidays.last.sqlDate))
-        .flatMap(old => Future.traverse(old)(b => blacklistDao.invalidate(b.id)))
+        .flatMap(old => Future.traverse(old)(b => blacklistDao.delete(b.id)))
         .map(_ => holidays.map(BlacklistDb.entireDay("benchmark", _, global = true)))
     )(blacklistDao.createManyPartial(_).map(_.count(_.isSuccess)))
     measure("create holidays, all existing")(
@@ -62,7 +62,7 @@ object WriteBenchmark {
     def newRoom = RoomDb(UUID.randomUUID.toString, "", 1)
     measure("create one")(Future.successful(newRoom))(roomDao.create(_).map(_ => 1))
     measure("update one")(roomDao.create(newRoom))(r => roomDao.update(r.copy(capacity = 2)).map(_ => 1))
-    measure("invalidate one")(roomDao.create(newRoom))(r => roomDao.invalidate(r.id).map(_ => 1))
+    measure("delete one")(roomDao.create(newRoom))(r => roomDao.delete(r.id).map(_ => 1))
   }
 
   private class Measure(selected: String => Boolean) {

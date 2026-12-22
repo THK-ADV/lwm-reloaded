@@ -215,26 +215,24 @@ object AbstractDaoSpec {
   }
 
   def populateScheduleEntry(amount: Int)(
-      labworks: List[LabworkDb],
       rooms: List[RoomDb],
       employees: List[UserDb],
       groups: List[GroupDb]
   ) = {
-    val labwork = takeOneOf(labworks).id
-
     (0 until amount).map { i =>
+      val group = takeOneOf(groups)
       val date  = LocalDate.now.plusDays(i)
       val start = LocalTime.now.plusHours(i)
       val end   = start.plusHours(1)
 
       ScheduleEntryDb(
-        labwork,
+        group.labwork,
         start.sqlTime,
         end.sqlTime,
         date.sqlDate,
         takeOneOf(rooms).id,
         takeSomeOf(employees).map(_.id).toSet,
-        takeOneOf(groups).id
+        group.id
       )
     }
   }.toList
@@ -351,7 +349,6 @@ object AbstractDaoSpec {
     groups.flatMap(g => g.members.map(m => GroupMembership(g.id, m)))
 
   lazy val scheduleEntries = populateScheduleEntry(maxScheduleEntries)(
-    labworks,
     rooms,
     employees,
     groups
@@ -366,12 +363,10 @@ object AbstractDaoSpec {
     populateEvaluationPatterns(maxEvaluationPatterns)(labworks)
 }
 
-abstract class AbstractDaoSpec[T <: Table[
+abstract class EntityDaoSpec[T <: Table[
   DbModel
 ] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity]
     extends PostgresDbSpec {
-
-  import scala.concurrent.ExecutionContext.Implicits.global
 
   protected val lastModified: Timestamp = {
     import java.time.LocalDateTime
@@ -380,7 +375,7 @@ abstract class AbstractDaoSpec[T <: Table[
     LocalDateTime.now.timestamp
   }
 
-  protected def dao: AbstractDao[T, DbModel, LwmModel]
+  protected def dao: EntityDao[T, DbModel, LwmModel]
 
   protected def name: String
 
@@ -433,9 +428,19 @@ abstract class AbstractDaoSpec[T <: Table[
       )
     }
 
-    s"delete a $name by invalidating it" in {
+  }
+}
+
+abstract class AbstractDaoSpec[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity]
+    extends EntityDaoSpec[T, DbModel, LwmModel] {
+  import scala.concurrent.ExecutionContext.Implicits.global
+
+  protected override def dao: AbstractDao[T, DbModel, LwmModel]
+
+  s"A $name DAO" should {
+    s"delete a $name physically" in {
       val deleted = for {
-        _ <- dao.invalidate(dbEntity)
+        _ <- dao.delete(dbEntity)
         e <- dao.getSingle(dbEntity.id)
       } yield e
 

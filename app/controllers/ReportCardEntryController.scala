@@ -74,11 +74,6 @@ final class ReportCardEntryController @Inject() (
         .jsonResult
     }
 
-  def invalidateFrom(course: UUID, labwork: UUID) =
-    restrictedContext(course.toString)(Delete).asyncAction { _ =>
-      reportCardEntryDao.invalidateOf(course, labwork).jsonResult
-    }
-
   def renderStatSheet(course: UUID, labwork: UUID) =
     restrictedContext(course.toString)(Create).asyncAction { _ =>
       whenNonEmpty(reportCardEntryDao.summaries(course, labwork))(() => "no report cards found")
@@ -90,7 +85,7 @@ final class ReportCardEntryController @Inject() (
   }
 
   protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
-    case Create | Delete => SecureBlock(restrictionId, List(CourseManager))
-    case GetAll          => SecureBlock(restrictionId, List(CourseManager, CourseEmployee, CourseAssistant))
+    case Create => SecureBlock(restrictionId, List(CourseManager))
+    case GetAll => SecureBlock(restrictionId, List(CourseManager, CourseEmployee, CourseAssistant))
   }
 }

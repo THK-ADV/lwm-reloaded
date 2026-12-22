@@ -217,6 +217,22 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
     }
   }
 
+  "Schedule reset" should {
+    "require course management and explicit confirmation before removing cards" in {
+      val lab       = shared.copy(id = UUID.randomUUID, published = true)
+      val path      = s"/courses/${mine.course}/labworks/${lab.id}/scheduleEntries"
+      val confirmed = s"$path?includeReportCards=true"
+      val cards     = TableQuery[ReportCardEntryTable]
+      runAsyncSequence(TableQuery[LabworkTable] += lab, cards += card(lab))
+      status(send(owner, DELETE, confirmed)) shouldBe FORBIDDEN
+      status(send(manager, DELETE, path)) shouldBe BAD_REQUEST
+      runAsync(cards.filter(_.labwork === lab.id).length.result)(_ shouldBe 1)
+      status(send(manager, DELETE, confirmed)) shouldBe OK
+      runAsync(cards.filter(_.labwork === lab.id).length.result)(_ shouldBe 0)
+      runAsync(TableQuery[LabworkTable].filter(_.id === lab.id).map(_.published).result.head)(_ shouldBe false)
+    }
+  }
+
   "Changes that answer with a single value" should {
 
     "name it in a JSON object" in {

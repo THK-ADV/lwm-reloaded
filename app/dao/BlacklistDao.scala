@@ -29,9 +29,9 @@ trait BlacklistDao extends AbstractDao[BlacklistTable, BlacklistDb, Blacklist] {
 
   protected override def existsQuery(entity: BlacklistDb): Query[BlacklistTable, BlacklistDb, Seq] =
     if (entity.global)
-      filterValidOnly(b => b.global && onDateFilter(entity.date).apply(b))
+      rows.filter(b => b.global && onDateFilter(entity.date).apply(b))
     else
-      filterValidOnly(b =>
+      rows.filter(b =>
         b.global && onDateFilter(entity.date).apply(b) && onStartFilter(entity.start).apply(b) && onEndFilter(
           entity.end
         ).apply(b) ||

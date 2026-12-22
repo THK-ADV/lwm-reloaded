@@ -16,15 +16,15 @@ import utils.date.DateTimeOps._
 class TimetableTable(tag: Tag) extends Table[TimetableDb](tag, "TIMETABLE") with UniqueTable with LabworkIdTable {
   def start = column[Date]("START")
 
-  override def * = (labwork, start, lastModified, invalidated, id) <> (mapRow, unmapRow)
+  override def * = (labwork, start, lastModified, id) <> (mapRow, unmapRow)
 
-  def mapRow: ((UUID, Date, Timestamp, Option[Timestamp], UUID)) => TimetableDb = {
-    case (labwork, start, lastModified, invalidated, id) =>
-      TimetableDb(labwork, Set.empty, start, Set.empty, lastModified, invalidated, id)
+  def mapRow: ((UUID, Date, Timestamp, UUID)) => TimetableDb = {
+    case (labwork, start, lastModified, id) =>
+      TimetableDb(labwork, Set.empty, start, Set.empty, lastModified, id)
   }
 
-  def unmapRow: TimetableDb => Option[(UUID, Date, Timestamp, Option[Timestamp], UUID)] = { timetable =>
-    Option((timetable.labwork, timetable.start, timetable.lastModified, timetable.invalidated, timetable.id))
+  def unmapRow: TimetableDb => Option[(UUID, Date, Timestamp, UUID)] = { timetable =>
+    Option((timetable.labwork, timetable.start, timetable.lastModified, timetable.id))
   }
 }
 
@@ -74,7 +74,6 @@ case class TimetableDb(
     start: Date,
     localBlacklist: Set[UUID],
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   override def toUniqueEntity: Timetable = Timetable(labwork, entries, start.localDate, localBlacklist, id)

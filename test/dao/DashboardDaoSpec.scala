@@ -55,11 +55,9 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
   private val open      = LabworkDb("open", "text", current.id, courseB.id, degree.id, subscribable = true)
   private val old       = LabworkDb("old", "text", past.id, courseA.id, degree.id, published = true)
   private val foreign   = LabworkDb("foreign", "text", current.id, courseB.id, other.id)
-  private val removed   = LabworkDb("removed", "", current.id, courseB.id, degree.id, invalidated = Some(stamp))
 
-  private val group    = GroupDb("G1", published.id, Set.empty)
-  private val oldGroup = GroupDb("A0", published.id, Set.empty, invalidated = Some(stamp))
-  private val groupB   = GroupDb("G2", foreign.id, Set.empty)
+  private val group  = GroupDb("G1", published.id, Set.empty)
+  private val groupB = GroupDb("G2", foreign.id, Set.empty)
 
   private def entry(labwork: LabworkDb, group: GroupDb, day: Int) =
     ScheduleEntryDb(
@@ -75,8 +73,8 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
   private val supervised = entry(published, group, 2)
   private val unattended = entry(published, group, 1)
   private val ofB        = entry(foreign, groupB, 0)
-  private val ofPast     = entry(old, group, 0)
-  private val invalid    = entry(published, group, 0).copy(invalidated = Some(stamp))
+  private val pastGroup  = GroupDb("A", old.id, Set.empty)
+  private val ofPast     = entry(old, pastGroup, 0)
 
   private def card(labwork: LabworkDb, index: Int) =
     ReportCardEntryDb(
@@ -94,13 +92,12 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
   private val planned = card(published, 0)
   private val moved   = card(published, 1)
   private val hidden  = List(
-    card(published, 2).copy(invalidated = Some(stamp)),
     card(open, 0),
     card(old, 0),
     card(published, 3).copy(student = friend.id)
   )
 
-  private def move(day: Int, minute: Int, invalidated: Option[Timestamp] = None) =
+  private def move(day: Int, minute: Int) =
     ReportCardRescheduledDb(
       moved.id,
       today.plusDays(day).sqlDate,
@@ -108,7 +105,6 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
       localTime(15).sqlTime,
       newRoom.id,
       lastModified = Timestamp.valueOf(today.atTime(12, minute)),
-      invalidated = invalidated
     )
 
   private val application = LabworkApplicationDb(open.id, student.id, Set(friend.id), stamp)
@@ -244,44 +240,40 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
   }
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] = {
-    val role                                                                          = RoleDb(LWMRole.CourseEmployee.label)
-    val retired                                                                       = role.copy(id = UUID.randomUUID, invalidated = Some(stamp))
-    def authority(u: UserDb, course: CourseDb, invalidated: Option[Timestamp] = None) =
-      AuthorityDb(u.id, role.id, Some(course.id), invalidated = invalidated)
+    val role                                   = RoleDb(LWMRole.CourseEmployee.label)
+    def authority(u: UserDb, course: CourseDb) =
+      AuthorityDb(u.id, role.id, Some(course.id))
 
     DBIO.seq(
       TableQuery[DegreeTable].forceInsertAll(List(degree, other)),
       TableQuery[UserTable].forceInsertAll(List(student, friend, employee, lecturer, stranger)),
       TableQuery[SemesterTable].forceInsertAll(List(current, past)),
       TableQuery[RoomTable].forceInsertAll(List(room, newRoom)),
-      TableQuery[RoleTable].forceInsertAll(List(role, retired)),
+      TableQuery[RoleTable].forceInsertAll(List(role)),
       TableQuery[CourseTable].forceInsertAll(List(courseA, courseB)),
-      TableQuery[LabworkTable].forceInsertAll(List(published, open, old, foreign, removed)),
+      TableQuery[LabworkTable].forceInsertAll(List(published, open, old, foreign)),
       TableQuery[AuthorityTable].forceInsertAll(
         List(
-          AuthorityDb(stranger.id, retired.id, Some(courseA.id)),
           authority(friend, courseA),
           authority(employee, courseA),
-          authority(employee, courseB, invalidated = Some(stamp)),
           authority(lecturer, courseB)
         )
       ),
-      TableQuery[GroupTable].forceInsertAll(List(group, oldGroup, groupB)),
+      TableQuery[GroupTable].forceInsertAll(List(group, groupB, pastGroup)),
       TableQuery[GroupMembershipTable].forceInsertAll(
-        List(group, oldGroup).map(g => GroupMembership(g.id, student.id))
+        List(group).map(g => GroupMembership(g.id, student.id))
       ),
-      TableQuery[ScheduleEntryTable].forceInsertAll(List(supervised, unattended, ofB, ofPast, invalid)),
+      TableQuery[ScheduleEntryTable].forceInsertAll(List(supervised, unattended, ofB, ofPast)),
       TableQuery[ScheduleEntrySupervisorTable].forceInsertAll(
         List(friend, employee).map(u => ScheduleEntrySupervisor(supervised.id, u.id)) ++
-          List(ofPast, invalid, ofB).map(e => ScheduleEntrySupervisor(e.id, employee.id))
+          List(ofPast, ofB).map(e => ScheduleEntrySupervisor(e.id, employee.id))
       ),
       TableQuery[ReportCardEntryTable].forceInsertAll(planned :: moved :: hidden),
       TableQuery[ReportCardRescheduledTable]
-        .forceInsertAll(List(move(7, 2), move(6, 1), move(5, 3, invalidated = Some(stamp)))),
+        .forceInsertAll(List(move(7, 2), move(6, 1))),
       TableQuery[LabworkApplicationTable].forceInsertAll(
         List(
           application,
-          LabworkApplicationDb(published.id, student.id, Set.empty, invalidated = Some(stamp)),
           LabworkApplicationDb(old.id, student.id, Set.empty)
         )
       ),
@@ -292,7 +284,6 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
           evaluation(published, "b", bool = false, 0),
           evaluation(old, "a", bool = true, 2),
           evaluation(old, "b", bool = true, 3),
-          evaluation(old, "c", bool = false, 9).copy(invalidated = Some(stamp))
         )
       )
     )

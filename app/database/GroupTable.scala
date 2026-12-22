@@ -12,15 +12,15 @@ import utils.date.DateTimeOps.LocalDateTimeConverter
 
 class GroupTable(tag: Tag) extends Table[GroupDb](tag, "GROUP") with UniqueTable with LabworkIdTable with LabelTable {
 
-  override def * = (label, labwork, lastModified, invalidated, id) <> (mapRow, unmapRow)
+  override def * = (label, labwork, lastModified, id) <> (mapRow, unmapRow)
 
-  def mapRow: ((String, UUID, Timestamp, Option[Timestamp], UUID)) => GroupDb = {
-    case (label, labwork, lastModified, invalidated, id) =>
-      GroupDb(label, labwork, Set.empty, lastModified, invalidated, id)
+  def mapRow: ((String, UUID, Timestamp, UUID)) => GroupDb = {
+    case (label, labwork, lastModified, id) =>
+      GroupDb(label, labwork, Set.empty, lastModified, id)
   }
 
-  def unmapRow: GroupDb => Option[(String, UUID, Timestamp, Option[Timestamp], UUID)] = { group =>
-    Option((group.label, group.labwork, group.lastModified, group.invalidated, group.id))
+  def unmapRow: GroupDb => Option[(String, UUID, Timestamp, UUID)] = { group =>
+    Option((group.label, group.labwork, group.lastModified, group.id))
   }
 }
 
@@ -40,7 +40,6 @@ case class GroupDb(
     labwork: UUID,
     members: Set[UUID],
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   override def toUniqueEntity: Group = Group(label, labwork, members, id)

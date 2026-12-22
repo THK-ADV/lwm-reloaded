@@ -14,14 +14,13 @@ class DegreeTable(tag: Tag)
     with UniqueTable
     with LabelTable
     with AbbreviationTable {
-  override def * = (label, abbreviation, lastModified, invalidated, id).mapTo[DegreeDb]
+  override def * = (label, abbreviation, lastModified, id).mapTo[DegreeDb]
 }
 
 case class DegreeDb(
     label: String,
     abbreviation: String,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   override def toUniqueEntity: Degree = Degree(label, abbreviation, id)

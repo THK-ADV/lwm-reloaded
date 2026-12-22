@@ -51,7 +51,7 @@ abstract class AbstractExpandableDaoSpec[T <: Table[
       val toDelete             = toAdd.slice(numberOfUpdates, numberOfUpdates + numberOfDeletions)
       val remainingAfterDelete = toAdd.drop(numberOfUpdates + numberOfDeletions)
 
-      async(Future.traverse(toDelete)(e => dao.invalidate(e.id)))(_.size shouldBe toDelete.size)
+      async(Future.traverse(toDelete)(e => dao.delete(e.id)))(_.size shouldBe toDelete.size)
       assertEverythingOf(toDelete, isDefined = false)
       assertEverythingOf(remainingAfterDelete, isDefined = true)
     }

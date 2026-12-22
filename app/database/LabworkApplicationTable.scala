@@ -16,15 +16,15 @@ class LabworkApplicationTable(tag: Tag)
     with LabworkIdTable
     with UserIdTable {
 
-  override def * = (labwork, user, lastModified, invalidated, id) <> (mapRow, unmapRow)
+  override def * = (labwork, user, lastModified, id) <> (mapRow, unmapRow)
 
-  def mapRow: ((UUID, UUID, Timestamp, Option[Timestamp], UUID)) => LabworkApplicationDb = {
-    case (labwork, applicant, lastModified, invalidated, id) =>
-      LabworkApplicationDb(labwork, applicant, Set.empty, lastModified, invalidated, id)
+  def mapRow: ((UUID, UUID, Timestamp, UUID)) => LabworkApplicationDb = {
+    case (labwork, applicant, lastModified, id) =>
+      LabworkApplicationDb(labwork, applicant, Set.empty, lastModified, id)
   }
 
-  def unmapRow: LabworkApplicationDb => Option[(UUID, UUID, Timestamp, Option[Timestamp], UUID)] = { lapp =>
-    Option((lapp.labwork, lapp.applicant, lapp.lastModified, lapp.invalidated, lapp.id))
+  def unmapRow: LabworkApplicationDb => Option[(UUID, UUID, Timestamp, UUID)] = { lapp =>
+    Option((lapp.labwork, lapp.applicant, lapp.lastModified, lapp.id))
   }
 
   def friends = TableQuery[LabworkApplicationFriendTable].filter(_.labworkApplication === id).flatMap(_.userFk)
@@ -38,7 +38,7 @@ class LabworkApplicationFriendTable(tag: Tag)
     with UserIdTable {
   def labworkApplication = column[UUID]("LABWORKAPPLICATION")
 
-  override def * = (labworkApplication, user, lastModified, invalidated, id).mapTo[LabworkApplicationFriend]
+  override def * = (labworkApplication, user, lastModified, id).mapTo[LabworkApplicationFriend]
 
   protected override def userColumnName: String = "FRIEND"
 }
@@ -48,7 +48,6 @@ case class LabworkApplicationDb(
     applicant: UUID,
     friends: Set[UUID],
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   override def toUniqueEntity: LabworkApplication =
@@ -59,7 +58,6 @@ case class LabworkApplicationFriend(
     labworkApplication: UUID,
     friend: UUID,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   override def toUniqueEntity = this

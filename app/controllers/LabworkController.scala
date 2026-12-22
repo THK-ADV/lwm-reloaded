@@ -14,7 +14,6 @@ import logger.AccessLoggingAction.log
 import models._
 import play.api.libs.json.Reads
 import play.api.libs.json.Writes
-import play.api.mvc.Action
 import play.api.mvc.AnyContent
 import play.api.mvc.ControllerComponents
 import play.api.mvc.Request
@@ -69,11 +68,6 @@ final class LabworkController @Inject() (
       abstractDao.details(course, id).rawResult(id.toString)
     }
 
-  def invalidateFrom(course: String, id: String): Action[AnyContent] =
-    restrictedContext(course)(Delete).asyncAction { request =>
-      invalidate(id, NonSecureBlock)(request)
-    }
-
   protected override def toDbModel(protocol: LabworkProtocol, existingId: Option[UUID]): LabworkDb = {
     import utils.date.DateTimeOps.LocalDateTimeConverter
     LabworkDb(
@@ -85,7 +79,6 @@ final class LabworkController @Inject() (
       protocol.subscribable,
       protocol.published,
       LocalDateTime.now.timestamp,
-      None,
       existingId.getOrElse(UUID.randomUUID)
     )
   }
@@ -97,6 +90,5 @@ final class LabworkController @Inject() (
   protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
     case Create | Update => SecureBlock(restrictionId, List(CourseManager))
     case GetAll | Get    => SecureBlock(restrictionId, List(CourseAssistant, CourseManager, CourseEmployee))
-    case Delete          => PartialSecureBlock(List(God))
   }
 }

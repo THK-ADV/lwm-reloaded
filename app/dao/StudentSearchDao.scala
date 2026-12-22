@@ -46,19 +46,18 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
             where a."USER" = u."ID" and a."COURSE" is not null
           ) as courses
         from "USERS" u cross join "SEMESTERS" s
-        where u."ID" = $user and u."INVALIDATED" is null
-          and $today between s."START" and s."END" and s."INVALIDATED" is null
+        where u."ID" = $user and u."DISABLED_AT" is null
+          and $today between s."START" and s."END"
         limit 1
       ), visible_labworks as materialized (
         select l."ID", l."COURSE", l."SEMESTER", l."LABEL" from "LABWORK" l cross join viewer
-        where l."INVALIDATED" is null
-          and (viewer.is_admin or (
+        where (viewer.is_admin or (
             l."COURSE" = any(viewer.courses)
             and (viewer."STATUS" in #${UserDao.staffStatuses} or l."SEMESTER" = viewer."SEMESTER")
           ))
       ), card_labworks as materialized (
         select * from visible_labworks where "ID" in (
-          select "LABWORK" from "REPORT_CARD_ENTRY" where "STUDENT" = $student and "INVALIDATED" is null
+          select "LABWORK" from "REPORT_CARD_ENTRY" where "STUDENT" = $student
         )
       )
       select json_build_object(
@@ -81,7 +80,7 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
                     'entryTypes', #${entryTypes("e")},
                     'annotations', (
                       select count(*) from "ANNOTATIONS" a
-                      where a."REPORT_CARD_ENTRY" = e."ID" and a."INVALIDATED" is null
+                      where a."REPORT_CARD_ENTRY" = e."ID"
                     ),
                     'reschedules', (
                       select coalesce(json_agg(json_build_object(
@@ -89,11 +88,11 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
                         'lastModified', #${lastModified("m")}
                       ) order by m."LAST_MODIFIED"), '[]')
                       from "REPORT_CARD_RESCHEDULED" m join "ROOMS" mr on mr."ID" = m."ROOM"
-                      where m."REPORT_CARD_ENTRY" = e."ID" and m."INVALIDATED" is null
+                      where m."REPORT_CARD_ENTRY" = e."ID"
                     )
                   ) order by e."ASSIGNMENT_INDEX")
                   from "REPORT_CARD_ENTRY" e join "ROOMS" r on r."ID" = e."ROOM"
-                  where e."STUDENT" = st."ID" and e."LABWORK" = l."ID" and e."INVALIDATED" is null
+                  where e."STUDENT" = st."ID" and e."LABWORK" = l."ID"
                 )
               ) order by s."START" desc, l."LABEL")
             ) as course
@@ -105,10 +104,10 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
         )
       )
       from viewer
-      join "USERS" st on st."ID" = $student and st."INVALIDATED" is null
+      join "USERS" st on st."ID" = $student and st."DISABLED_AT" is null
       where viewer.is_admin or exists (select from card_labworks) or exists (
         select from "LABWORKAPPLICATIONS" a join visible_labworks l on l."ID" = a."LABWORK"
-        where a."APPLICANT" = st."ID" and a."INVALIDATED" is null
+        where a."APPLICANT" = st."ID"
       )
     """.as[RawJson].headOption)
       .map(_.getOrElse(throw new NoSuchElementException(s"no student $student, no current semester or no permission")))

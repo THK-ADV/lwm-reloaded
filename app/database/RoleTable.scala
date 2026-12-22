@@ -10,13 +10,12 @@ import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps.LocalDateTimeConverter
 
 class RoleTable(tag: Tag) extends Table[RoleDb](tag, "ROLES") with UniqueTable with LabelTable {
-  override def * = (label, lastModified, invalidated, id).mapTo[RoleDb]
+  override def * = (label, lastModified, id).mapTo[RoleDb]
 }
 
 case class RoleDb(
     label: String,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   def toUniqueEntity: Role = Role(label, id)

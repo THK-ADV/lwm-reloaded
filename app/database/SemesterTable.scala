@@ -21,7 +21,7 @@ class SemesterTable(tag: Tag)
 
   def examStart = column[Date]("EXAM_START")
 
-  override def * = (label, abbreviation, start, end, examStart, lastModified, invalidated, id).mapTo[SemesterDb]
+  override def * = (label, abbreviation, start, end, examStart, lastModified, id).mapTo[SemesterDb]
 }
 
 case class SemesterDb(
@@ -31,7 +31,6 @@ case class SemesterDb(
     end: Date,
     examStart: Date,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   import utils.date.DateTimeOps._

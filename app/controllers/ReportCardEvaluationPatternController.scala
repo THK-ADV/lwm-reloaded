@@ -63,9 +63,9 @@ final class ReportCardEvaluationPatternController @Inject() (
       ifInCourse(course, id)(update(id, NonSecureBlock)(request))
     }
 
-  def invalidateFrom(course: String, id: String) =
+  def deleteFrom(course: String, id: String) =
     restrictedContext(course)(Delete).asyncAction { request =>
-      ifInCourse(course, id)(invalidate(id, NonSecureBlock)(request))
+      ifInCourse(course, id)(delete(id, NonSecureBlock)(request))
     }
 
   private def ifInCourse(course: String, id: String)(result: => Future[Result]) =

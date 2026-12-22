@@ -51,7 +51,6 @@ final class RoomController @Inject() (
       protocol.description,
       protocol.capacity,
       LocalDateTime.now.timestamp,
-      None,
       existingId.getOrElse(UUID.randomUUID)
     )
   }

@@ -126,7 +126,6 @@ final class ReportCardEvaluationRulesSpec extends PostgresDbSpec {
       reportCard(student)(Set(open(att), passed(cert)), Set(open(att), points(bonus, 0)))
       insertPatterns(
         pattern(att, 1),
-        pattern(cert, 1).copy(invalidated = Some(long)),
         pattern(bonus, 1, "int").copy(labwork = labworks(1).id)
       )
 
@@ -211,7 +210,6 @@ final class ReportCardEvaluationRulesSpec extends PostgresDbSpec {
         evaluation(att, bool = true, FastForwardValue, students(2)),
         evaluation(cert, bool = true, FastForwardValue, students(2)),
         evaluation(att, bool = false, FireValue, students(3)),
-        evaluation(att, bool = true, 1, students(4)).copy(invalidated = Some(long))
       )
 
       def result(student: UserDb, passed: Boolean, lastModified: String, kind: Option[String]) =

@@ -97,9 +97,11 @@ final class ScheduleEntryController @Inject() (
       scheduleEntryDao.details(UUID.fromString(course), id).rawResult(id.toString)
     }
 
-  def invalidateFrom(course: String, labwork: UUID) =
+  def deleteFrom(course: String, labwork: UUID, includeReportCards: Boolean) =
     restrictedContext(course)(Delete).asyncAction { _ =>
-      scheduleEntryDao.deleteSchedule(UUID.fromString(course), labwork).jsonResult(n => ok(Json.obj("deleted" -> n)))
+      scheduleEntryDao
+        .deleteSchedule(UUID.fromString(course), labwork, includeReportCards)
+        .jsonResult(n => ok(Json.obj("deleted" -> n)))
     }
 
   protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {

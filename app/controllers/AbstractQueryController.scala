@@ -9,7 +9,7 @@ import scala.util.Try
 
 import controllers.helper._
 import dao.helper.TableFilter
-import dao.AbstractDao
+import dao.EntityDao
 import database._
 import models.UniqueDbEntity
 import models.UniqueEntity
@@ -33,7 +33,7 @@ abstract class AbstractQueryController[T <: Table[
 
   protected implicit def writes: Writes[LwmModel]
 
-  protected def abstractDao: AbstractDao[T, DbModel, LwmModel]
+  protected def abstractDao: EntityDao[T, DbModel, LwmModel]
 
   protected def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] =
     Failure(new Throwable(s"no filter for $attribute and $value"))
@@ -47,7 +47,7 @@ abstract class AbstractQueryController[T <: Table[
   def all(secureContext: SecureContext = contextFrom(GetAll)) =
     secureContext.asyncAction { implicit request =>
       allWithFilter { (filter, defaults) =>
-        abstractDao.get(filter, defaults.atomic, defaults.valid, defaults.lastModified).jsonResult
+        abstractDao.get(filter, defaults.atomic, defaults.lastModified).jsonResult
       }
     }
 

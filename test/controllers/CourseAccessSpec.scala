@@ -52,10 +52,8 @@ class CourseAccessSpec extends PostgresDbSpec {
   )
   private val pastSemester = semester.copy(label = "past", id = UUID.randomUUID)
 
-  private val labwork     = LabworkDb("lab", "desc", semester.id, course.id, degree.id, subscribable = true)
-  private val pastLabwork = LabworkDb("past", "desc", pastSemester.id, course.id, degree.id)
-  private val removed     =
-    LabworkDb("removed", "", semester.id, course.id, degree.id, invalidated = Some(course.lastModified))
+  private val labwork      = LabworkDb("lab", "desc", semester.id, course.id, degree.id, subscribable = true)
+  private val pastLabwork  = LabworkDb("past", "desc", pastSemester.id, course.id, degree.id)
   private val otherLabwork = LabworkDb("other", "desc", semester.id, otherCourse.id, degree.id)
 
   private def role(role: LWMRole) = roles.find(_.label == role.label).get.id
@@ -73,7 +71,7 @@ class CourseAccessSpec extends PostgresDbSpec {
       TableQuery[UserTable].forceInsertAll(people),
       TableQuery[SemesterTable].forceInsertAll(List(semester, pastSemester)),
       TableQuery[CourseTable].forceInsertAll(List(course, otherCourse)),
-      TableQuery[LabworkTable].forceInsertAll(List(labwork, pastLabwork, removed, otherLabwork)),
+      TableQuery[LabworkTable].forceInsertAll(List(labwork, pastLabwork, otherLabwork)),
       TableQuery[AuthorityTable].forceInsertAll(
         List(
           AuthorityDb(admin.id, role(Admin)),
@@ -89,7 +87,6 @@ class CourseAccessSpec extends PostgresDbSpec {
       TableQuery[LabworkApplicationTable].forceInsertAll(
         List(
           LabworkApplicationDb(labwork.id, applicant.id, Set.empty),
-          LabworkApplicationDb(labwork.id, applicant.id, Set.empty, invalidated = Some(course.lastModified)),
           LabworkApplicationDb(otherLabwork.id, stranger.id, Set.empty)
         )
       )
@@ -116,6 +113,17 @@ class CourseAccessSpec extends PostgresDbSpec {
     Json.obj("id" -> user.id, "campusId" -> user.campusId, "lastname" -> user.lastname, "firstname" -> user.firstname)
 
   "The api" should {
+    "expose no deletion of users, rooms, semesters, labworks or report cards" in {
+      List(
+        s"/users/${manager.id}",
+        s"/rooms/${UUID.randomUUID}",
+        s"/semesters/${semester.id}",
+        s"$courseUri/labworks/${labwork.id}",
+        s"$courseUri/labworks/${labwork.id}/reportCardEntries"
+      ).foreach { uri =>
+        status(send(admin, DELETE, uri)) shouldBe NOT_FOUND
+      }
+    }
 
     "reject requests without a token, of unknown users and without permission" in {
       val buddies = s"/users/buddies/${degree.id}"
@@ -157,7 +165,7 @@ class CourseAccessSpec extends PostgresDbSpec {
       val blocked = applicant.copy(
         id = UUID.randomUUID,
         campusId = "blocked-cid",
-        invalidated = Some(course.lastModified)
+        disabledAt = Some(course.lastModified)
       )
       runAsyncSequence(TableQuery[UserTable].forceInsert(blocked))
       try {
@@ -255,7 +263,7 @@ class CourseAccessSpec extends PostgresDbSpec {
         "degree" -> Json.obj("id" -> degree.id, "label" -> degree.label, "abbreviation" -> degree.abbreviation)
       )
       status(send(assistant, GET, s"$courseUri/labworks/${otherLabwork.id}")) shouldBe NOT_FOUND
-      status(send(assistant, GET, s"$courseUri/labworks/${removed.id}")) shouldBe NOT_FOUND
+      status(send(assistant, GET, s"$courseUri/labworks/${UUID.randomUUID}")) shouldBe NOT_FOUND
     }
 
     "create and update labworks within the course only" in {
@@ -342,12 +350,10 @@ class CourseAccessSpec extends PostgresDbSpec {
     "return the students who applied in the courses of the current user" in {
       val today           = java.time.LocalDate.now
       val term            = TableQuery[SemesterTable].filter(_.id === semester.id)
-      val withdrawn       = LabworkApplicationDb(labwork.id, stranger.id, Set.empty, invalidated = Some(course.lastModified))
       val assistantStatus = TableQuery[UserTable].filter(_.id === assistant.id).map(_.status)
       val managerStatus   = TableQuery[UserTable].filter(_.id === manager.id).map(_.status)
       runAsyncSequence(
         term.map(s => (s.start, s.end)).update((today.minusDays(1).sqlDate, today.plusDays(1).sqlDate)),
-        TableQuery[LabworkApplicationTable].forceInsert(withdrawn)
       )
       try {
         read(assistant, s"$courseUri/users/students") shouldBe Json.arr(person(applicant))
@@ -366,7 +372,6 @@ class CourseAccessSpec extends PostgresDbSpec {
           assistantStatus.update(assistant.status.label),
           managerStatus.update(manager.status.label),
           term.update(semester),
-          TableQuery[LabworkApplicationTable].filter(_.id === withdrawn.id).delete
         )
       read(admin, s"$courseUri/users/students") shouldBe JsArray.empty
     }

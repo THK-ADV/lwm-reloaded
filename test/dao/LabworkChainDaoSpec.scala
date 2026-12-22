@@ -1,6 +1,5 @@
 package dao
 
-import java.time.LocalDateTime
 import java.util.UUID
 
 import scala.concurrent.Future
@@ -56,6 +55,8 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
   protected override def beforeEach(): Unit = {
     super.beforeEach()
     runAsyncSequence(
+      TableQuery[ReportCardEntryTable].delete,
+      TableQuery[ReportCardEvaluationTable].delete,
       TableQuery[ScheduleEntrySupervisorTable].delete,
       TableQuery[ScheduleEntryTable].delete,
       TableQuery[GroupMembershipTable].delete,
@@ -157,20 +158,90 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       failing("every entry needs a group of the plan")(scheduleDao.createSchedule(course.id, foreign))
     }
 
+    "protect assignments and reset the confirmed plan with all card details in one transaction" in {
+      val assignment = AssignmentEntryDb(lab.id, 0, "Testat", Set.empty, 1)
+      val cards      = app.injector.instanceOf(classOf[ReportCardEntryDao])
+      val card       = ReportCardEntryDb(
+        students.head.id,
+        lab.id,
+        "Testat",
+        day.sqlDate,
+        one.start.sqlTime,
+        one.end.sqlTime,
+        one.room,
+        Set.empty,
+        0
+      )
+      val publication = TableQuery[LabworkTable].filter(_.id === lab.id).map(_.published)
+      runAsyncSequence(TableQuery[AssignmentEntryTable] += assignment, publication.update(true))
+      async(scheduleDao.createSchedule(course.id, plan))(_ => ())
+      val locked = "Der Aufgabenplan ist durch den Staffelplan oder Notenhefte gesperrt."
+      failing(locked)(assignmentDao.removeFrom(course.id, assignment.id))
+      val untouched = card.copy(labwork = sibling.id, id = UUID.randomUUID)
+      runAsyncSequence(
+        cards.tableQuery ++= List(card, untouched),
+        cards.entryTypeQuery += ReportCardEntryTypeDb(card.id, "Testat"),
+        TableQuery[AnnotationTable] += AnnotationDb(card.id, lecturer.id, "note"),
+        TableQuery[ReportCardRescheduledTable] += ReportCardRescheduledDb(
+          card.id,
+          card.date,
+          card.start,
+          card.end,
+          card.room
+        )
+      )
+      failing("Bitte das Löschen der Notenhefte bestätigen.")(scheduleDao.deleteSchedule(course.id, lab.id))
+      val results = TableQuery[ReportCardEvaluationTable]
+      for (
+        value <- List(
+          1,
+          service.ReportCardEvaluationService.FastForwardValue,
+          service.ReportCardEvaluationService.FireValue
+        )
+      ) {
+        runAsyncSequence(results += ReportCardEvaluationDb(card.student, lab.id, "Testat", true, value))
+        val evaluated = "Löschen nicht möglich. Es liegen bereits Prüfungsergebnisse vor."
+        failing(evaluated)(scheduleDao.deleteSchedule(course.id, lab.id, true))
+        runAsyncSequence(results.delete)
+      }
+      runAsync(publication.result.head)(_ shouldBe true)
+      unknown(scheduleDao.deleteSchedule(otherCourse.id, lab.id, true))
+      runAsync(cards.tableQuery.length.result)(_ shouldBe 2)
+      async(scheduleDao.deleteSchedule(course.id, lab.id, true))(_ shouldBe 2)
+      runAsync(publication.result.head)(_ shouldBe false)
+      runAsync(cards.tableQuery.map(_.id).result)(_ shouldBe Seq(untouched.id))
+      runAsync(cards.entryTypeQuery.length.result)(_ shouldBe 0)
+      runAsync(TableQuery[AnnotationTable].length.result)(_ shouldBe 0)
+      runAsync(TableQuery[ReportCardRescheduledTable].length.result)(_ shouldBe 0)
+      runAsync(TableQuery[AssignmentEntryTable].length.result)(_ shouldBe 1)
+      runAsyncSequence(cards.tableQuery += card)
+      failing(locked)(assignmentDao.removeFrom(course.id, assignment.id))
+      val protocol = AssignmentEntryProtocol(lab.id, "new", Set.empty, 1)
+      failing(locked)(assignmentDao.createIn(course.id, protocol))
+      failing(locked)(assignmentDao.updateIn(course.id, assignment.id, protocol))
+      failing(locked)(assignmentDao.takeover(course.id, sibling.id, lab.id))
+    }
+
     "be deleted with its groups, but only within the course" in {
       val c     = PlannedGroup("C", a.members)
       val other = SchedulePlan(sibling.id, Vector(c), Vector(one.copy(group = c.id)))
       async(scheduleDao.createSchedule(course.id, plan))(_ => ())
       async(scheduleDao.createSchedule(course.id, other))(_ => ())
 
+      val mismatch =
+        ScheduleEntryDb(sibling.id, one.start.sqlTime, one.end.sqlTime, day.sqlDate, one.room, Set.empty, a.id)
+      async(db.run(scheduleDao.tableQuery += mismatch).failed)(e =>
+        e.asInstanceOf[java.sql.SQLException].getSQLState shouldBe "23503"
+      )
+      async(db.run(TableQuery[RoomTable].filter(_.id === one.room).delete).failed)(e =>
+        e.asInstanceOf[java.sql.SQLException].getSQLState shouldBe "23503"
+      )
       unknown(scheduleDao.deleteSchedule(otherCourse.id, lab.id))
       async(scheduleDao.deleteSchedule(course.id, lab.id))(_ shouldBe 2)
 
       async(scheduleDao.ofLabwork(course.id, lab.id))(_.value shouldBe "[]")
       async(groupDao.get())(_.map(_.id) shouldBe Seq(c.id))
-      runAsync(scheduleDao.tableQuery.filter(_.labwork === lab.id).map(e => (e.lastModified, e.invalidated)).result)(
-        _.foreach { case (modified, invalidated) => invalidated shouldBe Some(modified) }
-      )
+      runAsync(scheduleDao.tableQuery.filter(_.labwork === lab.id).result)(_ shouldBe empty)
       runAsync(groupDao.groupMembershipQuery.map(_.group).distinct.result)(_ shouldBe Seq(c.id))
       runAsync(scheduleDao.scheduleEntrySupervisorQuery.length.result)(_ shouldBe 2)
       async(scheduleDao.deleteSchedule(course.id, lab.id))(_ shouldBe 0)
@@ -179,14 +250,13 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
 
   "The groups of a labwork" should {
     "contain their members" in {
-      val people                 = students.take(3)
-      val List(b, a, old, other) = List(
+      val people            = students.take(3)
+      val List(b, a, other) = List(
         GroupDb("B", lab.id, Set(people(2).id)),
         GroupDb("A", lab.id, people.take(2).map(_.id).toSet),
-        GroupDb("C", lab.id, Set(people.head.id), invalidated = Some(LocalDateTime.now.timestamp)),
         GroupDb("D", sibling.id, Set(people.head.id))
       ): @unchecked
-      val groups = List(b, a, old, other)
+      val groups = List(b, a, other)
       runAsyncSequence(
         TableQuery[GroupTable].forceInsertAll(groups),
         TableQuery[GroupMembershipTable].forceInsertAll(groups.flatMap(g => g.members.map(GroupMembership(g.id, _))))
@@ -259,7 +329,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       val extra = timetable.copy(id = UUID.randomUUID)
       runAsyncSequence(TableQuery[TimetableTable].forceInsert(extra))
       failing("more than one timetable found")(timetableDao.planOf(lab.id))
-      async(timetableDao.invalidate(extra.id))(_ => ())
+      async(timetableDao.delete(extra.id))(_ => ())
       async(timetableDao.planOf(lab.id))(_.entries should contain theSameElementsAs Vector(slot, late))
     }
 
@@ -283,19 +353,44 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       )
     }
 
+    "explain that a blacklist was deleted while the page was open" in {
+      create()
+      runAsyncSequence(TableQuery[BlacklistTable].filter(_.id === global.id).delete)
+      val gone = "Eine Blacklist des Rahmenplans wurde inzwischen gelöscht. Bitte die Seite neu laden."
+      failing(gone)(timetableDao.updateIn(course.id, timetable.copy(entries = Set(late))))
+      failing(gone)(timetableDao.createIn(otherCourse.id, timetable.copy(labwork = foreign.id, id = UUID.randomUUID)))
+      async(timetableDao.ofLabwork(course.id, lab.id)) { raw =>
+        blacklists(raw) shouldBe Seq("local")
+        (json(raw) \ "entries").as[JsArray].value should have size 2
+      }
+      async(timetableDao.updateIn(course.id, timetable.copy(localBlacklist = Set(local.id))))(
+        blacklists(_) shouldBe Seq("local")
+      )
+    }
+
     "leave a local blacklist intact while another course still uses it" in {
       create()
       val other = timetable.copy(labwork = foreign.id, id = UUID.randomUUID)
       async(timetableDao.createIn(otherCourse.id, other))(_ => ())
       async(timetableDao.removeBlacklist(course.id, timetable.id, local.id))(blacklists(_) shouldBe Seq("global"))
-      runAsync(TableQuery[BlacklistTable].filter(b => b.id === local.id && b.isValid).exists.result)(_ shouldBe true)
+      runAsync(TableQuery[BlacklistTable].filter(b => b.id === local.id).exists.result)(_ shouldBe true)
     }
 
-    "lose a blacklist, which is invalidated unless it is global" in {
+    "delete a shared local blacklist when the last two timetables release it concurrently" in {
+      create()
+      val other = timetable.copy(labwork = foreign.id, id = UUID.randomUUID)
+      async(timetableDao.createIn(otherCourse.id, other))(_ => ())
+      val first  = timetableDao.removeBlacklist(course.id, timetable.id, local.id)
+      val second = timetableDao.removeBlacklist(otherCourse.id, other.id, local.id)
+      async(first.zip(second))(_ => ())
+      runAsync(TableQuery[BlacklistTable].map(_.id).result)(_ shouldBe Seq(global.id))
+    }
+
+    "lose a blacklist, which is deleted unless it is global" in {
       create()
       async(timetableDao.removeBlacklist(course.id, timetable.id, global.id))(blacklists(_) shouldBe Seq("local"))
       async(timetableDao.removeBlacklist(course.id, timetable.id, local.id))(blacklists(_) shouldBe empty)
-      runAsync(TableQuery[BlacklistTable].filter(_.isValid).map(_.id).result)(_ shouldBe Seq(global.id))
+      runAsync(TableQuery[BlacklistTable].map(_.id).result)(_ shouldBe Seq(global.id))
       failing("blacklist is not a local blacklist of the timetable")(
         timetableDao.removeBlacklist(course.id, timetable.id, global.id)
       )

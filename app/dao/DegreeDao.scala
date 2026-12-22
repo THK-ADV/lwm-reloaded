@@ -17,7 +17,6 @@ trait DegreeDao extends AbstractDao[DegreeTable, DegreeDb, Degree] {
   override val tableQuery: TableQuery[DegreeTable] = TableQuery[DegreeTable]
 
   private lazy val campusDegreeQuery = tableQuery
-    .filter(_.isValid)
     .map(d => (Case.If(d.label.toLowerCase === "sonstiges").Then("sonstiges").Else(d.abbreviation.toLowerCase), d.id))
     .result
 

@@ -20,7 +20,7 @@ final class AbstractScheduleEntryDaoSpec
   protected override def name: String = "scheduleEntry"
 
   protected override val dbEntity: ScheduleEntryDb = ScheduleEntryDb(
-    labworks.head.id,
+    groups.head.labwork,
     LocalTime.now.sqlTime,
     LocalTime.now.plusHours(1).sqlTime,
     LocalDate.now.sqlDate,
@@ -40,8 +40,8 @@ final class AbstractScheduleEntryDaoSpec
 
   protected override val dbEntities: List[ScheduleEntryDb] = {
     for {
-      labwork <- labworks.slice(1, 5)
-      group   <- groups.slice(1, 6)
+      _     <- List.range(0, 4)
+      group <- groups.slice(1, 6)
     } yield {
       import scala.util.Random.nextInt
 
@@ -50,7 +50,7 @@ final class AbstractScheduleEntryDaoSpec
       val end   = start.plusHours(1)
 
       ScheduleEntryDb(
-        labwork.id,
+        group.labwork,
         start.sqlTime,
         end.plusHours(1).sqlTime,
         date.sqlDate,
@@ -74,8 +74,8 @@ final class AbstractScheduleEntryDaoSpec
 
   protected override val toAdd: List[ScheduleEntryDb] = {
     for {
-      labwork <- labworks.slice(5, 9)
-      group   <- groups.slice(6, 11)
+      _     <- List.range(0, 4)
+      group <- groups.slice(6, 11)
     } yield {
       import scala.util.Random.nextInt
 
@@ -85,7 +85,7 @@ final class AbstractScheduleEntryDaoSpec
       val supervisors = takeSomeOf(employees).map(_.id).toSet
 
       ScheduleEntryDb(
-        labwork.id,
+        group.labwork,
         start.sqlTime,
         end.plusHours(1).sqlTime,
         date.sqlDate,

@@ -24,21 +24,18 @@ POST          /courses/:course/labworks                                        c
 PUT           /courses/:course/labworks/:id                                    controllers.LabworkController.updateFrom(course: java.util.UUID, id: java.util.UUID)
 GET           /courses/:course/labworks                                        controllers.LabworkController.allFrom(course: java.util.UUID, semester: Option[java.util.UUID])
 GET           /courses/:course/labworks/:id                                    controllers.LabworkController.getFrom(course: java.util.UUID, id: java.util.UUID)
-DELETE        /courses/:course/labworks/:id                                    controllers.LabworkController.invalidateFrom(course, id)
 
 # Room
 POST          /rooms                                                           controllers.RoomController.create()
 PUT           /rooms/:id                                                       controllers.RoomController.update(id)
 GET           /rooms                                                           controllers.RoomController.all()
 GET           /rooms/:id                                                       controllers.RoomController.get(id)
-DELETE        /rooms/:id                                                       controllers.RoomController.invalidate(id)
 
 # Semester 
 POST          /semesters                                                       controllers.SemesterController.create()
 PUT           /semesters/:id                                                   controllers.SemesterController.update(id)
 GET           /semesters                                                       controllers.SemesterController.all()
 GET           /semesters/:id                                                   controllers.SemesterController.get(id)
-DELETE        /semesters/:id                                                   controllers.SemesterController.invalidate(id)
 
 # Role restricted
 GET           /courses/:c/roles                                                controllers.RoleController.allFrom(c)
@@ -57,8 +54,8 @@ POST          /courses/:c/labworkApplications                                  c
 PUT           /labworkApplications/:id                                         controllers.LabworkApplicationController.update(id: java.util.UUID)
 PUT           /courses/:c/labworkApplications/:id                              controllers.LabworkApplicationController.updateFrom(c, id: java.util.UUID)
 GET           /courses/:c/labworks/:l/labworkApplications                      controllers.LabworkApplicationController.allFrom(c, l: java.util.UUID)
-DELETE        /labworkApplications/:id                                         controllers.LabworkApplicationController.invalidate(id: java.util.UUID)
-DELETE        /courses/:c/labworkApplications/:id                              controllers.LabworkApplicationController.invalidateFrom(c, id: java.util.UUID)
+DELETE        /labworkApplications/:id                                         controllers.LabworkApplicationController.delete(id: java.util.UUID)
+DELETE        /courses/:c/labworkApplications/:id                              controllers.LabworkApplicationController.deleteFrom(c, id: java.util.UUID)
 GET           /courses/:c/labworks/:l/labworkApplications/sheet                controllers.LabworkApplicationController.renderApplicantSheet(c, l: java.util.UUID)
 GET           /courses/:c/labworks/:l/labworkApplications/count                controllers.LabworkApplicationController.countFrom(c, l: java.util.UUID)
 
@@ -69,7 +66,7 @@ GET           /courses/:c/labworks/:l/scheduleEntries/preview                  c
 # Schedule / ScheduleEntries Other
 GET           /courses/:c/labworks/:l/scheduleEntries                          controllers.ScheduleEntryController.allFromLabwork(c, l: java.util.UUID)
 GET           /courses/:c/scheduleEntries/:id                                  controllers.ScheduleEntryController.getFrom(c, id: java.util.UUID)
-DELETE        /courses/:c/labworks/:l/scheduleEntries                          controllers.ScheduleEntryController.invalidateFrom(c, l: java.util.UUID)
+DELETE        /courses/:c/labworks/:l/scheduleEntries                          controllers.ScheduleEntryController.deleteFrom(c, l: java.util.UUID, includeReportCards: Boolean ?= false)
 
 # Timetable
 POST          /courses/:c/timetables                                           controllers.TimetableController.createFrom(c)
@@ -87,7 +84,7 @@ PUT           /blacklists/:id                                                  c
 GET           /blacklists                                                      controllers.BlacklistController.all()
 GET           /blacklists/year/:year                                           controllers.BlacklistController.preview(year)
 GET           /blacklists/:id                                                  controllers.BlacklistController.get(id)
-DELETE        /blacklists/:id                                                  controllers.BlacklistController.invalidate(id)
+DELETE        /blacklists/:id                                                  controllers.BlacklistController.delete(id)
 
 # ReportCardEntry 
 GET           /labworks/:l/reportCard                                          controllers.ReportCardEntryController.ownFrom(l: java.util.UUID)
@@ -98,7 +95,6 @@ POST          /courses/:c/labworks/:l/reportCardEntries/extend                 c
 GET           /courses/:c/labworks/:l/reportCardEntries/sheet                  controllers.ReportCardEntryController.renderStatSheet(c: java.util.UUID, l: java.util.UUID)
 GET           /courses/:c/labworks/:l/reportCardEntries/students               controllers.ReportCardEntryController.studentsFrom(c: java.util.UUID, l: java.util.UUID)
 GET           /courses/:c/labworks/:l/reportCardEntries/count                  controllers.ReportCardEntryController.countFrom(c: java.util.UUID, l: java.util.UUID)
-DELETE        /courses/:c/labworks/:l/reportCardEntries                        controllers.ReportCardEntryController.invalidateFrom(c: java.util.UUID, l: java.util.UUID)
 GET           /courses/:c/reportCardEntries/scheduleEntry/:sid                 controllers.ReportCardEntryController.fromScheduleEntry(c: java.util.UUID, sid: java.util.UUID)
 GET           /courses/:c/rescheduleCandidates/semesters/:sid                  controllers.ReportCardEntryController.rescheduleCandidates(c: java.util.UUID, sid: java.util.UUID)
 
@@ -118,14 +114,14 @@ GET           /courses/:c/labworks/:l/reportCardEvaluations/sheet              c
 POST          /courses/:c/reportCardEvaluationPatterns                         controllers.ReportCardEvaluationPatternController.createFrom(c)
 GET           /courses/:c/reportCardEvaluationPatterns                         controllers.ReportCardEvaluationPatternController.allFrom(c)
 PUT           /courses/:c/reportCardEvaluationPatterns/:id                     controllers.ReportCardEvaluationPatternController.updateFrom(c, id)
-DELETE        /courses/:c/reportCardEvaluationPatterns/:id                     controllers.ReportCardEvaluationPatternController.invalidateFrom(c, id)
+DELETE        /courses/:c/reportCardEvaluationPatterns/:id                     controllers.ReportCardEvaluationPatternController.deleteFrom(c, id)
 
 # AssignmentEntries
 POST          /courses/:c/assignmentEntries                                    controllers.AssignmentEntryController.createFrom(c)
 PUT           /courses/:c/assignmentEntries/takeover                           controllers.AssignmentEntryController.takeover(c)
 PUT           /courses/:c/assignmentEntries/:id                                controllers.AssignmentEntryController.updateFrom(c, id: java.util.UUID)
 GET           /courses/:c/labworks/:l/assignmentEntries                        controllers.AssignmentEntryController.allFrom(c, l: java.util.UUID)
-DELETE        /courses/:c/assignmentEntries/:id                                controllers.AssignmentEntryController.invalidateFrom(c, id: java.util.UUID)
+DELETE        /courses/:c/assignmentEntries/:id                                controllers.AssignmentEntryController.deleteFrom(c, id: java.util.UUID)
 
 # Users
 POST          /users                                                           controllers.UserController.createFromToken()
@@ -146,7 +142,7 @@ PUT           /usersSync                                                       c
 GET           /courses/:c/reportCardEntries/:id/annotations                    controllers.AnnotationController.fromReportCardEntry(c, id)
 POST          /courses/:c/annotations                                          controllers.AnnotationController.createFrom(c)
 PUT           /courses/:c/annotations/:id                                      controllers.AnnotationController.updateFrom(c, id)
-DELETE        /courses/:c/annotations/:id                                      controllers.AnnotationController.invalidateFrom(c, id)
+DELETE        /courses/:c/annotations/:id                                      controllers.AnnotationController.deleteFrom(c, id)
 
 # Student Search
 GET           /studentSearch/:s                                                controllers.StudentSearchController.dashboard(s)

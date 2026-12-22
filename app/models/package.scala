@@ -10,8 +10,6 @@ package object models {
   trait UniqueDbEntity extends UniqueEntity {
     def lastModified: Timestamp
 
-    def invalidated: Option[Timestamp]
-
     def toUniqueEntity: UniqueEntity
   }
 

@@ -6,12 +6,10 @@ import play.api.mvc.Request
 trait AttributeFilter {
 
   protected lazy val atomicAttribute       = "atomic"
-  protected lazy val validAttribute        = "valid"
   protected lazy val lastModifiedAttribute = "lastModified"
 
   protected case class DefaultAttributes(
       atomic: Boolean = true,
-      valid: Boolean = true,
       lastModified: Option[String] = None
   )
 
@@ -20,10 +18,9 @@ trait AttributeFilter {
   protected final def extractAttributes(queryString: QueryString): (QueryString, DefaultAttributes) = {
     val defaults = DefaultAttributes(
       atomic = atomicOf(queryString, default = true),
-      valid = boolOf(queryString)(validAttribute).getOrElse(true),
       lastModified = valueOf(queryString)(lastModifiedAttribute).flatMap(_.toLongOption).map(_.toString)
     )
-    (queryString - atomicAttribute - validAttribute - lastModifiedAttribute, defaults)
+    (queryString - atomicAttribute - lastModifiedAttribute, defaults)
   }
 
   // Missing atomic uses the endpoint default. An explicit but invalid value means false.

@@ -82,7 +82,7 @@ object PSQLBackupService {
   private def objectsWithoutNulls(query: String) =
     s"select json_strip_nulls(row_to_json(entity))::text from ($query) entity"
 
-  /** File names and queries. Invalidated entities are included, except for report cards. */
+  /** File names and queries. */
   private val entities: Vector[(String, String)] = Vector(
     "User" -> objectsWithoutNulls("""
       select coalesce("CAMPUS_ID", '???') "campusId", "LASTNAME" "lastname", "FIRSTNAME" "firstname",
@@ -154,7 +154,7 @@ object PSQLBackupService {
           select json_build_object('entryType', t."ENTRY_TYPE", 'bool', t."BOOL", 'int', t."INT", 'id', t."ID")
           from "REPORT_CARD_ENTRY_TYPE" t where t."REPORT_CARD_ENTRY" = r."ID"
         ) "entryTypes", r."ASSIGNMENT_INDEX" "assignmentIndex", r."ID" "id"
-      from "REPORT_CARD_ENTRY" r where r."INVALIDATED" is null
+      from "REPORT_CARD_ENTRY" r
     """),
     "Authority" -> objectsWithoutNulls("""
       select "USER" "user", "ROLE" "role", "COURSE" "course", "ID" "id" from "AUTHORITIES"

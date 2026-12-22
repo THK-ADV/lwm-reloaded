@@ -63,7 +63,7 @@ class AuthorityActionSpec
     }
 
     "forbid inactive accounts without triggering registration" in {
-      when(authDaoMock.currentUser("inactive")).thenReturn(Future.failed(AuthorityDao.InvalidatedUser))
+      when(authDaoMock.currentUser("inactive")).thenReturn(Future.failed(AuthorityDao.DisabledUser))
       val result = authAction.invokeBlock(
         IdRequest(FakeRequest(), "inactive"),
         (_: AuthRequest[?]) => Future.successful(Results.Ok)

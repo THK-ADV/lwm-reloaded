@@ -29,7 +29,7 @@
 
 - Always review your own diff before finishing. Look for simpler code, unnecessary work or allocations, missed callers and regressions. Report what you verified, the observed results and any gaps.
 - Start an independent review only on explicit request. Respect review-only requests.
-- Preferred implementation models are Claude Opus 5.5 or GPT-6.3 Astra (high). Self-review uses the implementing model. For independent review use GPT-6.2 Sol or GPT-6.3 Astra (high). Record the actual agent, model and reasoning effort for each role in the PR or completion report.
+- Preferred implementation models are Claude Opus 5.6 (xhigh) or GPT-6.3 Astra (high). Self-review uses the implementing model. For independent review use GPT-6.2 Sol or GPT-6.3 Astra (high). Record the actual agent, model and reasoning effort for each role in the PR or completion report.
 - For each finding give evidence and a proposed fix. Score importance (impact), urgency (time sensitivity) and confidence (certainty) separately from 0 to 10.
 - Only auto-fix in-scope findings with a concrete benefit and confidence of at least 9/10. Investigate serious lower-confidence findings and flag remaining uncertainty.
 - When a mistake recurs, identify its cause and suggest the smallest effective improvement. Prefer a clearer API, test, type or tool where possible. Seek maintainer approval for changes to principles, review policy or quality gates.
