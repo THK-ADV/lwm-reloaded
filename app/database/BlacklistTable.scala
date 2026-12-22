@@ -19,7 +19,7 @@ class BlacklistTable(tag: Tag)
     with DateStartEndTable {
   def global = column[Boolean]("GLOBAL")
 
-  override def * = (label, date, start, end, global, lastModified, invalidated, id).mapTo[BlacklistDb]
+  override def * = (label, date, start, end, global, lastModified, id).mapTo[BlacklistDb]
 }
 
 case class BlacklistDb(
@@ -29,14 +29,13 @@ case class BlacklistDb(
     end: Time,
     global: Boolean,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   override def toUniqueEntity: Blacklist = Blacklist(label, date.localDate, start.localTime, end.localTime, global, id)
 
   override def equals(that: scala.Any) =
     that match {
-      case BlacklistDb(l, d, s, e, g, _, _, i) =>
+      case BlacklistDb(l, d, s, e, g, _, i) =>
         l == label &&
         d.localDate.isEqual(date.localDate) &&
         s.localTime == start.localTime &&

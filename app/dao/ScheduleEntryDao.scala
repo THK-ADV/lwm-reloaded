@@ -55,7 +55,7 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
         where g."LABWORK" = $labwork
         group by g."ID"
       ) g on g."ID" = s."GROUP"
-      where s."LABWORK" = $labwork and l."COURSE" = $course and s."INVALIDATED" is null
+      where s."LABWORK" = $labwork and l."COURSE" = $course
     """.as[RawJson].head
   }
 
@@ -71,7 +71,7 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
     transaction(
       for {
         _       <- LabworkScope.lock(course, plan.labwork)
-        planned <- validGroups(plan.labwork).exists.result
+        planned <- groupsOf(plan.labwork).exists.result
         _       <- ensure(!planned, "labwork already has groups")
         _       <- ensure(entries.nonEmpty, "a schedule needs at least one appointment")
         _       <- ensure(ids.size == groups.size, "group ids must be unique")
@@ -87,22 +87,22 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
     )
   }
 
-  /** Invalidates the appointments and groups of a labwork. Returns the number of appointments. */
-  def deleteSchedule(course: UUID, labwork: UUID): Future[Int] = {
-    val now     = LocalDateTime.now.timestamp
-    val entries = tableQuery.filter(e => e.labwork === labwork && e.isValid)
-    val groups  = validGroups(labwork)
-
-    transaction(
-      for {
-        _       <- LabworkScope.lock(course, labwork)
-        _       <- scheduleEntrySupervisorQuery.filter(_.scheduleEntry in entries.map(_.id)).delete
-        deleted <- entries.map(e => (e.lastModified, e.invalidated)).update((now, Some(now)))
-        _       <- groupMembershipQuery.filter(_.group in groups.map(_.id)).delete
-        _       <- groups.map(g => (g.lastModified, g.invalidated)).update((now, Some(now)))
-      } yield deleted
-    )
-  }
+  /** Reset the plan atomically. The caller must have confirmed the loss of any report cards. */
+  def deleteSchedule(course: UUID, labwork: UUID, includeReportCards: Boolean = false): Future[Int] =
+    transaction(for {
+      _ <- LabworkScope.lock(course, labwork)
+      _ <- LabworkScope.ensureUnevaluated(labwork, None)
+      cards = TableQuery[ReportCardEntryTable].filter(_.labwork === labwork)
+      _ <-
+        if (includeReportCards) cards.delete
+        else cards.exists.result.flatMap(exists => ensure(!exists, "Bitte das Löschen der Notenhefte bestätigen."))
+      deleted <- tableQuery.filter(_.labwork === labwork).delete
+      _       <- groupQuery.filter(_.labwork === labwork).delete
+      _       <- TableQuery[LabworkTable]
+        .filter(l => l.id === labwork && l.published)
+        .map(l => (l.published, l.lastModified))
+        .update((false, LocalDateTime.now.timestamp))
+    } yield deleted)
 
   /**
    * Appointments that applicants of the labwork attend in other labworks of the same semester and degree, each with
@@ -120,24 +120,21 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
     db.run(sql"""
       select s."DATE", s."START", s."END", array_agg(m."STUDENT")
       from "LABWORK" l
-      join "SEMESTERS" t on t."ID" = l."SEMESTER" and t."INVALIDATED" is null
-      join "DEGREES" d on d."ID" = l."DEGREE" and d."INVALIDATED" is null
       join "COURSES" c on c."ID" = l."COURSE"
       join "LABWORK" o on o."SEMESTER" = l."SEMESTER" and o."DEGREE" = l."DEGREE" and o."ID" <> l."ID"
-        and o."INVALIDATED" is null
       join "COURSES" oc on oc."ID" = o."COURSE"
-        and (not $sameSemesterIndex or oc."SEMESTER_INDEX" = c."SEMESTER_INDEX" and oc."INVALIDATED" is null)
-      join "SCHEDULE_ENTRY" s on s."LABWORK" = o."ID" and s."INVALIDATED" is null
+        and (not $sameSemesterIndex or oc."SEMESTER_INDEX" = c."SEMESTER_INDEX")
+      join "SCHEDULE_ENTRY" s on s."LABWORK" = o."ID"
       join "GROUP_MEMBERSHIP" m on m."GROUP" = s."GROUP"
       where l."ID" = $labwork and exists (
         select from "LABWORKAPPLICATIONS" a
-        where a."LABWORK" = l."ID" and a."APPLICANT" = m."STUDENT" and a."INVALIDATED" is null
+        where a."LABWORK" = l."ID" and a."APPLICANT" = m."STUDENT"
       )
       group by s."ID"
     """.as[RivalEntry])
   }
 
-  private def validGroups(labwork: UUID) = groupQuery.filter(g => g.labwork === labwork && g.isValid)
+  private def groupsOf(labwork: UUID) = groupQuery.filter(g => g.labwork === labwork)
 
   /** Header data of the appointment page. */
   def details(course: UUID, scheduleEntry: UUID): Future[Option[RawJson]] = {
@@ -161,7 +158,7 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
       join "LABWORK" l on l."ID" = s."LABWORK"
       join "GROUP" g on g."ID" = s."GROUP"
       join "ROOMS" r on r."ID" = s."ROOM"
-      where s."ID" = $scheduleEntry and l."COURSE" = $course and s."INVALIDATED" is null
+      where s."ID" = $scheduleEntry and l."COURSE" = $course
     """.as[RawJson].headOption)
   }
 
@@ -182,7 +179,7 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
     )
 
   protected override def existsQuery(entity: ScheduleEntryDb): Query[ScheduleEntryTable, ScheduleEntryDb, Seq] = {
-    filterValidOnly(_.id === entity.id)
+    rows.filter(_.id === entity.id)
   }
 
   protected override def shouldUpdate(existing: ScheduleEntryDb, toUpdate: ScheduleEntryDb): Boolean = {
@@ -195,8 +192,8 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
       override def expandCreationOf(entity: ScheduleEntryDb) =
         scheduleEntrySupervisorQuery ++= entity.supervisor.map(ScheduleEntrySupervisor(entity.id, _))
 
-      override def expandDeleteOf(entity: ScheduleEntryDb) =
-        scheduleEntrySupervisorQuery.filter(_.scheduleEntry === entity.id).delete
+      override def expandUpdateOf(entity: ScheduleEntryDb) =
+        scheduleEntrySupervisorQuery.filter(_.scheduleEntry === entity.id).delete >> expandCreationOf(entity)
     }
   )
 }

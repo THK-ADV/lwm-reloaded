@@ -36,7 +36,7 @@ trait ReportCardEvaluationDao
   def evaluate(course: UUID, labwork: UUID): Future[RawJson] = {
     val hasPatterns = sql"""
       select exists (
-        select from "REPORT_CARD_EVALUATION_PATTERN" where "LABWORK" = $labwork and "INVALIDATED" is null
+        select from "REPORT_CARD_EVALUATION_PATTERN" where "LABWORK" = $labwork
       )
     """.as[Boolean].head
 
@@ -53,13 +53,13 @@ trait ReportCardEvaluationDao
           from "REPORT_CARD_ENTRY" r
           #${ReportCardEntryDao.marks}
           cross join "REPORT_CARD_EVALUATION_PATTERN" p
-          where r."LABWORK" = $labwork and r."INVALIDATED" is null
-            and p."LABWORK" = $labwork and p."INVALIDATED" is null
+          where r."LABWORK" = $labwork
+            and p."LABWORK" = $labwork
           group by r."STUDENT", p."ID"
         ) counts
         group by "STUDENT", "ENTRY_TYPE"
       ) n
-      on e."LABWORK" = $labwork and e."STUDENT" = n."STUDENT" and e."LABEL" = n."ENTRY_TYPE" and e."INVALIDATED" is null
+      on e."LABWORK" = $labwork and e."STUDENT" = n."STUDENT" and e."LABEL" = n."ENTRY_TYPE"
       when matched and e."INT" not in ($FastForwardValue, $FireValue) and (e."BOOL", e."INT") <> (n.passed, n.achieved)
         then update set "BOOL" = n.passed, "INT" = n.achieved, "LAST_MODIFIED" = localtimestamp
       when not matched
@@ -89,7 +89,7 @@ trait ReportCardEvaluationDao
             when bool_and(e."INT" = $FireValue) then 'fire' end as kind
         from "REPORT_CARD_EVALUATION" e
         join "LABWORK" l on l."ID" = e."LABWORK"
-        where e."LABWORK" = $labwork and l."COURSE" = $course and e."INVALIDATED" is null
+        where e."LABWORK" = $labwork and l."COURSE" = $course
         group by e."STUDENT"
       ) e
       join "USERS" u on u."ID" = e."STUDENT"
@@ -110,7 +110,7 @@ trait ReportCardEvaluationDao
       join "USERS" t on t."ID" = c."LECTURER"
       join "DEGREES" d on d."ID" = l."DEGREE"
       join "USERS" u on u."ID" = e."STUDENT"
-      where l."ID" = $labwork and c."ID" = $course and e."INVALIDATED" is null
+      where l."ID" = $labwork and c."ID" = $course
       group by c."ID", t."ID", d."ID", u."ID"
       having bool_and(e."BOOL")
       order by u."LASTNAME" collate "C", u."FIRSTNAME" collate "C"

@@ -20,28 +20,26 @@ class ScheduleEntryTable(tag: Tag)
     with GroupIdTable
     with DateStartEndTable {
 
-  override def * = (labwork, start, end, date, room, group, lastModified, invalidated, id) <> (mapRow, unmapRow)
+  override def * = (labwork, start, end, date, room, group, lastModified, id) <> (mapRow, unmapRow)
 
-  def mapRow: ((UUID, Time, Time, Date, UUID, UUID, Timestamp, Option[Timestamp], UUID)) => ScheduleEntryDb = {
-    case (labwork, start, end, date, room, group, lastModified, invalidated, id) =>
-      ScheduleEntryDb(labwork, start, end, date, room, Set.empty, group, lastModified, invalidated, id)
+  def mapRow: ((UUID, Time, Time, Date, UUID, UUID, Timestamp, UUID)) => ScheduleEntryDb = {
+    case (labwork, start, end, date, room, group, lastModified, id) =>
+      ScheduleEntryDb(labwork, start, end, date, room, Set.empty, group, lastModified, id)
   }
 
-  def unmapRow: ScheduleEntryDb => Option[(UUID, Time, Time, Date, UUID, UUID, Timestamp, Option[Timestamp], UUID)] = {
-    entry =>
-      Option(
-        (
-          entry.labwork,
-          entry.start,
-          entry.end,
-          entry.date,
-          entry.room,
-          entry.group,
-          entry.lastModified,
-          entry.invalidated,
-          entry.id
-        )
+  def unmapRow: ScheduleEntryDb => Option[(UUID, Time, Time, Date, UUID, UUID, Timestamp, UUID)] = { entry =>
+    Option(
+      (
+        entry.labwork,
+        entry.start,
+        entry.end,
+        entry.date,
+        entry.room,
+        entry.group,
+        entry.lastModified,
+        entry.id
       )
+    )
   }
 }
 
@@ -65,7 +63,6 @@ case class ScheduleEntryDb(
     supervisor: Set[UUID],
     group: UUID,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   override def toUniqueEntity: ScheduleEntry =
@@ -73,7 +70,7 @@ case class ScheduleEntryDb(
 
   override def equals(that: scala.Any) =
     that match {
-      case ScheduleEntryDb(l, s, e, d, r, sup, g, _, _, i) =>
+      case ScheduleEntryDb(l, s, e, d, r, sup, g, _, i) =>
         l == labwork &&
         s.localTime == start.localTime &&
         e.localTime == end.localTime &&

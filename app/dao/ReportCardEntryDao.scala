@@ -8,7 +8,6 @@ import scala.concurrent.Future
 
 import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
-import dao.helper.NoEntityFound
 import dao.helper.TableFilter
 import database._
 import models._
@@ -42,7 +41,7 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
 
   def attendeeEmailAddressesOf(labwork: UUID) = {
     val query = for {
-      q <- filterValidOnly(e => TableFilter.labworkFilter(labwork).apply(e))
+      q <- rows.filter(e => TableFilter.labworkFilter(labwork).apply(e))
       u <- q.userFk
     } yield u.email
 
@@ -50,7 +49,8 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
   }
 
   def numberOfStudents(course: UUID, labwork: UUID) = {
-    val query = filterValidOnly(t => t.memberOfCourse(course) && t.labwork === labwork)
+    val query = rows
+      .filter(t => t.memberOfCourse(course) && t.labwork === labwork)
       .groupBy(_.user)
       .map(_._1)
       .length
@@ -70,19 +70,17 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
       with slot as materialized (
         select s.* from "SCHEDULE_ENTRY" s
         join "LABWORK" l on l."ID" = s."LABWORK"
-        where s."ID" = $scheduleEntry and s."INVALIDATED" is null and l."COURSE" = $course
+        where s."ID" = $scheduleEntry and l."COURSE" = $course
       ), cards as materialized (
         select r.* from slot
         join "GROUP_MEMBERSHIP" m on m."GROUP" = slot."GROUP"
         join "REPORT_CARD_ENTRY" r on r."STUDENT" = m."STUDENT" and r."LABWORK" = slot."LABWORK"
           and (r."DATE", r."START", r."END", r."ROOM") = (slot."DATE", slot."START", slot."END", slot."ROOM")
-        where r."INVALIDATED" is null
         union
         select r.* from slot
         join "REPORT_CARD_RESCHEDULED" m
           on (m."DATE", m."START", m."END", m."ROOM") = (slot."DATE", slot."START", slot."END", slot."ROOM")
         join "REPORT_CARD_ENTRY" r on r."ID" = m."REPORT_CARD_ENTRY"
-        where r."INVALIDATED" is null and m."INVALIDATED" is null
       )
       select coalesce(json_agg(json_build_object(
         'entry', json_build_object(
@@ -96,13 +94,13 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
         'annotations', (
           select count(*) from "REPORT_CARD_ENTRY" c
           join "ANNOTATIONS" a on a."REPORT_CARD_ENTRY" = c."ID"
-          where c."STUDENT" = r."STUDENT" and c."LABWORK" = r."LABWORK" and a."INVALIDATED" is null
+          where c."STUDENT" = r."STUDENT" and c."LABWORK" = r."LABWORK"
         ),
         'moved', (
           select case when (m."DATE", m."START", m."END", m."ROOM")
             = (slot."DATE", slot."START", slot."END", slot."ROOM") then 'in' else 'out' end
           from "REPORT_CARD_RESCHEDULED" m
-          where m."REPORT_CARD_ENTRY" = r."ID" and m."INVALIDATED" is null
+          where m."REPORT_CARD_ENTRY" = r."ID"
           order by m."LAST_MODIFIED" desc limit 1
         )
       )), '[]')
@@ -138,14 +136,14 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
             'lastModified', #${lastModified("m")}
           ) order by m."LAST_MODIFIED"), '[]')
           from "REPORT_CARD_RESCHEDULED" m join "ROOMS" mo on mo."ID" = m."ROOM"
-          where m."REPORT_CARD_ENTRY" = r."ID" and m."INVALIDATED" is null
+          where m."REPORT_CARD_ENTRY" = r."ID"
         ),
         'annotations', #${AnnotationDao.annotations("r")}
       ) order by r."ASSIGNMENT_INDEX"), '[]')
       from "REPORT_CARD_ENTRY" r
       join "LABWORK" l on l."ID" = r."LABWORK"
       join "ROOMS" o on o."ID" = r."ROOM"
-      where r."STUDENT" = $student and r."LABWORK" = $labwork and r."INVALIDATED" is null
+      where r."STUDENT" = $student and r."LABWORK" = $labwork
     """.as[RawJson].head)
   }
 
@@ -157,10 +155,10 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
     db.run(sql"""
       select coalesce(json_agg(json_build_object('id', u."ID", 'campusId', u."CAMPUS_ID")), '[]')
       from "USERS" u
-      where u."INVALIDATED" is null and u."CAMPUS_ID" not in ('', '???') and u."ID" in (
+      where u."DISABLED_AT" is null and u."CAMPUS_ID" not in ('', '???') and u."ID" in (
         select r."STUDENT" from "REPORT_CARD_ENTRY" r
         join "LABWORK" l on l."ID" = r."LABWORK"
-        where r."LABWORK" = $labwork and l."COURSE" = $course and r."INVALIDATED" is null
+        where r."LABWORK" = $labwork and l."COURSE" = $course
       )
     """.as[RawJson].head)
   }
@@ -177,14 +175,14 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
       with cards as materialized (
         select r.* from "REPORT_CARD_ENTRY" r
         join "LABWORK" l on l."ID" = r."LABWORK"
-        where l."COURSE" = $course and l."SEMESTER" = $semester and r."INVALIDATED" is null
+        where l."COURSE" = $course and l."SEMESTER" = $semester
       ), slots as (
         select "DATE", "START", "END", "ROOM", count(distinct card) as members
         from (
           select "ID" as card, "DATE", "START", "END", "ROOM", true as ordinary from cards
           union all
           select cards."ID", m."DATE", m."START", m."END", m."ROOM", false from cards
-          join "REPORT_CARD_RESCHEDULED" m on m."REPORT_CARD_ENTRY" = cards."ID" and m."INVALIDATED" is null
+          join "REPORT_CARD_RESCHEDULED" m on m."REPORT_CARD_ENTRY" = cards."ID"
         ) appointments
         where "DATE" >= current_date
         group by "DATE", "START", "END", "ROOM"
@@ -213,7 +211,7 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
       join "LABWORK" l on l."ID" = r."LABWORK"
       join "USERS" u on u."ID" = r."STUDENT"
       #$marks
-      where l."ID" = $labwork and l."COURSE" = $course and r."INVALIDATED" is null
+      where l."ID" = $labwork and l."COURSE" = $course
       group by l."ID", u."ID"
       order by u."LASTNAME" collate "C", u."FIRSTNAME" collate "C"
     """.as[(String, ReportCardSummary)])
@@ -229,9 +227,9 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
 
     val preconditions = sql"""
       select
-        (select count(*) from "SCHEDULE_ENTRY" where "LABWORK" = $labwork and "INVALIDATED" is null),
-        (select count(*) from "ASSIGNMENT_ENTRY" where "LABWORK" = $labwork and "INVALIDATED" is null),
-        exists (select from "REPORT_CARD_ENTRY" where "LABWORK" = $labwork and "INVALIDATED" is null)
+        (select count(*) from "SCHEDULE_ENTRY" where "LABWORK" = $labwork),
+        (select count(*) from "ASSIGNMENT_ENTRY" where "LABWORK" = $labwork),
+        exists (select from "REPORT_CARD_ENTRY" where "LABWORK" = $labwork)
     """.as[(Int, Int, Boolean)].head
 
     val insert = sql"""
@@ -239,10 +237,10 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
         select m."STUDENT", s."DATE", s."START", s."END", s."ROOM",
           row_number() over (partition by m."STUDENT" order by s."DATE", s."START") as n
         from "SCHEDULE_ENTRY" s join "GROUP_MEMBERSHIP" m on m."GROUP" = s."GROUP"
-        where s."LABWORK" = $labwork and s."INVALIDATED" is null
+        where s."LABWORK" = $labwork
       ), assignments as (
         select "ID" as assignment, "LABEL", "INDEX", row_number() over (order by "INDEX") as n
-        from "ASSIGNMENT_ENTRY" where "LABWORK" = $labwork and "INVALIDATED" is null
+        from "ASSIGNMENT_ENTRY" where "LABWORK" = $labwork
       ), cards as materialized (
         select gen_random_uuid() as card, * from appointments join assignments using (n)
       ), entries as (
@@ -285,7 +283,7 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
           ("ID", "STUDENT", "LABWORK", "LABEL", "DATE", "START", "END", "ROOM", "ASSIGNMENT_INDEX", "LAST_MODIFIED")
         select gen_random_uuid(), "STUDENT", $labwork, ${e.label}, ${e.date.toString}::date, ${e.start.toString}::time,
           ${e.end.toString}::time, ${e.room}, max("ASSIGNMENT_INDEX") + 1, localtimestamp
-        from "REPORT_CARD_ENTRY" where "LABWORK" = $labwork and "INVALIDATED" is null
+        from "REPORT_CARD_ENTRY" where "LABWORK" = $labwork
         group by "STUDENT"
         returning "ID"
       ), types as (
@@ -297,24 +295,6 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
     """.as[Int].head
 
     transaction(LabworkScope.lock(course, labwork).andThen(DBIO.sequence(entries.map(append))).map(_.sum))
-  }
-
-  /** Invalidates all report cards of the labwork and drops their entry types. Returns the number of cards. */
-  def invalidateOf(course: UUID, labwork: UUID): Future[Int] = {
-    import JsonSql._
-
-    val invalidate = sql"""
-      with cards as (
-        update "REPORT_CARD_ENTRY" r set "INVALIDATED" = localtimestamp, "LAST_MODIFIED" = localtimestamp
-        where r."LABWORK" = $labwork and r."INVALIDATED" is null
-        returning r."ID"
-      ), types as (
-        delete from "REPORT_CARD_ENTRY_TYPE" t using cards where t."REPORT_CARD_ENTRY" = cards."ID"
-      )
-      select count(*) from cards
-    """.as[Int].head
-
-    transaction(LabworkScope.lock(course, labwork).andThen(invalidate)).recover { case NoEntityFound => 0 }
   }
 
   def withEntryTypes(
@@ -352,9 +332,6 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
 
       override def expandCreationOf(entity: ReportCardEntryDb) =
         entryTypeQuery ++= entity.entryTypes
-
-      override def expandDeleteOf(entity: ReportCardEntryDb) =
-        entryTypeQuery.filter(_.reportCardEntry === entity.id).delete
 
       override def expandUpdateOf(entity: ReportCardEntryDb) =
         DBIO.successful(()) // entry only

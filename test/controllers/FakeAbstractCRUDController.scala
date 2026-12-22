@@ -29,14 +29,13 @@ class FakeTable(tag: Tag) extends Table[FakeDb](tag, "FAKE") with UniqueTable {
 
   def int = column[Int]("INT")
 
-  override def * = (string, int, lastModified, invalidated, id).mapTo[FakeDb]
+  override def * = (string, int, lastModified, id).mapTo[FakeDb]
 }
 
 case class FakeDb(
     string: String,
     int: Int,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   override def toUniqueEntity: FakeModel = FakeModel(string, int, id)
@@ -51,7 +50,7 @@ class FakeAbstractDao @Inject() (val db: Database, implicit val executionContext
   }
 
   protected override def existsQuery(entity: FakeDb): PostgresProfile.api.Query[FakeTable, FakeDb, Seq] = {
-    filterValidOnly(_.string === entity.string)
+    rows.filter(_.string === entity.string)
   }
 
   protected override def shouldUpdate(existing: FakeDb, toUpdate: FakeDb): Boolean = {

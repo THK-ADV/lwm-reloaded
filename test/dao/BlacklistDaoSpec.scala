@@ -43,7 +43,7 @@ final class BlacklistDaoSpec extends AbstractDaoSpec[BlacklistTable, BlacklistDb
   private def removeAll() =
     for {
       all <- dao.get()
-      _   <- Future.traverse(all)(b => dao.invalidate(b.id))
+      _   <- Future.traverse(all)(b => dao.delete(b.id))
     } yield ()
 
   "A BlacklistDaoSpec also" should {

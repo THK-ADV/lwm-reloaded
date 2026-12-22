@@ -36,12 +36,14 @@ object UserDao extends TableFilter[UserTable] {
   private[dao] val validPeople =
     """select coalesce(json_agg(p), '[]') from (
       |  select u."ID" "id", coalesce(u."CAMPUS_ID", '???') "campusId", u."LASTNAME" "lastname", u."FIRSTNAME" "firstname"
-      |  from "USERS" u where u."INVALIDATED" is null""".stripMargin
+      |  from "USERS" u where u."DISABLED_AT" is null""".stripMargin
 }
 
-trait UserDao extends AbstractDao[UserTable, UserDb, User] {
+trait UserDao extends EntityDao[UserTable, UserDb, User] {
 
   override val tableQuery: TableQuery[UserTable] = TableQuery[UserTable]
+
+  override def rows = tableQuery.filter(_.disabledAt.isEmpty)
 
   def degreeDao: DegreeDao
 
@@ -94,7 +96,7 @@ final class UserDaoImpl @Inject() (
 
   def getByCampusIds(campusIds: Seq[String]): Future[Seq[User]] = {
     val ids = campusIds.iterator.map(_.trim.toLowerCase(java.util.Locale.ROOT)).filter(UserDb.hasCampusId).toSet
-    toUniqueEntity(filterValidOnly(tableQuery.filter(_.campusId.map(_.toLowerCase.inSet(ids)))))
+    toUniqueEntity(rows.filter(_.campusId.map(_.toLowerCase.inSet(ids))))
   }
 
   def studentsByLastname(lastnames: Seq[String]): Future[Seq[User]] =
@@ -109,7 +111,7 @@ final class UserDaoImpl @Inject() (
           u."LASTNAME" "lastname", u."FIRSTNAME" "firstname", u."EMAIL" "email",
           u."REGISTRATION_ID" "registrationId", d."LABEL" "enrollment"
         from "USERS" u left join "DEGREES" d on d."ID" = u."ENROLLMENT"
-        where u."INVALIDATED" is null
+        where u."DISABLED_AT" is null
       ) p
     """.as[RawJson].head)
   }
@@ -134,10 +136,9 @@ final class UserDaoImpl @Inject() (
     db.run(sql"""
       #$validPeople and u."STATUS" = ${StudentStatus.label} and u."ID" in (
           select a."APPLICANT" from "LABWORKAPPLICATIONS" a join "LABWORK" l on l."ID" = a."LABWORK"
-          where l."COURSE" = any($courses) and a."INVALIDATED" is null and l."INVALIDATED" is null
+          where l."COURSE" = any($courses)
             and (not $currentOnly or l."SEMESTER" in (
-              select "ID" from "SEMESTERS" where "INVALIDATED" is null
-                and ${java.sql.Date.valueOf(java.time.LocalDate.now)} between "START" and "END"
+              select "ID" from "SEMESTERS" where ${java.sql.Date.valueOf(java.time.LocalDate.now)} between "START" and "END"
             ))
         )
       ) p
@@ -150,17 +151,17 @@ final class UserDaoImpl @Inject() (
     db.run(sql"""
       select coalesce(json_agg(p), '[]') from (
         select "ID" "id", "CAMPUS_ID" "campusId" from "USERS"
-        where "STATUS" = ${StudentStatus.label} and "ENROLLMENT" = $degree and "INVALIDATED" is null
+        where "STATUS" = ${StudentStatus.label} and "ENROLLMENT" = $degree and "DISABLED_AT" is null
           and "CAMPUS_ID" not in ('', '???')
           and ($student::uuid is null or exists (
-            select from "USERS" where "ID" = $student and "ENROLLMENT" = $degree and "INVALIDATED" is null
+            select from "USERS" where "ID" = $student and "ENROLLMENT" = $degree and "DISABLED_AT" is null
           ))
       ) p
     """.as[RawJson].head)
   }
 
   def syncAccounts(): Future[Seq[(UUID, String)]] =
-    db.run(tableQuery.filter(u => u.isValid && u.campusId.isDefined).map(u => (u.id, u.campusId.get)).result)
+    db.run(rows.filter(_.campusId.isDefined).map(u => (u.id, u.campusId.get)).result)
 
   def login(profile: KeycloakUser): Future[(User, RawJson)] =
     makeUserModel(profile).flatMap { user =>
@@ -198,7 +199,7 @@ final class UserDaoImpl @Inject() (
       _      <- sql"""select pg_advisory_xact_lock(hashtextextended($campusId, 0))""".as[Unit]
       rows   <- accounts(campusId).result
       result <- rows match {
-        case Seq(existing) if existing.invalidated.isDefined      => DBIO.failed(AuthorityDao.InvalidatedUser)
+        case Seq(existing) if existing.disabledAt.isDefined       => DBIO.failed(AuthorityDao.DisabledUser)
         case Seq(existing) if expectedId.forall(_ == existing.id) => updateProfile(existing, user)
         case Seq() if expectedId.isEmpty                          => register(user)
         case _                                                    => DBIO.failed(AuthorityDao.AmbiguousUser)
@@ -249,14 +250,14 @@ final class UserDaoImpl @Inject() (
     if (!UserDb.hasCampusId(campusId)) return Future.successful(NotExisting(requesteeCampusId))
 
     val candidates = for {
-      requester <- filterValidOnly(idFilter(requesterId))
+      requester <- rows.filter(idFilter(requesterId))
       partner   <- tableQuery.filter(_.campusId.toLowerCase === campusId)
       sameDegree = partner.enrollment === requester.enrollment
       mutual     = labworkApplicationDao.friendsOf(partner.id, labwork).filter(_.id === requesterId).exists
     } yield (partner, sameDegree.getOrElse(false), mutual)
 
     db.run(candidates.take(2).result).map {
-      case Seq((partner, sameDegree, mutual)) if partner.invalidated.isEmpty && partner.status == StudentStatus =>
+      case Seq((partner, sameDegree, mutual)) if partner.disabledAt.isEmpty && partner.status == StudentStatus =>
         if (!sameDegree) Denied(partner.toUniqueEntity)
         else if (mutual) Allowed(partner.toUniqueEntity)
         else Almost(partner.toUniqueEntity)

@@ -18,6 +18,8 @@ abstract class AbstractCRUDController[Protocol, T <: Table[
 ] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity](cc: ControllerComponents)
     extends AbstractQueryController[T, DbModel, LwmModel](cc) {
 
+  protected override def abstractDao: dao.AbstractDao[T, DbModel, LwmModel]
+
   protected implicit def reads: Reads[Protocol]
 
   protected def toDbModel(protocol: Protocol, existingId: Option[UUID]): DbModel
@@ -47,8 +49,8 @@ abstract class AbstractCRUDController[Protocol, T <: Table[
         .jsonResult
     })
 
-  def invalidate(id: String, secureContext: SecureContext = contextFrom(Delete)) =
+  def delete(id: String, secureContext: SecureContext = contextFrom(Delete)) =
     secureContext.asyncAction(log { _ =>
-      id.uuidF.flatMap(id => abstractDao.invalidate(id)).map(toLwmModel).jsonResult
+      id.uuidF.flatMap(id => abstractDao.delete(id)).map(toLwmModel).jsonResult
     })
 }

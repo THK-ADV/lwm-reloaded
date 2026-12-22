@@ -17,7 +17,7 @@ import models.helper.Denied
 import models.helper.NotExisting
 import slick.dbio.Effect.Write
 
-final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
+final class UserDaoSpec extends EntityDaoSpec[UserTable, UserDb, User] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
   import scala.util.Random.nextInt
@@ -118,25 +118,19 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
     }
 
     "filter users by certain attributes" in {
-      val degree         = degrees(nextInt(maxDegrees))
-      val possibleUsers1 = dbUser
-        .filter(u => u.status == StudentStatus && u.enrollment.get == degree.id)
-        .map(_.toUniqueEntity)
+      val students       = (validUpdateOnDbEntity :: dbUser).filter(_.status == StudentStatus)
       val possibleUsers2 = dbUser
         .filter(u => u.lastname.contains("5"))
         .map(_.toUniqueEntity)
       val possibleUsers3 =
         dbUser.filter(_.campusId == "10").map(_.toUniqueEntity)
 
-      async(
-        dao.get(
-          List(
-            statusFilter(StudentStatus),
-            enrollmentFilter(degree.id)
-          ),
-          atomic = false
-        )
-      )(_ should contain theSameElementsAs possibleUsers1)
+      degrees.foreach { degree =>
+        val enrolled = students.filter(_.enrollment.contains(degree.id)).map(_.toUniqueEntity)
+        async(
+          dao.get(List(statusFilter(StudentStatus), enrollmentFilter(degree.id)), atomic = false)
+        )(_ should contain theSameElementsAs enrolled)
+      }
 
       async(
         dao.get(
@@ -276,12 +270,12 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
     "prevent registration from replacing a deactivated or ambiguous account" in {
       val disabled = employee.copy(
         campusId = "Disabled",
-        invalidated = Some(employee.lastModified),
+        disabledAt = Some(employee.lastModified),
         id = UUID.randomUUID
       )
       val request = employee.copy(campusId = "disabled", id = UUID.randomUUID)
       runAsyncSequence(TableQuery[UserTable].forceInsert(disabled))
-      async(dao.createOrUpdateWithBasicAuthority(request).failed)(_ shouldBe AuthorityDao.InvalidatedUser)
+      async(dao.createOrUpdateWithBasicAuthority(request).failed)(_ shouldBe AuthorityDao.DisabledUser)
       async(db.run(TableQuery[UserTable].forceInsert(request)).failed)(
         _.asInstanceOf[java.sql.SQLException].getSQLState shouldBe "23505"
       )
@@ -348,7 +342,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       async(dao.createOrUpdateWithBasicAuthority(user))(_ => ())
       val grants = dao.authorityDao.currentUser(user.campusId).futureValue.value.grants
       grants.map(_.role) should contain theSameElementsAs List(Admin.label, EmployeeRole.label)
-      runAsync(TableQuery[AuthorityTable].filter(_.id === keep.id).map(_.invalidated).result.head)(_ shouldBe None)
+      runAsync(TableQuery[AuthorityTable].filter(_.id === keep.id).exists.result)(_ shouldBe true)
     }
 
     "repair stale basic roles without reviving revoked access or rewriting unchanged profiles" in {
@@ -366,7 +360,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         _.lastModified shouldBe stale.lastModified
       }
       grants shouldBe Seq(EmployeeRole.label)
-      runAsyncSequence(dao.authorityDao.invalidateSingle(oldRole.id))
+      runAsyncSequence(dao.authorityDao.deleteSingle(oldRole.id))
       async(dao.createOrUpdateWithBasicAuthority(stale))(_ => ())
       grants shouldBe empty
     }
@@ -384,14 +378,14 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
     }
 
     "roll back the entire registration if its basic role is missing" in {
-      val user        = employee.copy(campusId = "rollback", id = UUID.randomUUID)
-      val role        = roles.find(_.label == security.LWMRole.EmployeeRole.label).get
-      val invalidated = TableQuery[RoleTable].filter(_.id === role.id).map(_.invalidated)
-      runAsyncSequence(invalidated.update(Some(role.lastModified)))
+      val user  = employee.copy(campusId = "rollback", id = UUID.randomUUID)
+      val role  = roles.find(_.label == security.LWMRole.EmployeeRole.label).get
+      val label = TableQuery[RoleTable].filter(_.id === role.id).map(_.label)
+      runAsyncSequence(label.update("unavailable"))
       try {
         async(dao.createOrUpdateWithBasicAuthority(user).failed)(_ shouldBe an[IllegalStateException])
         dao.authorityDao.currentUser(user.campusId).futureValue shouldBe None
-      } finally runAsyncSequence(invalidated.update(None))
+      } finally runAsyncSequence(label.update(role.label))
     }
 
     "serialize concurrent first logins and create one account with one basic role" in {
@@ -457,7 +451,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       async(dao.buddyResult(student.id, buddy.campusId, labwork.id))(
         _ shouldBe Allowed(buddy.toUniqueEntity)
       )
-      async(Future.traverse(lapps)(l => dao.labworkApplicationDao.invalidate(l.id)))(
+      async(Future.traverse(lapps)(l => dao.labworkApplicationDao.delete(l.id)))(
         _.size shouldBe lapps.size
       )
     }

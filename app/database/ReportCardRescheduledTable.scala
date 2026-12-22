@@ -20,7 +20,7 @@ class ReportCardRescheduledTable(tag: Tag)
   def reason = column[Option[String]]("REASON")
 
   override def * =
-    (reportCardEntry, date, start, end, room, reason, lastModified, invalidated, id).mapTo[ReportCardRescheduledDb]
+    (reportCardEntry, date, start, end, room, reason, lastModified, id).mapTo[ReportCardRescheduledDb]
 }
 
 case class ReportCardRescheduledDb(
@@ -31,7 +31,6 @@ case class ReportCardRescheduledDb(
     room: UUID,
     reason: Option[String] = None,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   override def toUniqueEntity: ReportCardRescheduled =
@@ -47,7 +46,7 @@ case class ReportCardRescheduledDb(
 
   override def equals(that: scala.Any) =
     that match {
-      case ReportCardRescheduledDb(rc, dt, st, et, r, rs, _, _, i) =>
+      case ReportCardRescheduledDb(rc, dt, st, et, r, rs, _, i) =>
         rc == reportCardEntry &&
         dt.localDate == date.localDate &&
         st.localTime == start.localTime &&

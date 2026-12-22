@@ -29,12 +29,11 @@ object LabworkDao extends TableFilter[LabworkTable] {
       |'course', json_build_object('id', c."ID", 'abbreviation', c."ABBREVIATION"),
       |'degree', json_build_object('id', d."ID", 'label', d."LABEL", 'abbreviation', d."ABBREVIATION")""".stripMargin
 
-  private val validLabworks =
+  private val labworks =
     """from "LABWORK" l
       |join "SEMESTERS" s on s."ID" = l."SEMESTER"
       |join "COURSES" c on c."ID" = l."COURSE"
-      |join "DEGREES" d on d."ID" = l."DEGREE"
-      |where l."INVALIDATED" is null""".stripMargin
+      |join "DEGREES" d on d."ID" = l."DEGREE"""".stripMargin
 }
 
 trait LabworkDao extends AbstractDao[LabworkTable, LabworkDb, Labwork] {
@@ -42,8 +41,8 @@ trait LabworkDao extends AbstractDao[LabworkTable, LabworkDb, Labwork] {
   import LabworkDao.attributes
   import LabworkDao.courseFilter
   import LabworkDao.degreeFilter
+  import LabworkDao.labworks
   import LabworkDao.semesterFilter
-  import LabworkDao.validLabworks
   import TableFilter.labelFilterEquals
 
   override val tableQuery: TableQuery[LabworkTable] = TableQuery[LabworkTable]
@@ -52,19 +51,19 @@ trait LabworkDao extends AbstractDao[LabworkTable, LabworkDb, Labwork] {
     import JsonSql._
 
     db.run(sql"""
-      select json_build_object(#$attributes) #$validLabworks and l."ID" = $labwork and l."COURSE" = $course
+      select json_build_object(#$attributes) #$labworks where l."ID" = $labwork and l."COURSE" = $course
     """.as[RawJson].headOption)
   }
 
-  /** `applications` is the number of valid applications, or `null` unless `withApplications`. */
+  /** `applications` is the number of applications, or `null` unless `withApplications`. */
   def ofCourse(course: UUID, semester: Option[UUID], withApplications: Boolean): Future[RawJson] = {
     import JsonSql._
 
     db.run(sql"""
       select coalesce(json_agg(json_build_object(#$attributes, 'applications', case when $withApplications then (
-        select count(*) from "LABWORKAPPLICATIONS" a where a."LABWORK" = l."ID" and a."INVALIDATED" is null
+        select count(*) from "LABWORKAPPLICATIONS" a where a."LABWORK" = l."ID"
       ) end)), '[]')
-      #$validLabworks and l."COURSE" = $course and ($semester::uuid is null or l."SEMESTER" = $semester)
+      #$labworks where l."COURSE" = $course and ($semester::uuid is null or l."SEMESTER" = $semester)
     """.as[RawJson].head)
   }
 

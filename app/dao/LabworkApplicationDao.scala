@@ -36,9 +36,9 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
 
   final def friendsOf(applicant: Rep[UUID], labwork: UUID): Query[UserTable, UserDb, Seq] = {
     for {
-      app     <- filterValidOnly(l => l.user === applicant && l.labwork === labwork)
+      app     <- rows.filter(l => l.user === applicant && l.labwork === labwork)
       friends <- lappFriendQuery if friends.labworkApplication === app.id
-      friend  <- friends.userFk if friend.isValid && friend != applicant
+      friend  <- friends.userFk if friend.disabledAt.isEmpty && friend != applicant
     } yield friend
   }
 
@@ -52,7 +52,7 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
       from "LABWORKAPPLICATIONS" a
       join "LABWORK" l on l."ID" = a."LABWORK"
       join "USERS" u on u."ID" = a."APPLICANT"
-      where a."LABWORK" = $labwork and l."COURSE" = $course and a."INVALIDATED" is null
+      where a."LABWORK" = $labwork and l."COURSE" = $course
     """.as[RawJson].head)
   }
 
@@ -96,7 +96,7 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
         select f."FRIEND" from "LABWORKAPPLICATION_FRIEND" f where f."LABWORKAPPLICATION" = a."ID"
       )
       from "LABWORKAPPLICATIONS" a
-      where a."LABWORK" = $labwork and a."INVALIDATED" is null
+      where a."LABWORK" = $labwork
       order by a."ID"
     """.as[(UUID, Set[UUID])])
   }
@@ -144,8 +144,8 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
       override def expandCreationOf(entity: LabworkApplicationDb) =
         lappFriendQuery ++= entity.friends.map(LabworkApplicationFriend(entity.id, _))
 
-      override def expandDeleteOf(entity: LabworkApplicationDb) =
-        lappFriendQuery.filter(_.labworkApplication === entity.id).delete
+      override def expandUpdateOf(entity: LabworkApplicationDb) =
+        lappFriendQuery.filter(_.labworkApplication === entity.id).delete >> expandCreationOf(entity)
     }
   )
 

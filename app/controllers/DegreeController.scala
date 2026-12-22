@@ -53,7 +53,6 @@ final class DegreeController @Inject() (
       protocol.label,
       protocol.abbreviation,
       LocalDateTime.now.timestamp,
-      None,
       existingId.getOrElse(UUID.randomUUID)
     )
 

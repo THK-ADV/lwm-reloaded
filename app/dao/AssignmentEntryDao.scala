@@ -39,16 +39,25 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
       select coalesce(json_agg(#${AssignmentEntryDao.json} order by a."INDEX"), '[]')
       from "ASSIGNMENT_ENTRY" a
       join "LABWORK" l on l."ID" = a."LABWORK"
-      where a."LABWORK" = $labwork and l."COURSE" = $course and a."INVALIDATED" is null
+      where a."LABWORK" = $labwork and l."COURSE" = $course
     """.as[RawJson].head)
   }
+
+  private def lockPlan(course: UUID, labwork: UUID): DBIO[Unit] =
+    LabworkScope.lock(course, labwork) >> {
+      val scheduled = TableQuery[ScheduleEntryTable].filter(_.labwork === labwork).exists
+      val cards     = TableQuery[ReportCardEntryTable].filter(_.labwork === labwork).exists
+      Query(scheduled || cards).result.head.flatMap(locked =>
+        ensure(!locked, "Der Aufgabenplan ist durch den Staffelplan oder Notenhefte gesperrt.")
+      )
+    }
 
   def createIn(course: UUID, p: AssignmentEntryProtocol): Future[RawJson] = {
     val id = UUID.randomUUID
 
     transaction(for {
-      _     <- LabworkScope.lock(course, p.labwork)
-      index <- filterValidOnly(_.labwork === p.labwork).length.result
+      _     <- lockPlan(course, p.labwork)
+      index <- rows.filter(_.labwork === p.labwork).length.result
       _     <- createQuery(dbModel(p, index, id))
       json  <- entry(id)
     } yield json)
@@ -57,8 +66,8 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
   /** The labwork and the position of an assignment never change. */
   def updateIn(course: UUID, id: UUID, p: AssignmentEntryProtocol): Future[RawJson] =
     transaction(for {
-      _     <- LabworkScope.lock(course, p.labwork)
-      index <- filterValidOnly(e => e.id === id && e.labwork === p.labwork).map(_.index).result.headOption
+      _     <- lockPlan(course, p.labwork)
+      index <- rows.filter(e => e.id === id && e.labwork === p.labwork).map(_.index).result.headOption
       _     <- index.fold[DBIO[Any]](DBIO.failed(NoEntityFound))(i => updateQuery(dbModel(p, i, id)))
       json  <- entry(id)
     } yield json)
@@ -69,14 +78,14 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
     import JsonSql.setUuid
 
     transaction(for {
-      labwork <- filterValidOnly(e => e.id === id && e.memberOfCourse(course)).map(_.labwork).result.headOption
-      _       <- labwork.fold[DBIO[Unit]](DBIO.failed(NoEntityFound))(LabworkScope.lock(course, _))
-      _       <- invalidateSingle(id)
+      labwork <- rows.filter(e => e.id === id && e.memberOfCourse(course)).map(_.labwork).result.headOption
+      _       <- labwork.fold[DBIO[Unit]](DBIO.failed(NoEntityFound))(lockPlan(course, _))
+      _       <- deleteSingle(id)
       _       <- sqlu"""
         update "ASSIGNMENT_ENTRY" a set "INDEX" = o.index
         from (
           select "ID", row_number() over (order by "INDEX") - 1 as index from "ASSIGNMENT_ENTRY"
-          where "LABWORK" = ${labwork.get} and "INVALIDATED" is null
+          where "LABWORK" = ${labwork.get}
         ) o
         where a."ID" = o."ID" and a."INDEX" <> o.index
       """
@@ -89,14 +98,14 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
     import JsonSql.setUuid
 
     transaction(for {
-      _      <- LabworkScope.lock(course, target)
+      _      <- lockPlan(course, target)
       _      <- LabworkScope.check(course, source)
-      exists <- filterValidOnly(_.labwork === target).exists.result
+      exists <- rows.filter(_.labwork === target).exists.result
       _      <- ensure(!exists, "labwork already has assignment entries")
       copied <- sqlu"""
         with source as materialized (
           select gen_random_uuid() as id, a.* from "ASSIGNMENT_ENTRY" a
-          where a."LABWORK" = $source and a."INVALIDATED" is null
+          where a."LABWORK" = $source
         ), types as (
           insert into "ASSIGNMENT_ENTRY_TYPE" ("ID", "ASSIGNMENT_ENTRY", "ENTRY_TYPE")
           select gen_random_uuid(), s.id, t."ENTRY_TYPE" from source s
@@ -111,7 +120,7 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
 
   /** The weeks each assignment takes, in order. */
   def durations(labwork: UUID): Future[Vector[Int]] =
-    db.run(filterValidOnly(_.labwork === labwork).sortBy(_.index).map(_.duration).result).map(_.toVector)
+    db.run(rows.filter(_.labwork === labwork).sortBy(_.index).map(_.duration).result).map(_.toVector)
 
   private def entry(id: UUID): DBIO[RawJson] = {
     import database.LwmPostgresProfile.api._
@@ -148,7 +157,7 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
     )
 
   protected override def existsQuery(entity: AssignmentEntryDb): Query[AssignmentEntryTable, AssignmentEntryDb, Seq] = {
-    filterValidOnly(e => e.labwork === entity.labwork && e.index === entity.index)
+    rows.filter(e => e.labwork === entity.labwork && e.index === entity.index)
   }
 
   protected override def shouldUpdate(existing: AssignmentEntryDb, toUpdate: AssignmentEntryDb): Boolean = {
@@ -161,8 +170,8 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
       override def expandCreationOf(entity: AssignmentEntryDb) =
         assignmentEntryTypeQuery ++= entity.types
 
-      override def expandDeleteOf(entity: AssignmentEntryDb) =
-        assignmentEntryTypeQuery.filter(_.assignmentEntry === entity.id).delete
+      override def expandUpdateOf(entity: AssignmentEntryDb) =
+        assignmentEntryTypeQuery.filter(_.assignmentEntry === entity.id).delete >> expandCreationOf(entity)
     }
   )
 }

@@ -88,7 +88,6 @@ final class CourseController @Inject() (
       protocol.lecturer,
       protocol.semesterIndex,
       LocalDateTime.now.timestamp,
-      None,
       existingId.getOrElse(UUID.randomUUID)
     )
 

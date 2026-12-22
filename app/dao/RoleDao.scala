@@ -37,7 +37,7 @@ trait RoleDao extends AbstractDao[RoleTable, RoleDb, Role] {
   }
 
   def byRoleLabelQuery(label: String): DBIOAction[Option[RoleDb], NoStream, Effect.Read] = {
-    filterValidOnly(_.label === label).take(1).result.headOption
+    rows.filter(_.label === label).take(1).result.headOption
   }
 
   private[dao] def roleOf(status: UserStatus): BasicRole =

@@ -61,7 +61,7 @@ final class LabworkApplicationController @Inject() (
       asApplicant(request, id)(applicationDao.revise(_, course = None).rawResult)
     }
 
-  def invalidate(id: UUID) =
+  def delete(id: UUID) =
     contextFrom(Delete).asyncAction { request =>
       userId(request).flatMap(student => withdraw(id, userFilter(student), None)).rawResult
     }
@@ -112,7 +112,7 @@ final class LabworkApplicationController @Inject() (
       application(request, id).flatMap(applicationDao.revise(_, Some(UUID.fromString(course)))).rawResult
     }
 
-  def invalidateFrom(course: String, id: UUID) =
+  def deleteFrom(course: String, id: UUID) =
     restrictedContext(course)(Delete).asyncAction { _ =>
       val courseId = UUID.fromString(course)
       withdraw(id, courseFilter(courseId), Some(courseId)).rawResult
@@ -143,7 +143,7 @@ final class LabworkApplicationController @Inject() (
     applicationDao.transaction(for {
       labwork <- application.map(_.labwork).result.headOption
       _       <- labwork.fold[DBIO[Unit]](DBIO.failed(NoEntityFound))(LabworkScope.lock(_, course))
-      _       <- applicationDao.invalidateSingleQuery(application)
+      _       <- applicationDao.deleteSingleQuery(application)
     } yield RawJson(Json.stringify(Json.obj("id" -> id))))
   }
 

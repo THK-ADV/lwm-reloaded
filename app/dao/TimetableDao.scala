@@ -50,7 +50,25 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
     write(course, timetable)(updateQuery)
 
   private def write(course: UUID, timetable: TimetableDb)(action: TimetableDb => DBIO[TimetableDb]): Future[RawJson] =
-    transaction(LabworkScope.lock(course, timetable.labwork) >> action(timetable) >> json(timetable.id))
+    transaction(for {
+      _      <- LabworkScope.lock(course, timetable.labwork)
+      _      <- ensureExisting(timetable.localBlacklist)
+      _      <- action(timetable)
+      result <- json(timetable.id)
+    } yield result)
+
+  /** An open page still sends blacklists that were deleted in the meantime. */
+  private def ensureExisting(blacklists: Set[UUID]): DBIO[Unit] =
+    blacklistQuery
+      .filter(_.id.inSet(blacklists))
+      .length
+      .result
+      .flatMap(found =>
+        ensure(
+          found == blacklists.size,
+          "Eine Blacklist des Rahmenplans wurde inzwischen gelöscht. Bitte die Seite neu laden."
+        )
+      )
 
   /** Adds a new local blacklist to the timetable. Its label and time slot must be unique on that day. */
   def addBlacklist(course: UUID, timetable: UUID, blacklist: BlacklistDb): Future[RawJson] =
@@ -80,7 +98,7 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
       shared  <- elsewhere.exists.result
       _       <- ensure(!shared, "blacklist is also used by another course")
       updated <- blacklistQuery
-        .filter(b => b.id === blacklist.id && !b.global && b.isValid && ofTimetable.exists)
+        .filter(b => b.id === blacklist.id && !b.global && ofTimetable.exists)
         .map(b => (b.label, b.date, b.start, b.end, b.lastModified))
         .update((blacklist.label, blacklist.date, blacklist.start, blacklist.end, blacklist.lastModified))
       _      <- ensure(updated == 1, "blacklist is not a local blacklist of the timetable")
@@ -89,20 +107,21 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
     } yield result)
   }
 
-  /** Takes a blacklist off the timetable. Only invalidate local blacklists after their last use. */
+  /** Takes a blacklist off the timetable. Only delete local blacklists after their last use. */
   def removeBlacklist(course: UUID, timetable: UUID, blacklist: UUID): Future[RawJson] = {
     val now = LocalDateTime.now.timestamp
 
     transaction(for {
-      _       <- lock(course, timetable)
+      _ <- lock(course, timetable)
+      // Different labworks may concurrently unlink the same local blacklist.
+      _       <- blacklistQuery.filter(_.id === blacklist).map(_.id).forUpdate.result
       removed <- timetableBlacklistQuery.filter(b => b.timetable === timetable && b.blacklist === blacklist).delete
       _       <- ensure(removed > 0, "blacklist is not a local blacklist of the timetable")
       _       <- touch(course, timetable, now)
       _       <- blacklistQuery
-        .filter(b => b.id === blacklist && !b.global && b.isValid)
+        .filter(b => b.id === blacklist && !b.global)
         .filterNot(b => timetableBlacklistQuery.filter(_.blacklist === b.id).exists)
-        .map(b => (b.lastModified, b.invalidated))
-        .update((now, Some(now)))
+        .delete
       result <- json(timetable)
     } yield result)
   }
@@ -119,7 +138,7 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
   private def touch(course: UUID, timetable: UUID, now: java.sql.Timestamp = LocalDateTime.now.timestamp) =
     ofCourse(course, timetable).map(_.lastModified).update(now)
 
-  /** Another valid blacklist of the timetable on the same day must neither share the label nor the time slot. */
+  /** Another blacklist of the timetable on the same day must neither share the label nor the time slot. */
   private def ensureLocalAndUnique(timetable: UUID, blacklist: BlacklistDb): DBIO[Unit] = {
     val conflicts = timetableBlacklistQuery
       .filter(_.timetable === timetable)
@@ -127,7 +146,7 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
       .on(_.blacklist === _.id)
       .filter {
         case (_, b) =>
-          b.id =!= blacklist.id && b.isValid && b.date === blacklist.date &&
+          b.id =!= blacklist.id && b.date === blacklist.date &&
           (b.label === blacklist.label || b.start === blacklist.start && b.end === blacklist.end)
       }
 
@@ -188,7 +207,7 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
     db.run(for {
       tables <- sql"""
         select "ID", "START" from "TIMETABLE"
-        where "LABWORK" = $labwork and "INVALIDATED" is null limit 2
+        where "LABWORK" = $labwork limit 2
       """.as[(UUID, java.sql.Date)]
       _ <- ensure(tables.nonEmpty, "timetable entries must be set")
       _ <- ensure(tables.size == 1, "more than one timetable found")
@@ -263,13 +282,13 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
         )
       }
 
-      override def expandDeleteOf(entity: TimetableDb) = {
+      override def expandUpdateOf(entity: TimetableDb) = {
         val timetableEntries = timetableEntryQuery.filter(_.timetable === entity.id)
 
         DBIO.seq(
-          timetableEntrySupervisorQuery.filter(_.timetableEntry in timetableEntries.map(_.id)).delete,
           timetableEntries.delete,
-          timetableBlacklistQuery.filter(_.timetable === entity.id).delete
+          timetableBlacklistQuery.filter(_.timetable === entity.id).delete,
+          expandCreationOf(entity)
         )
       }
     }

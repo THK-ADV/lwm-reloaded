@@ -2,7 +2,6 @@ package service
 
 import java.io.File
 import java.nio.file.Files
-import java.sql.Timestamp
 import java.util.UUID
 
 import base.PostgresDbSpec
@@ -29,9 +28,8 @@ final class BackupServiceSpec extends PostgresDbSpec {
   private val service    = app.injector.instanceOf(classOf[BackupService])
   private val destFolder = Files.createTempDirectory("lwm-backup-test-").toFile
 
-  private val invalidated = Some(Timestamp.valueOf("2020-01-01 00:00:00"))
-  private val special     = RoomDb("\"quoted\" \\ back\nslash ü €", "", 1, invalidated = invalidated)
-  private val lecturer    = employees.head.copy(
+  private val special  = RoomDb("\"quoted\" \\ back\nslash ü €", "", 1)
+  private val lecturer = employees.head.copy(
     campusId = UserDb.MissingCampusId,
     status = database.helper.UserStatus.LecturerStatus,
     id = UUID.randomUUID

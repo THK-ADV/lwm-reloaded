@@ -42,7 +42,7 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, Group] {
       ) order by g."LABEL"), '[]')
       from "GROUP" g
       join "LABWORK" l on l."ID" = g."LABWORK"
-      where g."LABWORK" = $labwork and l."COURSE" = $course and g."INVALIDATED" is null
+      where g."LABWORK" = $labwork and l."COURSE" = $course
     """.as[RawJson].head)
   }
 
@@ -84,8 +84,8 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, Group] {
       override def expandCreationOf(entity: GroupDb) =
         groupMembershipQuery ++= entity.members.map(GroupMembership(entity.id, _))
 
-      override def expandDeleteOf(entity: GroupDb) =
-        groupMembershipQuery.filter(_.group === entity.id).delete
+      override def expandUpdateOf(entity: GroupDb) =
+        groupMembershipQuery.filter(_.group === entity.id).delete >> expandCreationOf(entity)
     }
   )
 }

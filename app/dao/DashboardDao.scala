@@ -53,7 +53,7 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
         join "COURSES" c on c."ID" = l."COURSE"
         join "ROOMS" r on r."ID" = e."ROOM"
         join "GROUP" g on g."ID" = e."GROUP"
-        where e."INVALIDATED" is null and l."SEMESTER" = viewer."SEMESTER"
+        where l."SEMESTER" = viewer."SEMESTER"
           and l."COURSE" in (
             select a."COURSE" from ${AuthorityDao.validGrants} where a."USER" = viewer."ID"
           )
@@ -71,7 +71,7 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
         'subscribable', l."SUBSCRIBABLE", 'published', l."PUBLISHED", 'degree', json_build_object('id', l."DEGREE")
       ) order by l."LABEL"), '[]')
       from "LABWORK" l
-      where l."SEMESTER" = viewer."SEMESTER" and l."DEGREE" = viewer."ENROLLMENT" and l."INVALIDATED" is null
+      where l."SEMESTER" = viewer."SEMESTER" and l."DEGREE" = viewer."ENROLLMENT"
     )"""
 
   private val labworkApplications =
@@ -87,7 +87,7 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
       ) order by a."LAST_MODIFIED"), '[]')
       from "LABWORKAPPLICATIONS" a
       join "LABWORK" l on l."ID" = a."LABWORK"
-      where a."APPLICANT" = viewer."ID" and a."INVALIDATED" is null and l."SEMESTER" = viewer."SEMESTER"
+      where a."APPLICANT" = viewer."ID" and l."SEMESTER" = viewer."SEMESTER"
     )"""
 
   /** Published report cards with the group of the student. The latest move of an entry replaces its planned slot and room. */
@@ -98,7 +98,7 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
           'group', (
             select min(g."LABEL") from "GROUP" g
             join "GROUP_MEMBERSHIP" m on m."GROUP" = g."ID"
-            where g."LABWORK" = l."ID" and m."STUDENT" = viewer."ID" and g."INVALIDATED" is null
+            where g."LABWORK" = l."ID" and m."STUDENT" = viewer."ID"
           ),
           'entries', json_agg(json_build_object(
             'label', e."LABEL", 'assignmentIndex', e."ASSIGNMENT_INDEX", ${slot("current_slot")}, 'room', r."LABEL"
@@ -109,13 +109,13 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
         join "COURSES" c on c."ID" = l."COURSE"
         cross join lateral (
           select m."DATE", m."START", m."END", m."ROOM", m."LAST_MODIFIED" as since from "REPORT_CARD_RESCHEDULED" m
-          where m."REPORT_CARD_ENTRY" = e."ID" and m."INVALIDATED" is null
+          where m."REPORT_CARD_ENTRY" = e."ID"
           union all
           select e."DATE", e."START", e."END", e."ROOM", '-infinity'
           order by since desc limit 1
         ) current_slot
         join "ROOMS" r on r."ID" = current_slot."ROOM"
-        where e."STUDENT" = viewer."ID" and e."INVALIDATED" is null
+        where e."STUDENT" = viewer."ID"
           and l."SEMESTER" = viewer."SEMESTER" and l."PUBLISHED"
         group by l."ID", c."ID"
       ) x
@@ -129,7 +129,7 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
       ) order by s."START", c."ABBREVIATION"), '[]')
       from (
         select "LABWORK", bool_and("BOOL") as passed, sum("INT") as bonus from "REPORT_CARD_EVALUATION"
-        where "STUDENT" = viewer."ID" and "INVALIDATED" is null
+        where "STUDENT" = viewer."ID"
         group by "LABWORK"
       ) e
       join "LABWORK" l on l."ID" = e."LABWORK"
@@ -145,8 +145,8 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
         select u."ID", u."STATUS", u."ENROLLMENT", $ownEntriesOnly as own_entries_only, s."ID" as "SEMESTER",
           json_build_object('label', s."LABEL", 'start', s."START", 'end', s."END") as semester
         from "USERS" u cross join "SEMESTERS" s
-        where u."ID" = $user and u."INVALIDATED" is null
-          and $today between s."START" and s."END" and s."INVALIDATED" is null
+        where u."ID" = $user and u."DISABLED_AT" is null
+          and $today between s."START" and s."END"
         limit 1
       )
       select case when viewer."STATUS" = ${StudentStatus.label} then json_build_object(

@@ -40,6 +40,33 @@ A separate production configuration such as `conf/application-prod.conf` needs t
 The database user has to own the tables and needs `CREATE` on the schema `public`, which PostgreSQL 15 and later only
 grant to the owner of the database. Back up the database before a deployment that changes the schema.
 
+### Permanent deletion rollout (evolution 6)
+
+Evolution 6 runs on startup and permanently removes previously invalidated records and their owned details.
+Disabled accounts retain their CampusIDs and the original timestamp in `USERS.DISABLED_AT`. Revoked grants
+and grants of retired roles are removed. A rollback requires restoring a full PostgreSQL backup. The application's
+JSON export is incomplete for this purpose.
+
+1. Rehearse the upgrade on a disposable restore at evolution 5. Check references to retired records, especially
+   rooms and semesters, and verify that each appointment and its group belong to the same labwork.
+2. Resolve conflicts in the source data before deployment. A surviving reference to a retired shared record or a
+   group from another labwork aborts the migration. Verify historical results, disabled accounts and permissions
+   after the rehearsal.
+3. Stop old writers, take a fresh backup and deploy backend and UI together. The DELETE routes for rooms,
+   semesters, labworks and report cards are gone. List requests that still send the removed `valid` parameter
+   get a 400.
+
+If the migration aborts, its changes are rolled back, but Play records evolution 6 as `applying_up` and refuses
+every further start. Fix the reported conflict, run `DELETE FROM play_evolutions WHERE id = 6;` and start the
+backend again. Never mark the evolution as resolved. Play would then treat it as applied and start the backend
+on the old schema.
+
+Deleting a schedule now removes its groups and withdraws publication in the same transaction. If report cards
+exist, the client must confirm their deletion with `includeReportCards=true`. This also deletes individual marks,
+annotations and reschedulings. Any recorded exam result, including FastForward or Fire, blocks the reset.
+It also keeps the student in their group, because removing them would delete the report card behind the result.
+No endpoint deletes results, so both become permanent once a labwork has been evaluated.
+
 ### CampusID rollout
 
 For a local run, set `keycloak.authUrl` to the same Keycloak base URL as the UI,

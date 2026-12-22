@@ -33,9 +33,9 @@ trait CourseDao extends AbstractDao[CourseTable, CourseDb, CourseLike] {
     existing.lecturer == toUpdate.lecturer && existing.id == toUpdate.id
   }
 
-  /** Sets the lecturer of a valid course and returns the replaced one, if it changed. */
+  /** Sets the lecturer of a course and returns the replaced one, if it changed. */
   def replaceLecturerQuery(course: UUID, lecturer: UUID): DBIO[Option[UUID]] = {
-    val row = filterValidOnly(_.id === course).map(_.user)
+    val row = rows.filter(_.id === course).map(_.user)
     row.forUpdate.result.headOption.flatMap {
       case Some(previous) if previous != lecturer => row.update(lecturer).map(_ => Some(previous))
       case _                                      => DBIO.successful(None)

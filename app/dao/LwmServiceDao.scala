@@ -1,6 +1,5 @@
 package dao
 
-import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.Inject
 
@@ -16,7 +15,6 @@ import database.helper.UserStatus
 import models._
 import service.ReportCardEvaluationService
 import slick.jdbc.PostgresProfile.api._
-import utils.date.DateTimeOps.LocalDateTimeConverter
 
 trait LwmServiceDao extends Core {
 
@@ -86,17 +84,16 @@ final class LwmServiceDaoImpl @Inject() (
     } yield copied)
 
   def removeStudentFromGroup(course: UUID, student: UUID, labwork: UUID, group: UUID): Future[Int] = {
-    val now   = LocalDateTime.now.timestamp
     val cards = cardsOf(labwork, student)
 
     changeGroups(course, labwork, group)(for {
+      _ <- LabworkScope.ensureUnevaluated(labwork, Some(student))
       _ <- ensureRemaining(group, "removal")
       _ <- leave(student, group)
-      _ <- labworkApplicationDao.invalidateSingleQuery(
+      _ <- labworkApplicationDao.deleteSingleQuery(
         labworkApplicationDao.filterBy(List(labworkFilter(labwork), userFilter(student)))
       )
-      _       <- reportCardEntryDao.entryTypeQuery.filter(_.reportCardEntry in cards.map(_.id)).delete
-      removed <- cards.map(c => (c.lastModified, c.invalidated)).update((now, Some(now)))
+      removed <- cards.delete
     } yield removed)
   }
 
@@ -140,7 +137,7 @@ final class LwmServiceDaoImpl @Inject() (
       case ExplicitEvaluationType.Fire        => ReportCardEvaluationService.fireStudent(student, labwork)
     }
     val replaced = reportCardEvaluationDao.tableQuery
-      .filter(e => e.labwork === labwork && e.user === student && e.isValid)
+      .filter(e => e.labwork === labwork && e.user === student)
 
     changeGroups(course, labwork, group)(for {
       _ <- replaced.delete
@@ -152,7 +149,7 @@ final class LwmServiceDaoImpl @Inject() (
   private def changeGroups[A](course: UUID, labwork: UUID, groups: UUID*)(action: DBIO[A]): Future[A] =
     db.run((for {
       _     <- LabworkScope.lock(course, labwork)
-      found <- groupDao.filterValidOnly(g => g.labwork === labwork && g.id.inSet(groups)).length.result
+      found <- groupDao.rows.filter(g => g.labwork === labwork && g.id.inSet(groups)).length.result
       _     <- ensure(found == groups.size, "the groups must belong to the labwork")
       a     <- action
     } yield a).transactionally)
@@ -193,13 +190,13 @@ final class LwmServiceDaoImpl @Inject() (
         case Some(member) => copy(member)
         case None         =>
           for {
-            started <- reportCardEntryDao.filterValidOnly(_.labwork === labwork).exists.result
+            started <- reportCardEntryDao.rows.filter(_.labwork === labwork).exists.result
             _       <- ensure(!started, s"group $group has no member whose report cards could be copied")
           } yield 0
       }
 
   private def cardsOf(labwork: UUID, student: UUID) =
-    reportCardEntryDao.tableQuery.filter(c => c.labwork === labwork && c.user === student && c.isValid)
+    reportCardEntryDao.tableQuery.filter(c => c.labwork === labwork && c.user === student)
 
   private def copyCards(labwork: UUID, from: UUID, to: UUID): DBIO[Int] = {
     import database.LwmPostgresProfile.api.actionBasedSQLInterpolation
@@ -208,7 +205,7 @@ final class LwmServiceDaoImpl @Inject() (
     sqlu"""
       with source as materialized (
         select gen_random_uuid() as id, r.* from "REPORT_CARD_ENTRY" r
-        where r."LABWORK" = $labwork and r."STUDENT" = $from and r."INVALIDATED" is null
+        where r."LABWORK" = $labwork and r."STUDENT" = $from
       ), types as (
         insert into "REPORT_CARD_ENTRY_TYPE" ("ID", "REPORT_CARD_ENTRY", "ENTRY_TYPE", "INT", "LAST_MODIFIED")
         select gen_random_uuid(), s.id, t."ENTRY_TYPE", 0, localtimestamp(3) from source s
@@ -231,7 +228,7 @@ final class LwmServiceDaoImpl @Inject() (
       with cards as (
         select *, row_number() over (partition by "STUDENT" order by "ASSIGNMENT_INDEX") as position
         from "REPORT_CARD_ENTRY"
-        where "LABWORK" = $labwork and "STUDENT" in ($from, $to) and "INVALIDATED" is null
+        where "LABWORK" = $labwork and "STUDENT" in ($from, $to)
       )
       update "REPORT_CARD_ENTRY" c
       set "DATE" = s."DATE", "START" = s."START", "END" = s."END", "ROOM" = s."ROOM", "LAST_MODIFIED" = localtimestamp(3)
@@ -266,7 +263,7 @@ final class LwmServiceDaoImpl @Inject() (
             where m."STUDENT" in ($origin, $drop)
           ) order by "ID" for no key update""".as[UUID]
         users <- sql"""
-          select "ID", "CAMPUS_ID" from "USERS" where "ID" in ($origin, $drop) and "INVALIDATED" is null
+          select "ID", "CAMPUS_ID" from "USERS" where "ID" in ($origin, $drop) and "DISABLED_AT" is null
           order by "ID" for update""".as[(UUID, Option[String])]
         _ <- ensure(users.size == 2, "both accounts must still be active")
         _ <- ensure(
@@ -275,7 +272,7 @@ final class LwmServiceDaoImpl @Inject() (
         )
         protectedGrants <- sql"""
           select exists (select from "AUTHORITIES" a join "ROLES" r on r."ID" = a."ROLE"
-            where a."USER" = $drop and a."INVALIDATED" is null and
+            where a."USER" = $drop and
               (a."COURSE" is not null or r."LABEL" not in
                 (${security.LWMRole.StudentRole.label}, ${security.LWMRole.EmployeeRole.label})))""".as[Boolean].head
         _ <- ensure(!protectedGrants, s"$drop is still related to a course or has privileged access")
@@ -283,19 +280,19 @@ final class LwmServiceDaoImpl @Inject() (
         conflicts <- sql"""
           select distinct l."LABEL" || ' (' || s."ABBREVIATION" || ')' from (
             select "LABWORK" from "LABWORKAPPLICATIONS"
-            where "APPLICANT" in ($origin, $drop) and "INVALIDATED" is null
+            where "APPLICANT" in ($origin, $drop)
             group by "LABWORK" having count(distinct "APPLICANT") > 1
             union all
             select "LABWORK" from "REPORT_CARD_ENTRY"
-            where "STUDENT" in ($origin, $drop) and "INVALIDATED" is null
+            where "STUDENT" in ($origin, $drop)
             group by "LABWORK" having count(distinct "STUDENT") > 1
             union all
             select "LABWORK" from "REPORT_CARD_EVALUATION"
-            where "STUDENT" in ($origin, $drop) and "INVALIDATED" is null
+            where "STUDENT" in ($origin, $drop)
             group by "LABWORK" having count(distinct "STUDENT") > 1
             union all
             select g."LABWORK" from "GROUP_MEMBERSHIP" m join "GROUP" g on g."ID" = m."GROUP"
-            where m."STUDENT" in ($origin, $drop) and g."INVALIDATED" is null
+            where m."STUDENT" in ($origin, $drop)
             group by g."LABWORK" having count(distinct m."STUDENT") > 1 and count(distinct g."ID") > 1
           ) c
           join "LABWORK" l on l."ID" = c."LABWORK"
@@ -347,8 +344,8 @@ final class LwmServiceDaoImpl @Inject() (
   }
 
   override def duplicateStudents(): Future[Map[String, Seq[Student]]] = {
-    val registered = userDao
-      .filterValidOnly(UserDao.statusFilter(UserStatus.StudentStatus))
+    val registered = userDao.rows
+      .filter(UserDao.statusFilter(UserStatus.StudentStatus))
       .filterNot(withoutRegistrationId)
     val duplicates =
       registered.groupBy(_.registrationId).map((id, users) => (id, users.length)).filter(_._2 > 1).map(_._1)
@@ -358,7 +355,7 @@ final class LwmServiceDaoImpl @Inject() (
 
   override def usersWithoutRegistrationId(): Future[Seq[Student]] =
     students(
-      userDao.filterValidOnly(UserDao.statusFilter(UserStatus.StudentStatus)).filter(withoutRegistrationId)
+      userDao.rows.filter(UserDao.statusFilter(UserStatus.StudentStatus)).filter(withoutRegistrationId)
     )
 
   private def students(query: Query[UserTable, UserDb, Seq]): Future[Seq[Student]] =

@@ -52,9 +52,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
     val clear = for {
       gs   <- groupDap.get()
-      _    <- Future.traverse(gs)(g => groupDap.invalidate(g.id))
+      _    <- Future.traverse(gs)(g => groupDap.delete(g.id))
       crds <- reportCardEntryDao.get()
-      _    <- Future.traverse(crds)(c => reportCardEntryDao.invalidate(c.id))
+      _    <- Future.traverse(crds)(c => reportCardEntryDao.delete(c.id))
     } yield ()
 
     async(clear)(_ => ())
@@ -252,6 +252,13 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       async(reportCardEntryDao.createMany(reportCardEntries))(_ => ())
       async(labworkApplicationDao.create(application))(_ => ())
 
+      val result = ReportCardEvaluationDb(student.id, labwork.id, "Testat", true, 1)
+      runAsyncSequence(TableQuery[ReportCardEvaluationTable] += result)
+      async(dao.removeStudentFromGroup(labwork.course, student.id, labwork.id, group.id).failed)(
+        _.getMessage should include("Prüfungsergebnisse")
+      )
+      groupsOf(student.id, labwork.id)(_ shouldBe Seq(group.id))
+      runAsyncSequence(TableQuery[ReportCardEvaluationTable].filter(_.id === result.id).delete)
       async(dao.removeStudentFromGroup(labwork.course, student.id, labwork.id, group.id))(_ shouldBe 4)
 
       async(labworkApplicationDao.getSingle(application.id))(
@@ -507,7 +514,6 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       val shared       = GroupDb("shared", lab, Set(origin.id, drop.id))
       val own          = GroupDb("own", labworks(1).id, Set(drop.id, friend.id))
       val dropped      = LabworkApplicationDb(lab, drop.id, Set(origin.id, friend.id))
-      val invalidated  = LabworkApplicationDb(lab, drop.id, Set.empty, invalidated = Some(drop.lastModified))
       val friendOfBoth = LabworkApplicationDb(lab, friend.id, Set(origin.id, drop.id))
       val card         = createReportCardEntries(List(own)).find(_.student == drop.id).get
       val eval         = ReportCardEvaluationDb(drop.id, lab, "Testat", bool = true, 0)
@@ -517,7 +523,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         TableQuery[RoleTable].forceInsert(role),
         TableQuery[AuthorityTable].forceInsert(AuthorityDb(drop.id, role.id)),
         groupDap.createManyQuery(List(shared, own)),
-        TableQuery[LabworkApplicationTable].forceInsertAll(List(dropped, invalidated, friendOfBoth)),
+        TableQuery[LabworkApplicationTable].forceInsertAll(List(dropped, friendOfBoth)),
         TableQuery[LabworkApplicationFriendTable].forceInsertAll(
           List(dropped, friendOfBoth).flatMap(a => a.friends.map(LabworkApplicationFriend(a.id, _)))
         ),
@@ -528,7 +534,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       async(dao.mergeUser(drop.id, origin.id).failed)(_.getMessage should include("must have a CampusID"))
       async(dao.mergeUser(origin.id, drop.id))(
         _ shouldBe List(
-          "mergeApps 2",
+          "mergeApps 1",
           "mergeFriends 0",
           "mergeGroups 1",
           "mergeReportCards 1",
@@ -630,11 +636,11 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       def student(id: String, registrationId: String) =
         UserDb(id, "", "", "", StudentStatus, Some(registrationId), Some(degrees.head.id))
 
-      val duplicates  = List(student("dup1", "4711"), student("dup2", "4711"))
-      val invalidated = student("dup3", "4711").copy(invalidated = Some(duplicates.head.lastModified))
-      val without     = List(student("none1", "0000000000"), student("none2", "0000000000"))
+      val duplicates = List(student("dup1", "4711"), student("dup2", "4711"))
+      val inactive   = student("dup3", "4711").copy(disabledAt = Some(duplicates.head.lastModified))
+      val without    = List(student("none1", "0000000000"), student("none2", "0000000000"))
 
-      runAsyncSequence(TableQuery[UserTable].forceInsertAll(invalidated :: duplicates ++ without))
+      runAsyncSequence(TableQuery[UserTable].forceInsertAll(inactive :: duplicates ++ without))
 
       async(dao.duplicateStudents()) { found =>
         found.keySet should not contain "0000000000"
@@ -651,7 +657,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
   private def groupsOf(student: UUID, labwork: UUID)(assert: Seq[UUID] => Unit): Unit =
     runAsync(
       groupDap.groupMembershipQuery
-        .filter(m => m.user === student && m.group.in(groupDap.filterValidOnly(_.labwork === labwork).map(_.id)))
+        .filter(m => m.user === student && m.group.in(groupDap.rows.filter(_.labwork === labwork).map(_.id)))
         .map(_.group)
         .result
     )(assert)

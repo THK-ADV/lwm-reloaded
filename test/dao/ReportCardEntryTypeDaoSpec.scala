@@ -58,11 +58,10 @@ final class ReportCardEntryTypeDaoSpec
     "grade an entry type of the course, including a reset" in {
       val entry  = card(students.head, labwork, 0)
       val graded = ReportCardEntryTypeDb(entry.id, testat, Some(true), 3)
-      val stale  = ReportCardEntryTypeDb(entry.id, bonus, None, 3, invalidated = Some(entry.lastModified))
-      reset(List(entry), List(graded, stale))
+      reset(List(entry), List(graded))
 
       async(dao.updateFields(other.course, graded.id, employees.head.id, Some(false), 5))(_ shouldBe 0)
-      async(dao.updateFields(labwork.course, stale.id, employees.head.id, None, 5))(_ shouldBe 0)
+      async(dao.updateFields(labwork.course, UUID.randomUUID, employees.head.id, None, 5))(_ shouldBe 0)
       values(graded)(Some(true) -> 3)
       async(dao.updateFields(labwork.course, graded.id, employees.head.id, Some(false), 5))(_ shouldBe 1)
       values(graded)(Some(false) -> 5)
@@ -75,8 +74,7 @@ final class ReportCardEntryTypeDaoSpec
       val nextExercise = card(students.head, labwork, 1)
       val notSelected  = card(students(1), labwork, 0)
       val otherLabwork = card(students.head, other, 0)
-      val removed      = card(students(2), labwork, 0).copy(invalidated = Some(graded.lastModified))
-      val cards        = List(graded, nextExercise, notSelected, otherLabwork, removed)
+      val cards        = List(graded, nextExercise, notSelected, otherLabwork)
       val testats      = cards.map(c => ReportCardEntryTypeDb(c.id, testat))
       val points       = ReportCardEntryTypeDb(graded.id, bonus, None, 1)
       reset(cards, points :: testats)
@@ -90,7 +88,6 @@ final class ReportCardEntryTypeDaoSpec
       values(points :: testats*)(
         None       -> 7,
         Some(true) -> 0,
-        None       -> 0,
         None       -> 0,
         None       -> 0,
         None       -> 0

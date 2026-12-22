@@ -61,7 +61,7 @@ final class AssignmentEntryController @Inject() (
       } yield entries).rawCreated
     }
 
-  def invalidateFrom(course: String, id: UUID) =
+  def deleteFrom(course: String, id: UUID) =
     restrictedContext(course)(Delete).asyncAction { _ =>
       assignmentEntryDao.removeFrom(UUID.fromString(course), id).jsonResult(_ => ok(Json.obj("id" -> id)))
     }

@@ -201,7 +201,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       val kept                       = AuthorityDb(previous.id, courseManager.id, Some(otherCourse.id))
 
       def managers(c: CourseDb) =
-        dao.tableQuery.filter(a => a.course === c.id && a.role === courseManager.id && a.isValid).map(_.user).result
+        dao.tableQuery.filter(a => a.course === c.id && a.role === courseManager.id).map(_.user).result
 
       runAsyncSequence(
         TableQuery[UserTable].forceInsertAll(List(previous, next, other)),
@@ -327,37 +327,34 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       runAsyncSequence(TableQuery[UserTable].filter(_.id === first.id).delete)
     }
 
-    "keep inactive accounts and roles out of CampusID authorization" in {
+    "keep inactive accounts out of CampusID authorization" in {
       val active   = employees.head.copy(campusId = "active-cid", id = UUID.randomUUID)
       val inactive = active.copy(
         campusId = "inactive-cid",
         id = UUID.randomUUID,
-        invalidated = Some(active.lastModified)
+        disabledAt = Some(active.lastModified)
       )
-      val retired = courseManager.copy(id = UUID.randomUUID, invalidated = Some(active.lastModified))
-      val course  = courses.head.id
+      val course = courses.head.id
       runAsyncSequence(
         TableQuery[UserTable].forceInsertAll(List(active, inactive)),
-        TableQuery[RoleTable].forceInsert(retired),
         dao.tableQuery.forceInsertAll(
           List(
             AuthorityDb(inactive.id, adminRole.id),
             AuthorityDb(active.id, employeeRole.id),
-            AuthorityDb(active.id, retired.id, Some(course))
           )
         )
       )
 
-      async(dao.currentUser(inactive.campusId).failed)(_ shouldBe AuthorityDao.InvalidatedUser)
+      async(dao.currentUser(inactive.campusId).failed)(_ shouldBe AuthorityDao.DisabledUser)
       async(dao.currentUser(active.campusId))(
         _ shouldBe Some(CurrentUser(active.id, Seq(Grant(EmployeeRole.label, None)), isStaff = true))
       )
       async(dao.ofCourse(course))(_.value shouldBe "[]")
       async(dao.ofUser(active.id))(_.value should not include courseManager.label)
       runAsyncSequence(
-        TableQuery[UserTable].filter(_.id === active.id).map(_.invalidated).update(Some(active.lastModified))
+        TableQuery[UserTable].filter(_.id === active.id).map(_.disabledAt).update(Some(active.lastModified))
       )
-      async(dao.currentUser(active.campusId).failed)(_ shouldBe AuthorityDao.InvalidatedUser)
+      async(dao.currentUser(active.campusId).failed)(_ shouldBe AuthorityDao.DisabledUser)
     }
 
     "keep the selected account even if only its duplicate has a correctly scoped grant" in {
@@ -384,7 +381,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       runAsyncSequence(
         TableQuery[UserTable].forceInsert(user),
         dao.createQuery(authority),
-        dao.invalidateSingle(authority.id)
+        dao.deleteSingle(authority.id)
       )
 
       async(dao.currentUser(user.campusId))(_ shouldBe Some(CurrentUser(user.id, Seq.empty, isStaff = true)))

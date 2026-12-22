@@ -62,8 +62,6 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       index
     )
 
-  private def removed(card: ReportCardEntryDb) = card.copy(invalidated = Some(card.lastModified))
-
   private def move(card: ReportCardEntryDb, to: ReportCardEntryDb, minute: Int = 0) =
     ReportCardRescheduledDb(
       card.id,
@@ -101,12 +99,11 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
     )
     val exercises =
       (0 until assignments).reverse.map(i => AssignmentEntryDb(lab.id, i, s"Aufgabe ${i + 1}", Set.empty, 1))
-    val deleted = entries.head.copy(invalidated = Some(entries.head.lastModified), id = UUID.randomUUID)
 
     runAsyncSequence(
       TableQuery[GroupTable].forceInsertAll(groups),
       TableQuery[GroupMembershipTable].forceInsertAll(groups.flatMap(g => g.members.map(GroupMembership(g.id, _)))),
-      TableQuery[ScheduleEntryTable].forceInsertAll(deleted :: entries),
+      TableQuery[ScheduleEntryTable].forceInsertAll(entries),
       TableQuery[AssignmentEntryTable].forceInsertAll(exercises),
       TableQuery[AssignmentEntryTypeTable].forceInsertAll(
         exercises.map(e => AssignmentEntryTypeDb(e.id, "Testat")) ++
@@ -153,7 +150,6 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       val movedOut    = card(students(1), lab, 0, slot)
       val movedIn     = card(students(2), sibling, 1, otherDay)
       val stranger    = card(students(3), lab, 0, slot)
-      val removed     = card(students(4), lab, 0, slot).copy(invalidated = Some(slot.lastModified))
       val entryType   = ReportCardEntryTypeDb(ordinary.id, "Testat", Some(true), 3)
 
       def move(card: ReportCardEntryDb, to: ScheduleEntryDb, minute: Int) =
@@ -166,13 +162,12 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
           lastModified = java.sql.Timestamp.valueOf(date.atTime(12, minute))
         )
 
-      val notes = List(ordinary, second).map(c => AnnotationDb(c.id, employees.head.id, "note")) :+
-        AnnotationDb(ordinary.id, employees(1).id, "old", invalidated = Some(slot.lastModified))
+      val notes = List(ordinary, second).map(c => AnnotationDb(c.id, employees.head.id, "note"))
 
       runAsyncSequence(
         TableQuery[LabworkTable].forceInsertAll(List(sibling, foreign)),
         dao.tableQuery.forceInsertAll(
-          List(ordinary, second, movedOut, movedIn, stranger, removed, sameSlot, foreignMove)
+          List(ordinary, second, movedOut, movedIn, stranger, sameSlot, foreignMove)
         ),
         dao.entryTypeQuery.forceInsert(entryType),
         // The latest move decides: the last card was first moved away and then into this slot.
@@ -182,12 +177,11 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
             move(movedIn, slot, 3),
             move(movedIn, otherDay, 2),
             move(foreignMove, slot, 1),
-            move(second, slot, 1).copy(invalidated = Some(slot.lastModified))
           )
         ),
         TableQuery[GroupTable].forceInsert(group),
         TableQuery[GroupMembershipTable]
-          .forceInsertAll(List(ordinary, movedOut, removed).map(c => GroupMembership(group.id, c.student))),
+          .forceInsertAll(List(ordinary, movedOut).map(c => GroupMembership(group.id, c.student))),
         TableQuery[ScheduleEntryTable].forceInsertAll(List(slot, otherDay)),
         TableQuery[AnnotationTable].forceInsertAll(notes)
       )
@@ -220,7 +214,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
 
       async(dao.participantsOf(otherCourse, slot.id))(_.value shouldBe "[]")
       runAsyncSequence(
-        TableQuery[ScheduleEntryTable].filter(_.id === slot.id).map(_.invalidated).update(Some(slot.lastModified))
+        TableQuery[ScheduleEntryTable].filter(_.id === slot.id).delete
       )
       async(dao.participantsOf(lab.course, slot.id))(_.value shouldBe "[]")
     }
@@ -242,14 +236,13 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       insertCards(
         second,
         first,
-        removed(target),
         cardOn(day, 8)(students(1)),
         cardOn(day, 8)(student, labs.find(_.id != lab.id).get)
       )(testat)
       runAsyncSequence(
         TableQuery[ReportCardRescheduledTable].forceInsertAll(List(laterMove, earlierMove)),
         TableQuery[AnnotationTable]
-          .forceInsertAll(List(note, note.copy(id = UUID.randomUUID, invalidated = Some(note.lastModified))))
+          .forceInsertAll(List(note))
       )
 
       async(dao.ofStudent(student.id, lab.id)) { json =>
@@ -294,7 +287,6 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
         cardOn(day, 8)(students.head),
         cardOn(day, 8, index = 1)(students.head),
         cardOn(day, 8)(students(1)),
-        removed(cardOn(day, 8)(students(2)))
       )()
 
       async(dao.studentsOf(lab.course, lab.id)) { json =>
@@ -322,7 +314,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       val late       = cardOn(day, 10)(students(3))
       val past       = cardOn(LocalDate.now.minusDays(1), 8)(students(4))
       val customSlot = cardOn(day, 14)(students(5))
-      insertCards(removed(cardOn(day, 8)(students(6))) :: late :: past :: early*)()
+      insertCards(late :: past :: early*)()
       runAsyncSequence(
         TableQuery[ReportCardRescheduledTable].forceInsertAll(
           List(
@@ -434,7 +426,6 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
         cardOn(day, 8)(students.head),
         cardOn(day, 8, index = 1)(students.head),
         cardOn(day, 8)(students(1)),
-        removed(cardOn(day, 8)(students(2)))
       )()
       def description(label: String, types: String*) =
         ReportCardEntryDescription(label, day, localTime(14, 15), localTime(15, 45), rooms(1).id, types.toSet)
@@ -453,19 +444,6 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
           )
         added.map(c => (c.date, c.start, c.end)).toSet shouldBe Set((day, localTime(14, 15), localTime(15, 45)))
       }
-    }
-
-    "invalidate the report cards of a labwork only" in {
-      val mine  = students.take(2).map(cardOn(day, 8)(_))
-      val other = cardOn(day, 8)(students.head, labs.find(_.id != lab.id).get)
-      insertCards(other :: mine*)((other :: mine).map(c => ReportCardEntryTypeDb(c.id, "Testat"))*)
-
-      async(dao.invalidateOf(otherCourse, lab.id))(_ shouldBe 0)
-      async(dao.invalidateOf(lab.course, lab.id))(_ shouldBe 2)
-      async(dao.invalidateOf(lab.course, lab.id))(_ shouldBe 0)
-      runAsync(dao.tableQuery.filter(_.invalidated.isEmpty).map(_.id).result)(_ shouldBe Seq(other.id))
-      runAsync(dao.tableQuery.length.result)(_ shouldBe 3)
-      runAsync(dao.entryTypeQuery.map(_.reportCardEntry).result)(_ shouldBe Seq(other.id))
     }
 
     "return email addresses of attendees in given labwork" in {

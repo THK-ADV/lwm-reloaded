@@ -23,11 +23,10 @@ class ReportCardEntryTable(tag: Tag)
   def assignmentIndex = column[Int]("ASSIGNMENT_INDEX")
 
   override def * =
-    (user, labwork, label, date, start, end, room, assignmentIndex, lastModified, invalidated, id) <> (mapRow, unmapRow)
+    (user, labwork, label, date, start, end, room, assignmentIndex, lastModified, id) <> (mapRow, unmapRow)
 
-  def mapRow
-      : ((UUID, UUID, String, Date, Time, Time, UUID, Int, Timestamp, Option[Timestamp], UUID)) => ReportCardEntryDb = {
-    case (student, labwork, label, date, start, end, room, index, lastModified, invalidated, id) =>
+  def mapRow: ((UUID, UUID, String, Date, Time, Time, UUID, Int, Timestamp, UUID)) => ReportCardEntryDb = {
+    case (student, labwork, label, date, start, end, room, index, lastModified, id) =>
       ReportCardEntryDb(
         student,
         labwork,
@@ -39,13 +38,12 @@ class ReportCardEntryTable(tag: Tag)
         Set.empty,
         index,
         lastModified,
-        invalidated,
         id
       )
   }
 
   def unmapRow: ReportCardEntryDb => Option[
-    (UUID, UUID, String, Date, Time, Time, UUID, Int, Timestamp, Option[Timestamp], UUID)
+    (UUID, UUID, String, Date, Time, Time, UUID, Int, Timestamp, UUID)
   ] = { entry =>
     Option(
       (
@@ -58,7 +56,6 @@ class ReportCardEntryTable(tag: Tag)
         entry.room,
         entry.assignmentIndex,
         entry.lastModified,
-        entry.invalidated,
         entry.id
       )
     )
@@ -76,7 +73,6 @@ case class ReportCardEntryDb(
     entryTypes: Set[ReportCardEntryTypeDb],
     assignmentIndex: Int = -1,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
 
@@ -96,7 +92,7 @@ case class ReportCardEntryDb(
 
   override def equals(that: scala.Any) =
     that match {
-      case ReportCardEntryDb(s, l, lb, dt, st, et, r, ts, idx, _, _, i) =>
+      case ReportCardEntryDb(s, l, lb, dt, st, et, r, ts, idx, _, i) =>
         s == student &&
         l == labwork &&
         lb == label &&

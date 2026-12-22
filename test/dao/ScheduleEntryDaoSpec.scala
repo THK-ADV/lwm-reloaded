@@ -2,7 +2,6 @@ package dao
 
 import java.sql.Date
 import java.sql.Time
-import java.sql.Timestamp
 import java.time.LocalDate
 import java.util.UUID
 
@@ -65,21 +64,21 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       populateScheduleEntry(labwork2.id)
 
       val result = for {
-        _     <- labworkDao.invalidate(labwork2)
+        _     <- labworkDao.delete(labwork2)
         comps <- dao.rivalsOf(labwork1.id, sameSemesterIndex = true)
       } yield comps
 
       async(result)(_ shouldBe empty)
     }
 
-    "return empty competitive entries if those are invalid ones" in {
+    "return empty competitive entries if those are deleted" in {
       val labwork1 = populateLabwork
       val labwork2 = populateLabwork
       populateScheduleEntry(labwork1.id)
       val scheduleEntries = populateScheduleEntry(labwork2.id)
 
       val result = for {
-        _     <- dao.invalidate(scheduleEntries.id)
+        _     <- dao.delete(scheduleEntries.id)
         comps <- dao.rivalsOf(labwork1.id, sameSemesterIndex = true)
       } yield comps
 
@@ -110,7 +109,7 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       val comp2 = List(populateScheduleEntry(labwork3.id))
 
       val result = for {
-        _     <- labworkDao.invalidate(labwork2)
+        _     <- labworkDao.delete(labwork2)
         comps <- dao.rivalsOf(labwork1.id, sameSemesterIndex = true)
       } yield comps
 
@@ -137,7 +136,6 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       val labwork4 = labwork1.copy(
         id = UUID.randomUUID,
         course = course3.id,
-        invalidated = Some(new Timestamp(0))
       )
 
       runAsyncSequence(
@@ -152,6 +150,7 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       populateScheduleEntry(labwork2.id)
       val comp = List(populateScheduleEntry(labwork3.id))
       populateScheduleEntry(labwork4.id)
+      runAsyncSequence(TableQuery[LabworkTable].filter(_.id === labwork4.id).delete)
 
       val result = dao.rivalsOf(labwork1.id, sameSemesterIndex = true)
 
@@ -181,7 +180,6 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       val labwork4 = labwork1.copy(
         id = UUID.randomUUID,
         course = course3.id,
-        invalidated = Some(new Timestamp(0))
       )
       val labwork5 = labwork1.copy(id = UUID.randomUUID, course = course4.id)
 
@@ -199,6 +197,7 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       val comp1 = List(populateScheduleEntry(labwork2.id))
       val comp2 = List(populateScheduleEntry(labwork3.id))
       populateScheduleEntry(labwork4.id)
+      runAsyncSequence(TableQuery[LabworkTable].filter(_.id === labwork4.id).delete)
       val comp3 = List(populateScheduleEntry(labwork5.id))
 
       val result = dao.rivalsOf(labwork1.id, sameSemesterIndex = false)

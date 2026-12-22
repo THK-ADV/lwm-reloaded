@@ -21,7 +21,7 @@ class ReportCardEntryTypeTable(tag: Tag)
 
   def reportCardEntryFk = foreignKey("REPORT_CARD_ENTRY_fkey", reportCardEntry, TableQuery[ReportCardEntryTable])(_.id)
 
-  override def * = (reportCardEntry, entryType, bool, int, lastModified, invalidated, id).mapTo[ReportCardEntryTypeDb]
+  override def * = (reportCardEntry, entryType, bool, int, lastModified, id).mapTo[ReportCardEntryTypeDb]
 }
 
 case class ReportCardEntryTypeDb(
@@ -30,7 +30,6 @@ case class ReportCardEntryTypeDb(
     bool: Option[Boolean] = None,
     int: Int = 0,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
 
@@ -38,7 +37,7 @@ case class ReportCardEntryTypeDb(
 
   override def equals(obj: Any) =
     obj match {
-      case ReportCardEntryTypeDb(e, t, _bool, _int, _, _, i) =>
+      case ReportCardEntryTypeDb(e, t, _bool, _int, _, i) =>
         e == reportCardEntry &&
         t == entryType &&
         _bool == bool &&

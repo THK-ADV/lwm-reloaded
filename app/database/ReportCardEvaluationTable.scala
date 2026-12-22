@@ -19,7 +19,7 @@ class ReportCardEvaluationTable(tag: Tag)
     with EntryTypeLikeTable {
   protected override def userColumnName: String = "STUDENT"
 
-  override def * = (user, labwork, label, bool, int, lastModified, invalidated, id).mapTo[ReportCardEvaluationDb]
+  override def * = (user, labwork, label, bool, int, lastModified, id).mapTo[ReportCardEvaluationDb]
 }
 
 case class ReportCardEvaluationDb(
@@ -29,7 +29,6 @@ case class ReportCardEvaluationDb(
     bool: Boolean,
     int: Int,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   override def toUniqueEntity: ReportCardEvaluation =

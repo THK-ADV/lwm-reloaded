@@ -70,13 +70,13 @@ final class StudentQueryEngine @Inject() (
 
   private def semester(semesterId: UUID): UserTable => Rep[Boolean] =
     table => {
-      val q = labworkApplicationDao.filterValidOnly(_.inSemester(semesterId)).map(_.user)
+      val q = labworkApplicationDao.rows.filter(_.inSemester(semesterId)).map(_.user)
       table.id.in(q)
     }
 
   private def course(courseId: UUID): UserTable => Rep[Boolean] =
     table => {
-      val q = labworkApplicationDao.filterValidOnly(_.memberOfCourse(courseId)).map(_.user)
+      val q = labworkApplicationDao.rows.filter(_.memberOfCourse(courseId)).map(_.user)
       table.id.in(q)
     }
 
@@ -85,7 +85,7 @@ final class StudentQueryEngine @Inject() (
 
   private def labwork(labworkId: UUID): UserTable => Rep[Boolean] =
     user => {
-      val q = labworkApplicationDao.filterValidOnly(_.labwork === labworkId).map(_.user)
+      val q = labworkApplicationDao.rows.filter(_.labwork === labworkId).map(_.user)
       user.id.in(q)
     }
 
@@ -97,9 +97,9 @@ final class StudentQueryEngine @Inject() (
         case (acc, Context.Labwork(id))  => table => acc(table) && table.labwork === id
       }
 
-      val q = reportCardEntryDao
-        .filterValidOnly(t => inContext(t) && t.label === label)
-        .joinLeft(TableQuery[ReportCardEntryTypeTable].filter(_.isValid))
+      val q = reportCardEntryDao.rows
+        .filter(t => inContext(t) && t.label === label)
+        .joinLeft(TableQuery[ReportCardEntryTypeTable])
         .on(_.id === _.reportCardEntry)
         .filter(t =>
           t._2

@@ -102,9 +102,19 @@ final class WriteSpec extends PostgresDbSpec {
       async(lappDao.preferences(lab.id))(_.map(_._1).toSet shouldBe Set(origin.id, drop.id))
     }
 
-    "include cards appended just before invalidation" in {
+    "reject a reset that waited behind a committed evaluation" in {
+      val result = ReportCardEvaluationDb(students.head.id, lab.id, "Testat", true, 1)
+      runAsyncSequence(cardDao.createQuery(card(0)))
+      val pending = LabworkScope.lock(lab.course, lab.id).andThen(evaluationDao.tableQuery += result)
+      async(afterLock(pending)(scheduleDao.deleteSchedule(lab.course, lab.id, true)).failed)(
+        _.getMessage should include("Prüfungsergebnisse")
+      )
+      async(storedCards)(_.size shouldBe 1)
+    }
+
+    "include cards appended just before deletion" in {
       val appended = LabworkScope.lock(lab.course, lab.id).andThen(cardDao.createQuery(card(1)))
-      async(afterLock(appended)(cardDao.invalidateOf(lab.course, lab.id)))(_ shouldBe 1)
+      async(afterLock(appended)(scheduleDao.deleteSchedule(lab.course, lab.id, true)))(_ shouldBe 0)
       async(storedCards)(_ shouldBe empty)
       async(numberOfTypes)(_ shouldBe 0)
     }
@@ -112,10 +122,10 @@ final class WriteSpec extends PostgresDbSpec {
     "retain the applicant check when another transaction changes ownership" in {
       val app = LabworkApplicationDb(lab.id, students.head.id, Set.empty)
       runAsyncSequence(lappDao.createQuery(app))
-      val row      = lappDao.filterValidOnly(_.id === app.id)
+      val row      = lappDao.rows.filter(_.id === app.id)
       val transfer = row.map(_.user).update(students(1).id)
       val removed  = afterLock(transfer) {
-        lappDao.transaction(lappDao.invalidateSingleQuery(row.filter(_.user === app.applicant)))
+        lappDao.transaction(lappDao.deleteSingleQuery(row.filter(_.user === app.applicant)))
       }
       async(removed.failed)(_ shouldBe NoEntityFound)
       runAsync(row.map(_.user).result)(_ shouldBe Seq(students(1).id))
@@ -153,12 +163,12 @@ final class WriteSpec extends PostgresDbSpec {
       async(storedCards)(_ shouldBe empty)
     }
 
-    "ignore invalidated entities" in {
+    "ignore deleted entities" in {
       val (before, after) = (card(0), card(0))
 
       async(for {
         _ <- cardDao.create(before)
-        _ <- cardDao.invalidate(before.id)
+        _ <- cardDao.delete(before.id)
         _ <- cardDao.createMany(List(after))
         s <- storedCards
       } yield s)(_ shouldBe Set(after))
@@ -211,14 +221,14 @@ final class WriteSpec extends PostgresDbSpec {
     }
   }
 
-  "Invalidating an entity" should {
+  "Deleting an entity" should {
     "return it as it was, and remove its related rows" in {
       val cards = List(card(0), card(1))
 
       async(for {
         _       <- cardDao.createMany(cards)
-        removed <- cardDao.invalidate(cards.head.id)
-        again   <- cardDao.invalidate(cards.head.id).failed
+        removed <- cardDao.delete(cards.head.id)
+        again   <- cardDao.delete(cards.head.id).failed
         left    <- storedCards
         types   <- numberOfTypes
       } yield (removed, again, left, types))(
@@ -248,7 +258,7 @@ final class WriteSpec extends PostgresDbSpec {
 
       async(for {
         _ <- groupDao.createMany(List(a, b))
-        _ <- groupDao.invalidate(b.id)
+        _ <- groupDao.delete(b.id)
       } yield ())(_ => ())
 
       val otherKey = a.copy(label = "c", members = Set.empty)
@@ -277,12 +287,13 @@ final class WriteSpec extends PostgresDbSpec {
   }
 
   "Reading a single entity" should {
-    "not be distracted by an invalid one" in {
-      val old     = DegreeDb("old", "unique").copy(invalidated = Some(longAgo))
+    "not be distracted by a deleted one" in {
+      val old     = DegreeDb("old", "unique")
       val current = DegreeDb("current", "unique")
 
       async(for {
         _      <- degreeDao.db.run(degreeDao.tableQuery ++= List(old, current))
+        _      <- degreeDao.delete(old.id)
         degree <- degreeDao.getSingleWhere(_.abbreviation === "unique")
       } yield degree)(_.value shouldBe current.toUniqueEntity)
     }

@@ -115,9 +115,9 @@ class AnnotationController @Inject() (
       ifInCourse(course, id, request.currentUser)(update(id, NonSecureBlock)(request))
     }
 
-  def invalidateFrom(course: String, id: String) =
+  def deleteFrom(course: String, id: String) =
     restrictedContext(course)(Delete).asyncAction { request =>
-      ifInCourse(course, id, request.currentUser)(invalidate(id, NonSecureBlock)(request))
+      ifInCourse(course, id, request.currentUser)(delete(id, NonSecureBlock)(request))
     }
 
   private def ifInCourse(course: String, id: String, current: Option[CurrentUser])(result: => Future[Result]) =

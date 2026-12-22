@@ -20,7 +20,7 @@ class LabworkApplicationDaoSpec
 
     "successfully return friends of applicant" in {
       val withFriends = for {
-        withFriends <- db.run(dao.filterValidOnly(l => l.friends.exists).take(5).result)
+        withFriends <- db.run(dao.rows.filter(l => l.friends.exists).take(5).result)
         res         <- db.run(DBIO.sequence(withFriends.map(f => dao.friendsOf(f.applicant, f.labwork).result)))
       } yield res
 
@@ -33,7 +33,7 @@ class LabworkApplicationDaoSpec
       }
 
       val withOutFriends = for {
-        withFriends <- db.run(dao.filterValidOnly(l => !l.friends.exists).take(5).result)
+        withFriends <- db.run(dao.rows.filter(l => !l.friends.exists).take(5).result)
         res         <- db.run(DBIO.sequence(withFriends.map(f => dao.friendsOf(f.applicant, f.labwork).result)))
       } yield res
 

@@ -19,7 +19,7 @@ class CourseTable(tag: Tag)
   def semesterIndex = column[Int]("SEMESTER_INDEX")
 
   override def * =
-    (label, description, abbreviation, user, semesterIndex, lastModified, invalidated, id).mapTo[CourseDb]
+    (label, description, abbreviation, user, semesterIndex, lastModified, id).mapTo[CourseDb]
 
   protected override def userColumnName: String = "LECTURER"
 }
@@ -31,7 +31,6 @@ case class CourseDb(
     lecturer: UUID,
     semesterIndex: Int,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
-    invalidated: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbEntity {
   override def toUniqueEntity: Course = Course(label, description, abbreviation, lecturer, semesterIndex, id)

@@ -289,28 +289,26 @@ object EndpointBenchmark {
     implicit val setUuid: SetParameter[UUID] = SetParameter(using (id, p) => p.setObject(id, java.sql.Types.OTHER))
 
     val valid =
-      sql"""select s."ID" from "SEMESTERS" s where current_date between s."START" and s."END" and s."INVALIDATED" is null"""
+      sql"""select s."ID" from "SEMESTERS" s where current_date between s."START" and s."END""""
     val query = for {
       semester <- valid.as[UUID].head
       admin    <- sql"""select u."STATUS" || ':' || u."CAMPUS_ID" from "AUTHORITIES" a join "USERS" u on u."ID" = a."USER"
-                        join "ROLES" r on r."ID" = a."ROLE" where r."LABEL" = 'Administrator' and a."INVALIDATED" is null
-                        and u."CAMPUS_ID" not in ('', '???') and u."INVALIDATED" is null
+                        join "ROLES" r on r."ID" = a."ROLE" where r."LABEL" = 'Administrator'
+                        and u."CAMPUS_ID" not in ('', '???') and u."DISABLED_AT" is null
                         order by 1 limit 1""".as[String].head
       (labwork, course, labSemester, degree) <-
         sql"""select l."ID", l."COURSE", l."SEMESTER", l."DEGREE" from "LABWORK" l
-              join "REPORT_CARD_ENTRY" r on r."LABWORK" = l."ID" and r."INVALIDATED" is null
-              where l."INVALIDATED" is null
-              and exists (select from "SCHEDULE_ENTRY" s where s."LABWORK" = l."ID" and s."INVALIDATED" is null)
+              join "REPORT_CARD_ENTRY" r on r."LABWORK" = l."ID"
+              where exists (select from "SCHEDULE_ENTRY" s where s."LABWORK" = l."ID")
               and exists (select from "REPORT_CARD_EVALUATION" e where e."LABWORK" = l."ID")
-              and exists (select from "REPORT_CARD_EVALUATION_PATTERN" p where p."LABWORK" = l."ID" and p."INVALIDATED" is null)
+              and exists (select from "REPORT_CARD_EVALUATION_PATTERN" p where p."LABWORK" = l."ID")
               group by l."ID" order by (l."SEMESTER" = $semester) desc, count(*) desc, 1 limit 1"""
           .as[(UUID, UUID, UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r), uuid(r), uuid(r))))
           .head
       (bigLabwork, bigCourse) <-
         sql"""select l."ID", l."COURSE" from "LABWORK" l
-              join "REPORT_CARD_ENTRY" r on r."LABWORK" = l."ID" and r."INVALIDATED" is null
-              where l."INVALIDATED" is null
-              and exists (select from "SCHEDULE_ENTRY" s where s."LABWORK" = l."ID" and s."INVALIDATED" is null)
+              join "REPORT_CARD_ENTRY" r on r."LABWORK" = l."ID"
+              where exists (select from "SCHEDULE_ENTRY" s where s."LABWORK" = l."ID")
               group by l."ID" order by count(*) desc, 1 limit 1"""
           .as[(UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r))))
           .head
@@ -319,42 +317,42 @@ object EndpointBenchmark {
               join "GROUP_MEMBERSHIP" m on m."GROUP" = s."GROUP"
               join "REPORT_CARD_ENTRY" r on r."STUDENT" = m."STUDENT" and r."LABWORK" = s."LABWORK"
               and (r."DATE", r."START", r."END", r."ROOM") = (s."DATE", s."START", s."END", s."ROOM")
-              where s."INVALIDATED" is null and r."INVALIDATED" is null
               group by 1, 2 order by count(*) desc, 1 limit 1"""
           .as[(UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r))))
           .head
       student <- sql"""select u."ID"::text, u."STATUS" || ':' || u."CAMPUS_ID" from "USERS" u
-                       join "REPORT_CARD_ENTRY" r on r."STUDENT" = u."ID" and r."INVALIDATED" is null
+                       join "REPORT_CARD_ENTRY" r on r."STUDENT" = u."ID"
                        join "LABWORK" l on l."ID" = r."LABWORK" and l."SEMESTER" = $semester
-                       where u."STATUS" = 'student' and u."CAMPUS_ID" not in ('', '???') and u."INVALIDATED" is null
+                       where u."STATUS" = 'student' and u."CAMPUS_ID" not in ('', '???') and u."DISABLED_AT" is null
                        group by u."ID" order by count(*) desc, 1 limit 1"""
         .as[(String, String)]
         .head
       studentLabwork <- sql"""select "LABWORK" from "REPORT_CARD_ENTRY" r join "LABWORK" l on l."ID" = r."LABWORK"
                               where "STUDENT" = ${student._1}::text::uuid and l."SEMESTER" = $semester
-                              and r."INVALIDATED" is null group by 1 order by count(*) desc, 1 limit 1""".as[UUID].head
-      veteran <- sql"""select "STUDENT" from "REPORT_CARD_ENTRY" where "INVALIDATED" is null
+                              group by 1 order by count(*) desc, 1 limit 1""".as[UUID].head
+      veteran <- sql"""select "STUDENT" from "REPORT_CARD_ENTRY"
                        group by 1 order by count(*) desc, 1 limit 1""".as[UUID].head
       employee <-
-        sql"""select u."STATUS" || ':' || u."CAMPUS_ID" from "USERS" u join "AUTHORITIES" a on a."USER" = u."ID" and a."INVALIDATED" is null
-                        join "SCHEDULE_ENTRY" s on s."INVALIDATED" is null
+        sql"""select u."STATUS" || ':' || u."CAMPUS_ID" from "USERS" u join "AUTHORITIES" a on a."USER" = u."ID"
+                        cross join "SCHEDULE_ENTRY" s
                         join "LABWORK" l on l."ID" = s."LABWORK" and l."COURSE" = a."COURSE"
                         and l."SEMESTER" = $semester
-                        where u."STATUS" <> 'student' and u."CAMPUS_ID" not in ('', '???') and u."INVALIDATED" is null
+                        where u."STATUS" <> 'student' and u."CAMPUS_ID" not in ('', '???') and u."DISABLED_AT" is null
                         group by 1 order by count(*) desc, 1 limit 1""".as[String].head
       entryType <- sql"""select t."ID", t."ENTRY_TYPE", l."COURSE" from "REPORT_CARD_ENTRY_TYPE" t
                          join "REPORT_CARD_ENTRY" r on r."ID" = t."REPORT_CARD_ENTRY"
                          join "LABWORK" l on l."ID" = r."LABWORK"
-                         where r."LABWORK" = $bigLabwork and t."INVALIDATED" is null order by 1 limit 1"""
+                         where r."LABWORK" = $bigLabwork order by 1 limit 1"""
         .as[(UUID, String, UUID)](using GetResult(using r => (uuid(r), r.nextString(), uuid(r))))
         .head
       people <- sql"""select "LASTNAME" || ',' || "FIRSTNAME", "CAMPUS_ID" from "USERS" where "STATUS" = 'student'
-                      and "CAMPUS_ID" not in ('', '???') and "INVALIDATED" is null
+                      and "CAMPUS_ID" not in ('', '???') and "DISABLED_AT" is null
                       order by "ID" limit 500""".as[(String, String)]
       (plannedLabwork, plannedCourse) <-
         sql"""select l."ID", l."COURSE" from "LABWORK" l join "SCHEDULE_ENTRY" s on s."LABWORK" = l."ID"
-              where s."INVALIDATED" is null and l."INVALIDATED" is null
-              and l."ID" <> $labwork and l."ID" <> $bigLabwork
+              where l."ID" <> $labwork and l."ID" <> $bigLabwork
+              and not exists (select from "REPORT_CARD_EVALUATION" e where e."LABWORK" = l."ID")
+              and exists (select from "ASSIGNMENT_ENTRY" a where a."LABWORK" = l."ID")
               and l."ID" <> (select "LABWORK" from "SCHEDULE_ENTRY" where "ID" = $scheduleEntry)
               group by l."ID" order by count(*) desc, 1 limit 1"""
           .as[(UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r))))
@@ -362,13 +360,13 @@ object EndpointBenchmark {
       plannedGroups <-
         sql"""select g."ID", g."LABEL", (select string_agg("STUDENT"::text, ',') from "GROUP_MEMBERSHIP" m
                              where m."GROUP" = g."ID") from "GROUP" g
-                             where g."LABWORK" = $plannedLabwork and g."INVALIDATED" is null"""
+                             where g."LABWORK" = $plannedLabwork"""
           .as[(UUID, String, String)](using GetResult(using r => (uuid(r), r.nextString(), r.nextString())))
       plannedEntries <-
         sql"""select s."DATE"::text, s."START"::text, s."END"::text, s."ROOM", s."GROUP",
               (select string_agg("SUPERVISOR"::text, ',') from "SCHEDULE_ENTRY_SUPERVISOR" v
               where v."SCHEDULE_ENTRY" = s."ID") from "SCHEDULE_ENTRY" s
-              where s."LABWORK" = $plannedLabwork and s."INVALIDATED" is null"""
+              where s."LABWORK" = $plannedLabwork"""
           .as[(String, String, String, UUID, UUID, Option[String])](
             using GetResult(
               using r => (r.nextString(), r.nextString(), r.nextString(), uuid(r), uuid(r), r.nextStringOption())
@@ -377,9 +375,9 @@ object EndpointBenchmark {
       (moved, srcGroup, destGroup) <-
         sql"""with cards as (
                 select m."GROUP", m."STUDENT", count(r."ID") n from "GROUP_MEMBERSHIP" m
-                join "GROUP" g on g."ID" = m."GROUP" and g."LABWORK" = $labwork and g."INVALIDATED" is null
+                join "GROUP" g on g."ID" = m."GROUP" and g."LABWORK" = $labwork
                 left join "REPORT_CARD_ENTRY" r on r."STUDENT" = m."STUDENT" and r."LABWORK" = g."LABWORK"
-                and r."INVALIDATED" is null and r."ASSIGNMENT_INDEX" >= 0 group by 1, 2
+                and r."ASSIGNMENT_INDEX" >= 0 group by 1, 2
               ), even as (
                 select "GROUP", min(n) n, min("STUDENT"::text) student from cards
                 group by 1 having min(n) = max(n) and count(*) > 2
@@ -396,26 +394,38 @@ object EndpointBenchmark {
       (application, applicant, friends) <-
         sql"""select a."ID", a."APPLICANT", string_agg(f."FRIEND"::text, ',') from "LABWORKAPPLICATIONS" a
               join "LABWORKAPPLICATION_FRIEND" f on f."LABWORKAPPLICATION" = a."ID"
-              where a."LABWORK" = $bigLabwork and a."INVALIDATED" is null
+              where a."LABWORK" = $bigLabwork
               group by 1 order by count(*) desc, 1 limit 1"""
           .as[(UUID, UUID, String)](using GetResult(using r => (uuid(r), uuid(r), r.nextString())))
           .head
       (upcomingCourse, upcomingSemester) <-
         sql"""select l."COURSE", l."SEMESTER" from "REPORT_CARD_ENTRY" r join "LABWORK" l on l."ID" = r."LABWORK"
-              where r."INVALIDATED" is null group by 1, 2
+               group by 1, 2
               order by count(*) filter (where r."DATE" >= current_date) desc, count(*) desc, 1 limit 1"""
           .as[(UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r))))
           .head
       (annotated, annotatedCourse) <-
         sql"""select r."ID", l."COURSE" from "ANNOTATIONS" a join "REPORT_CARD_ENTRY" r on r."ID" = a."REPORT_CARD_ENTRY"
-              join "LABWORK" l on l."ID" = r."LABWORK" where a."INVALIDATED" is null and r."INVALIDATED" is null
+              join "LABWORK" l on l."ID" = r."LABWORK"
               group by 1, 2 order by count(*) desc, 1 limit 1"""
           .as[(UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r))))
           .head
       bigStudents <- sql"""select distinct "STUDENT" from "REPORT_CARD_ENTRY"
-                           where "LABWORK" = $bigLabwork and "INVALIDATED" is null""".as[UUID]
-      assignment <- sql"""select "ID" from "ASSIGNMENT_ENTRY" where "LABWORK" = $bigLabwork and "INVALIDATED" is null
+                           where "LABWORK" = $bigLabwork""".as[UUID]
+      assignment <- sql"""select "ID" from "ASSIGNMENT_ENTRY" where "LABWORK" = $bigLabwork
                           order by "INDEX" limit 1""".as[UUID].head
+      (table, tableCourse, tableBody) <-
+        sql"""select t."ID", l."COURSE", json_build_object('labwork', l."ID", 'start', t."START",
+                'localBlacklist', array(select "BLACKLIST" from "TIMETABLE_BLACKLIST" where "TIMETABLE" = t."ID"),
+                'entries', (select json_agg(json_build_object('room', e."ROOM", 'dayIndex', e."DAY_INDEX",
+                  'start', e."START", 'end', e."END", 'supervisor', array(
+                    select "SUPERVISOR" from "TIMETABLE_ENTRY_SUPERVISOR" where "TIMETABLE_ENTRY" = e."ID"
+                  ))) from "TIMETABLE_ENTRY" e where e."TIMETABLE" = t."ID"))::text
+              from "TIMETABLE" t join "LABWORK" l on l."ID" = t."LABWORK"
+              where exists (select from "TIMETABLE_ENTRY" e where e."TIMETABLE" = t."ID")
+              order by (select count(*) from "TIMETABLE_BLACKLIST" b where b."TIMETABLE" = t."ID") desc, 1 limit 1"""
+          .as[(UUID, UUID, JsValue)](using GetResult(using r => (uuid(r), uuid(r), Json.parse(r.nextString()))))
+          .head
     } yield {
       def get(uris: String*)    = uris.map((GET, _, None))
       def lab(c: UUID, l: UUID) = s"/courses/$c/labworks/$l"
@@ -439,7 +449,7 @@ object EndpointBenchmark {
             )
         }
         Seq(
-          (DELETE, s"${lab(plannedCourse, plannedLabwork)}/scheduleEntries", None),
+          (DELETE, s"${lab(plannedCourse, plannedLabwork)}/scheduleEntries?includeReportCards=true", None),
           (
             POST,
             s"/courses/$plannedCourse/scheduleEntries",
@@ -447,6 +457,9 @@ object EndpointBenchmark {
           )
         )
       }
+
+      def recreateCards(): Seq[Call] =
+        recreateSchedule() :+ (POST, s"${lab(plannedCourse, plannedLabwork)}/reportCardEntries", Some(Json.obj()))
 
       Seq(
         Scenario("student dashboard", student._2, get("/dashboard")),
@@ -620,14 +633,8 @@ object EndpointBenchmark {
           admin,
           Seq((POST, s"${lab(course, labwork)}/reportCardEvaluations", Some(Json.obj())))
         ),
-        Scenario(
-          "recreate report cards",
-          admin,
-          Seq(
-            (DELETE, s"${lab(course, labwork)}/reportCardEntries", None),
-            (POST, s"${lab(course, labwork)}/reportCardEntries", Some(Json.obj()))
-          )
-        )
+        Scenario("recreate schedule and cards", admin, recreateCards(), Some(() => recreateCards())),
+        Scenario("save timetable", admin, Seq((PUT, s"/courses/$tableCourse/timetables/$table", Some(tableBody))))
       )
     }
     db.run(query)

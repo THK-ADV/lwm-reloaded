@@ -17,7 +17,7 @@ trait Updated[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] {
   final def update(entity: DbModel): Future[DbModel] = db.run(updateQuery(entity))
 
   final def updateQuery(entity: DbModel): DBIOAction[DbModel, NoStream, Effect.All] = {
-    val row = filterValidOnly(_.id === entity.id)
+    val row = rows.filter(_.id === entity.id)
 
     (for {
       existing <- row.forUpdate.result.headOption

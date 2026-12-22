@@ -27,7 +27,7 @@ object AnnotationDao {
        |    'lastModified', ${lastModified("a")}
        |  ) order by a."LAST_MODIFIED"), '[]')
        |  from "ANNOTATIONS" a join "USERS" au on au."ID" = a."AUTHOR"
-       |  where a."REPORT_CARD_ENTRY" = $reportCardEntry."ID" and a."INVALIDATED" is null)""".stripMargin
+       |  where a."REPORT_CARD_ENTRY" = $reportCardEntry."ID")""".stripMargin
 }
 
 trait AnnotationDao extends AbstractDao[AnnotationTable, AnnotationDb, AnnotationLike] {
