@@ -22,13 +22,12 @@ final class WriteSpec extends PostgresDbSpec {
   import AbstractDaoSpec._
   import profile.api._
 
-  private val cardDao       = app.injector.instanceOf(classOf[ReportCardEntryDao])
-  private val groupDao      = app.injector.instanceOf(classOf[GroupDao])
-  private val scheduleDao   = app.injector.instanceOf(classOf[ScheduleEntryDao])
-  private val lappDao       = app.injector.instanceOf(classOf[LabworkApplicationDao])
-  private val evaluationDao = app.injector.instanceOf(classOf[ReportCardEvaluationDao])
-  private val blacklistDao  = app.injector.instanceOf(classOf[BlacklistDao])
-  private val degreeDao     = app.injector.instanceOf(classOf[DegreeDao])
+  private val cardDao      = app.injector.instanceOf(classOf[ReportCardEntryDao])
+  private val groupDao     = app.injector.instanceOf(classOf[GroupDao])
+  private val scheduleDao  = app.injector.instanceOf(classOf[ScheduleEntryDao])
+  private val lappDao      = app.injector.instanceOf(classOf[LabworkApplicationDao])
+  private val blacklistDao = app.injector.instanceOf(classOf[BlacklistDao])
+  private val degreeDao    = app.injector.instanceOf(classOf[DegreeDao])
 
   private val lab     = labworks.head
   private val longAgo = Timestamp.valueOf("2020-01-01 00:00:00")
@@ -79,7 +78,7 @@ final class WriteSpec extends PostgresDbSpec {
       groupDao.tableQuery.delete,
       cardDao.entryTypeQuery.delete,
       cardDao.tableQuery.delete,
-      evaluationDao.tableQuery.delete,
+      TableQuery[ReportCardEvaluationTable].delete,
       lappDao.lappFriendQuery.delete,
       lappDao.tableQuery.delete,
       blacklistDao.tableQuery.delete
@@ -103,9 +102,9 @@ final class WriteSpec extends PostgresDbSpec {
     }
 
     "reject a reset that waited behind a committed evaluation" in {
-      val result = ReportCardEvaluationDb(students.head.id, lab.id, "Testat", true, 1)
+      val result = ReportCardEvaluationDb(students.head.id, lab.id, passed = true)
       runAsyncSequence(cardDao.createQuery(card(0)))
-      val pending = LabworkScope.lock(lab.course, lab.id).andThen(evaluationDao.tableQuery += result)
+      val pending = LabworkScope.lock(lab.course, lab.id).andThen(TableQuery[ReportCardEvaluationTable] += result)
       async(afterLock(pending)(scheduleDao.deleteSchedule(lab.course, lab.id, true)).failed)(
         _.getMessage should include("Prüfungsergebnisse")
       )

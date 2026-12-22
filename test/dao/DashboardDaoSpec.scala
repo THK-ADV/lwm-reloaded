@@ -109,9 +109,6 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
 
   private val application = LabworkApplicationDb(open.id, student.id, Set(friend.id), stamp)
 
-  private def evaluation(labwork: LabworkDb, label: String, bool: Boolean, int: Int) =
-    ReportCardEvaluationDb(student.id, labwork.id, label, bool, int)
-
   private def dashboard(user: UserDb, ownEntriesOnly: Boolean = true)(assert: JsValue => Unit): Unit =
     async(dao.dashboard(user.id, ownEntriesOnly))(json => assert(Json.parse(json.value)))
 
@@ -186,11 +183,11 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
         )
       }
 
-    "pass a labwork only if all valid evaluations are passed and sum up the bonus" in
+    "show the results of all semesters" in
       dashboard(student) { json =>
         (json \ "evaluationResults").get shouldBe Json.arr(
-          Json.obj("course" -> "A", "semester" -> "past", "passed"    -> true, "bonus"  -> 5),
-          Json.obj("course" -> "A", "semester" -> "current", "passed" -> false, "bonus" -> 1)
+          Json.obj("course" -> "A", "semester" -> "past", "passed"    -> true),
+          Json.obj("course" -> "A", "semester" -> "current", "passed" -> false)
         )
       }
 
@@ -280,10 +277,8 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
       TableQuery[LabworkApplicationFriendTable].forceInsert(LabworkApplicationFriend(application.id, friend.id)),
       TableQuery[ReportCardEvaluationTable].forceInsertAll(
         List(
-          evaluation(published, "a", bool = true, 1),
-          evaluation(published, "b", bool = false, 0),
-          evaluation(old, "a", bool = true, 2),
-          evaluation(old, "b", bool = true, 3),
+          ReportCardEvaluationDb(student.id, published.id, passed = false),
+          ReportCardEvaluationDb(student.id, old.id, passed = true)
         )
       )
     )

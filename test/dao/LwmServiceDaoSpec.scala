@@ -193,24 +193,22 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       groupsOf(student, labwork.id)(_ shouldBe Seq(group.id))
     }
 
-    "replace the evaluations of a student and take the membership" in {
+    "decide on a student explicitly and take the membership" in {
       val labwork = labworks.head
       val groups  = createGroups
       val group   = groups.find(_.labwork == labwork.id).get
       val student = group.members.head
-      val old     = ReportCardEvaluationDb(student, labwork.id, "old", true, 0)
+      val old     = ReportCardEvaluationDb(student, labwork.id, passed = true)
 
       async(groupDap.createMany(groups))(_ => ())
       runAsyncSequence(TableQuery[ReportCardEvaluationTable].forceInsert(old))
 
-      async(dao.evaluateExplicit(labwork.course, student, labwork.id, group.id, ExplicitEvaluationType.Fire)) { size =>
-        runAsync(
-          TableQuery[ReportCardEvaluationTable].filter(e => e.user === student && e.labwork === labwork.id).result
-        ) { evaluations =>
-          evaluations.size shouldBe size
-          evaluations.map(_.label) should not contain "old"
-        }
-      }
+      async(dao.evaluateExplicit(labwork.course, student, labwork.id, group.id, ExplicitEvaluationType.Fire))(
+        _ shouldBe 1
+      )
+      runAsync(
+        TableQuery[ReportCardEvaluationTable].filter(e => e.user === student && e.labwork === labwork.id).result
+      )(_.map(e => (e.passed, e.explicit)) shouldBe Seq((false, true)))
       groupsOf(student, labwork.id)(_ shouldBe empty)
     }
 
@@ -252,13 +250,13 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       async(reportCardEntryDao.createMany(reportCardEntries))(_ => ())
       async(labworkApplicationDao.create(application))(_ => ())
 
-      val result = ReportCardEvaluationDb(student.id, labwork.id, "Testat", true, 1)
+      val result = ReportCardEvaluationDb(student.id, labwork.id, passed = true)
       runAsyncSequence(TableQuery[ReportCardEvaluationTable] += result)
       async(dao.removeStudentFromGroup(labwork.course, student.id, labwork.id, group.id).failed)(
         _.getMessage should include("Prüfungsergebnisse")
       )
       groupsOf(student.id, labwork.id)(_ shouldBe Seq(group.id))
-      runAsyncSequence(TableQuery[ReportCardEvaluationTable].filter(_.id === result.id).delete)
+      runAsyncSequence(TableQuery[ReportCardEvaluationTable].filter(_.user === student.id).delete)
       async(dao.removeStudentFromGroup(labwork.course, student.id, labwork.id, group.id))(_ shouldBe 4)
 
       async(labworkApplicationDao.getSingle(application.id))(
@@ -516,7 +514,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       val dropped      = LabworkApplicationDb(lab, drop.id, Set(origin.id, friend.id))
       val friendOfBoth = LabworkApplicationDb(lab, friend.id, Set(origin.id, drop.id))
       val card         = createReportCardEntries(List(own)).find(_.student == drop.id).get
-      val eval         = ReportCardEvaluationDb(drop.id, lab, "Testat", bool = true, 0)
+      val passedOn     = java.sql.Timestamp.valueOf("2020-01-01 12:30:00")
+      val eval         = ReportCardEvaluationDb(drop.id, lab, passed = true, explicit = true, passedOn)
 
       runAsyncSequence(
         TableQuery[UserTable].forceInsertAll(List(origin, drop, friend)),
@@ -554,6 +553,9 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       runAsync(membersOf(shared))(_ shouldBe Seq(origin.id))
       runAsync(membersOf(own))(_ should contain theSameElementsAs Seq(origin.id, friend.id))
       runAsync(TableQuery[ReportCardEntryTable].filter(_.id === card.id).map(_.user).result)(_ shouldBe Seq(origin.id))
+      runAsync(TableQuery[ReportCardEvaluationTable].filter(_.user === origin.id).result)(
+        _ shouldBe Seq(eval.copy(student = origin.id))
+      )
       runAsync(TableQuery[UserTable].filter(_.id === drop.id).exists.result)(_ shouldBe false)
     }
 
@@ -618,10 +620,10 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         TableQuery[ReportCardEntryTable].forceInsertAll(cards),
         TableQuery[ReportCardEntryTable].filter(_.id.inSet(cards.map(_.id))).delete
       )
-      val evaluations = both.map(u => ReportCardEvaluationDb(u.id, lab.id, "Testat", bool = true, 0))
+      val evaluations = both.map(u => ReportCardEvaluationDb(u.id, lab.id, passed = true))
       refused(
         TableQuery[ReportCardEvaluationTable].forceInsertAll(evaluations),
-        TableQuery[ReportCardEvaluationTable].filter(_.id.inSet(evaluations.map(_.id))).delete
+        TableQuery[ReportCardEvaluationTable].filter(_.user.inSet(both.map(_.id))).delete
       )
       val groups = both.map(u => GroupDb(u.campusId, lab.id, Set(u.id)))
       refused(

@@ -13,7 +13,6 @@ import dao.helper.TableFilter
 import database._
 import database.helper.UserStatus
 import models._
-import service.ReportCardEvaluationService
 import slick.jdbc.PostgresProfile.api._
 
 trait LwmServiceDao extends Core {
@@ -33,7 +32,7 @@ trait LwmServiceDao extends Core {
    */
   def moveStudentToGroup(course: UUID, student: UUID, labwork: UUID, srcGroup: UUID, destGroup: UUID): Future[Int]
 
-  /** Replaces the evaluations of a student and takes the membership. Returns the number of evaluations. */
+  /** Decides on a student explicitly and takes the membership. Returns the number of evaluations. */
   def evaluateExplicit(
       course: UUID,
       student: UUID,
@@ -56,7 +55,6 @@ final class LwmServiceDaoImpl @Inject() (
     val groupDao: GroupDao,
     val reportCardEntryDao: ReportCardEntryDao,
     val userDao: UserDao,
-    val reportCardEvaluationDao: ReportCardEvaluationDao,
     implicit val ctx: ExecutionContext
 ) extends LwmServiceDao {
 
@@ -131,20 +129,11 @@ final class LwmServiceDaoImpl @Inject() (
       labwork: UUID,
       group: UUID,
       kind: ExplicitEvaluationType
-  ): Future[Int] = {
-    val evaluations = kind match {
-      case ExplicitEvaluationType.FastForward => ReportCardEvaluationService.fastForwardStudent(student, labwork)
-      case ExplicitEvaluationType.Fire        => ReportCardEvaluationService.fireStudent(student, labwork)
-    }
-    val replaced = reportCardEvaluationDao.tableQuery
-      .filter(e => e.labwork === labwork && e.user === student)
-
+  ): Future[Int] =
     changeGroups(course, labwork, group)(for {
-      _ <- replaced.delete
-      _ <- reportCardEvaluationDao.tableQuery ++= evaluations
-      _ <- leave(student, group)
-    } yield evaluations.size)
-  }
+      evaluations <- ReportCardEvaluationDao.decision(labwork, student, kind == ExplicitEvaluationType.FastForward)
+      _           <- leave(student, group)
+    } yield evaluations)
 
   private def changeGroups[A](course: UUID, labwork: UUID, groups: UUID*)(action: DBIO[A]): Future[A] =
     db.run((for {
@@ -324,9 +313,8 @@ final class LwmServiceDaoImpl @Inject() (
         cards <- sqlu"""
           update "REPORT_CARD_ENTRY" set "STUDENT" = $origin, "LAST_MODIFIED" = localtimestamp
           where "STUDENT" = $drop"""
-        evals <- sqlu"""
-          update "REPORT_CARD_EVALUATION" set "STUDENT" = $origin, "LAST_MODIFIED" = localtimestamp
-          where "STUDENT" = $drop"""
+        // The date of a result tells the examination office when the student passed.
+        evals <- sqlu"""update "REPORT_CARD_EVALUATION" set "STUDENT" = $origin where "STUDENT" = $drop"""
 
         auths <- sqlu"""delete from "AUTHORITIES" where "USER" = $drop"""
         users <- sqlu"""delete from "USERS" where "ID" = $drop"""

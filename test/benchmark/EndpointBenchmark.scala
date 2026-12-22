@@ -301,10 +301,13 @@ object EndpointBenchmark {
               join "REPORT_CARD_ENTRY" r on r."LABWORK" = l."ID"
               where exists (select from "SCHEDULE_ENTRY" s where s."LABWORK" = l."ID")
               and exists (select from "REPORT_CARD_EVALUATION" e where e."LABWORK" = l."ID")
-              and exists (select from "REPORT_CARD_EVALUATION_PATTERN" p where p."LABWORK" = l."ID")
+              and l."EVALUATION_RULES" <> '[]'
               group by l."ID" order by (l."SEMESTER" = $semester) desc, count(*) desc, 1 limit 1"""
           .as[(UUID, UUID, UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r), uuid(r), uuid(r))))
           .head
+      rules <- sql"""select "EVALUATION_RULES" from "LABWORK" where "ID" = $labwork""".as[String].head
+      alike <- sql"""select "ID" from "LABWORK" where "COURSE" = $course and "SEMESTER" = $labSemester
+                     and "EVALUATION_RULES" = $rules::jsonb order by 1""".as[UUID]
       (bigLabwork, bigCourse) <-
         sql"""select l."ID", l."COURSE" from "LABWORK" l
               join "REPORT_CARD_ENTRY" r on r."LABWORK" = l."ID"
@@ -312,6 +315,9 @@ object EndpointBenchmark {
               group by l."ID" order by count(*) desc, 1 limit 1"""
           .as[(UUID, UUID)](using GetResult(using r => (uuid(r), uuid(r))))
           .head
+      bigSemester <- sql"""select "SEMESTER" from "LABWORK" where "ID" = $bigLabwork""".as[UUID].head
+      together    <- sql"""select "ID" from "LABWORK" where "COURSE" = $bigCourse and "SEMESTER" = $bigSemester
+                           order by 1""".as[UUID]
       (scheduleEntry, entryCourse) <-
         sql"""select s."ID", l."COURSE" from "SCHEDULE_ENTRY" s join "LABWORK" l on l."ID" = s."LABWORK"
               join "GROUP_MEMBERSHIP" m on m."GROUP" = s."GROUP"
@@ -339,11 +345,11 @@ object EndpointBenchmark {
                         and l."SEMESTER" = $semester
                         where u."STATUS" <> 'student' and u."CAMPUS_ID" not in ('', '???') and u."DISABLED_AT" is null
                         group by 1 order by count(*) desc, 1 limit 1""".as[String].head
-      entryType <- sql"""select t."ID", t."ENTRY_TYPE", l."COURSE" from "REPORT_CARD_ENTRY_TYPE" t
+      entryType <- sql"""select t."ID", t."ENTRY_TYPE", l."COURSE", r."ASSIGNMENT_INDEX" from "REPORT_CARD_ENTRY_TYPE" t
                          join "REPORT_CARD_ENTRY" r on r."ID" = t."REPORT_CARD_ENTRY"
                          join "LABWORK" l on l."ID" = r."LABWORK"
                          where r."LABWORK" = $bigLabwork order by 1 limit 1"""
-        .as[(UUID, String, UUID)](using GetResult(using r => (uuid(r), r.nextString(), uuid(r))))
+        .as[(UUID, String, UUID, Int)](using GetResult(using r => (uuid(r), r.nextString(), uuid(r), r.nextInt())))
         .head
       people <- sql"""select "LASTNAME" || ',' || "FIRSTNAME", "CAMPUS_ID" from "USERS" where "STATUS" = 'student'
                       and "CAMPUS_ID" not in ('', '???') and "DISABLED_AT" is null
@@ -432,6 +438,20 @@ object EndpointBenchmark {
 
       def put(uri: String, fields: (String, Json.JsValueWrapper)*): Call = (PUT, uri, Some(Json.obj(fields*)))
 
+      def rulesFor(method: String, path: String, labworks: Seq[UUID]): Call = {
+        val rules = Json.arr(
+          Json.obj("entryType" -> entryType._2, "min" -> 5),
+          Json.obj("entryType" -> entryType._2, "min" -> 1, "entries" -> List(entryType._4))
+        )
+        (method, s"/courses/$bigCourse/evaluationRules$path", Some(Json.obj("labworks" -> labworks, "rules" -> rules)))
+      }
+
+      def evaluation(labworks: Seq[UUID], overwrite: Boolean = false): Call = (
+        POST,
+        s"/courses/$course/reportCardEvaluations?overwrite=$overwrite",
+        Some(Json.obj("labworks" -> labworks, "rules" -> Json.parse(rules)))
+      )
+
       def recreateSchedule(): Seq[Call] = {
         val ids    = plannedGroups.map(_._1 -> UUID.randomUUID).toMap
         val groups = plannedGroups.map {
@@ -495,6 +515,9 @@ object EndpointBenchmark {
         Scenario("labwork applications", admin, get(s"${lab(bigCourse, bigLabwork)}/labworkApplications")),
         Scenario("groups", admin, get(s"${lab(bigCourse, bigLabwork)}/groups")),
         Scenario("evaluations", admin, get(s"${lab(course, labwork)}/reportCardEvaluations")),
+        Scenario("evaluation rules", admin, get(s"/courses/$bigCourse/evaluationRules?semester=$bigSemester")),
+        Scenario("evaluation preview", admin, Seq(rulesFor(POST, "/preview", Seq(bigLabwork)))),
+        Scenario("evaluation preview, semester", admin, Seq(rulesFor(POST, "/preview", together))),
         Scenario("batch update page", admin, get(s"${lab(bigCourse, bigLabwork)}/reportCardEntries/students")),
         Scenario(
           "reschedule candidates",
@@ -546,6 +569,7 @@ object EndpointBenchmark {
         ),
         Scenario("evaluation sheet", admin, get(s"${lab(course, labwork)}/reportCardEvaluations/sheet")),
         Scenario("report card sheet", admin, get(s"${lab(bigCourse, bigLabwork)}/reportCardEntries/sheet")),
+        Scenario("report card csv", admin, get(s"${lab(bigCourse, bigLabwork)}/reportCardEntries/csv")),
         Scenario(
           "schedule preview",
           admin,
@@ -628,10 +652,18 @@ object EndpointBenchmark {
             )
           )
         ),
+        Scenario("save evaluation rules", admin, Seq(rulesFor(PUT, "", Seq(bigLabwork)))),
+        Scenario("save evaluation rules, semester", admin, Seq(rulesFor(PUT, "", together))),
+        Scenario("evaluate labwork", admin, Seq(evaluation(Seq(labwork)))),
+        Scenario("evaluate labwork, overwrite", admin, Seq(evaluation(Seq(labwork), overwrite = true))),
+        Scenario("evaluate labwork, semester", admin, Seq(evaluation(alike))),
         Scenario(
-          "evaluate labwork",
+          "decide on a student and withdraw",
           admin,
-          Seq((POST, s"${lab(course, labwork)}/reportCardEvaluations", Some(Json.obj())))
+          Seq(
+            put(s"${lab(course, labwork)}/reportCardEvaluations/$moved", "passed" -> true),
+            (DELETE, s"${lab(course, labwork)}/reportCardEvaluations/$moved", None)
+          )
         ),
         Scenario("recreate schedule and cards", admin, recreateCards(), Some(() => recreateCards())),
         Scenario("save timetable", admin, Seq((PUT, s"/courses/$tableCourse/timetables/$table", Some(tableBody))))

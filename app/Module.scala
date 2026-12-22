@@ -65,7 +65,6 @@ class Module(environment: Environment, implicit val config: Configuration) exten
     bindSingleton(classOf[ReportCardEntryDao], classOf[ReportCardEntryDaoImpl])
     bindSingleton(classOf[ReportCardEntryTypeDao], classOf[ReportCardEntryTypeDaoImpl])
     bindSingleton(classOf[ReportCardEvaluationDao], classOf[ReportCardEvaluationDaoImpl])
-    bindSingleton(classOf[ReportCardEvaluationPatternDao], classOf[ReportCardEvaluationPatternDaoImpl])
     bindSingleton(classOf[ReportCardRescheduledDao], classOf[ReportCardRescheduledDaoImpl])
     bindSingleton(classOf[ScheduleEntryDao], classOf[ScheduleEntryDaoImpl])
     bindSingleton(classOf[TimetableDao], classOf[TimetableDaoImpl])

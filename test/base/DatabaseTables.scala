@@ -33,7 +33,6 @@ trait DatabaseTables {
       TableQuery[ReportCardRescheduledTable],
       TableQuery[ReportCardEntryTypeTable],
       TableQuery[ReportCardEvaluationTable],
-      TableQuery[ReportCardEvaluationPatternTable],
       TableQuery[GroupTable],
       TableQuery[GroupMembershipTable],
       TableQuery[ScheduleEntryTable],

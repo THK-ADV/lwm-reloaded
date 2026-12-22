@@ -90,7 +90,7 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
       where a."APPLICANT" = viewer."ID" and l."SEMESTER" = viewer."SEMESTER"
     )"""
 
-  /** Published report cards with the group of the student. The latest move of an entry replaces its planned slot and room. */
+  /** Published report cards with the group of the student. */
   private val reportCards =
     s"""(
       select coalesce(json_agg(x.labwork order by x.first), '[]') from (
@@ -107,13 +107,7 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
         from "REPORT_CARD_ENTRY" e
         join "LABWORK" l on l."ID" = e."LABWORK"
         join "COURSES" c on c."ID" = l."COURSE"
-        cross join lateral (
-          select m."DATE", m."START", m."END", m."ROOM", m."LAST_MODIFIED" as since from "REPORT_CARD_RESCHEDULED" m
-          where m."REPORT_CARD_ENTRY" = e."ID"
-          union all
-          select e."DATE", e."START", e."END", e."ROOM", '-infinity'
-          order by since desc limit 1
-        ) current_slot
+        ${ReportCardEntryDao.currentSlot("e")}
         join "ROOMS" r on r."ID" = current_slot."ROOM"
         where e."STUDENT" = viewer."ID"
           and l."SEMESTER" = viewer."SEMESTER" and l."PUBLISHED"
@@ -121,20 +115,16 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
       ) x
     )"""
 
-  /** A labwork is passed if all of its evaluations are. */
   private val evaluationResults =
     """(
       select coalesce(json_agg(json_build_object(
-        'course', c."ABBREVIATION", 'semester', s."ABBREVIATION", 'passed', e.passed, 'bonus', e.bonus
+        'course', c."ABBREVIATION", 'semester', s."ABBREVIATION", 'passed', e."PASSED"
       ) order by s."START", c."ABBREVIATION"), '[]')
-      from (
-        select "LABWORK", bool_and("BOOL") as passed, sum("INT") as bonus from "REPORT_CARD_EVALUATION"
-        where "STUDENT" = viewer."ID"
-        group by "LABWORK"
-      ) e
+      from "REPORT_CARD_EVALUATION" e
       join "LABWORK" l on l."ID" = e."LABWORK"
       join "COURSES" c on c."ID" = l."COURSE"
       join "SEMESTERS" s on s."ID" = l."SEMESTER"
+      where e."STUDENT" = viewer."ID"
     )"""
 
   override def dashboard(user: UUID, ownEntriesOnly: Boolean): Future[RawJson] = {

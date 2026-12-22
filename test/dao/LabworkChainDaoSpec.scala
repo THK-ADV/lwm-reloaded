@@ -192,14 +192,8 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       )
       failing("Bitte das Löschen der Notenhefte bestätigen.")(scheduleDao.deleteSchedule(course.id, lab.id))
       val results = TableQuery[ReportCardEvaluationTable]
-      for (
-        value <- List(
-          1,
-          service.ReportCardEvaluationService.FastForwardValue,
-          service.ReportCardEvaluationService.FireValue
-        )
-      ) {
-        runAsyncSequence(results += ReportCardEvaluationDb(card.student, lab.id, "Testat", true, value))
+      for (explicit <- List(false, true)) {
+        runAsyncSequence(results += ReportCardEvaluationDb(card.student, lab.id, passed = false, explicit))
         val evaluated = "Löschen nicht möglich. Es liegen bereits Prüfungsergebnisse vor."
         failing(evaluated)(scheduleDao.deleteSchedule(course.id, lab.id, true))
         runAsyncSequence(results.delete)

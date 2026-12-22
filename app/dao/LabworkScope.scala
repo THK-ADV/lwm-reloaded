@@ -9,6 +9,7 @@ import dao.helper.NoEntityFound
 import database.helper.UserStatus.StudentStatus
 import database.LwmPostgresProfile.api._
 import slick.jdbc.GetResult
+import slick.jdbc.SQLActionBuilder
 import utils.Ops.ensure
 
 /** What sheets and mails say about a labwork. */
@@ -22,11 +23,11 @@ object LabworkScope {
   )
 
   /** Fails unless the labwork belongs to the course. */
-  def check(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] =
-    one(
-      sql"""select "ID" from "LABWORK" where "ID" = $labwork and "COURSE" = $course"""
-        .as[UUID]
-    ).map(_ => ())
+  def check(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] = check(course, Set(labwork))
+
+  /** Fails unless all labworks belong to the course. */
+  def check(course: UUID, labworks: Set[UUID])(implicit ctx: ExecutionContext): DBIO[Unit] =
+    all(labworks, sql"""select "ID" from "LABWORK" where "ID" = any(${labworks.toSeq}) and "COURSE" = $course""")
 
   /**
    * Like `check`, and holds a lock until the transaction ends, so changes to the applications, groups and schedule of a
@@ -40,6 +41,14 @@ object LabworkScope {
     """.as[Boolean]).flatMap(open => ensure(course.isDefined || open, "registration for this labwork is closed"))
 
   def lock(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] = lock(labwork, Some(course))
+
+  /** Locks several labworks of a course, always in the same order to avoid deadlocks. */
+  def lock(course: UUID, labworks: Set[UUID])(implicit ctx: ExecutionContext): DBIO[Unit] =
+    all(
+      labworks,
+      sql"""select "ID" from "LABWORK" where "ID" = any(${labworks.toSeq}) and "COURSE" = $course
+            order by "ID" for no key update"""
+    )
 
   def ensureUnevaluated(labwork: UUID, student: Option[UUID])(implicit ctx: ExecutionContext): DBIO[Unit] =
     sql"""select exists (select from "REPORT_CARD_EVALUATION"
@@ -77,4 +86,7 @@ object LabworkScope {
 
   private def one[A](query: DBIO[Vector[A]])(implicit ctx: ExecutionContext): DBIO[A] =
     query.flatMap(_.headOption.fold[DBIO[A]](DBIO.failed(NoEntityFound))(DBIO.successful))
+
+  private def all(labworks: Set[UUID], query: SQLActionBuilder)(implicit ctx: ExecutionContext): DBIO[Unit] =
+    query.as[UUID].flatMap(found => if (found.size == labworks.size) DBIO.unit else DBIO.failed(NoEntityFound))
 }

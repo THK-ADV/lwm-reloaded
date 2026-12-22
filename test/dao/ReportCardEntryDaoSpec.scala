@@ -35,6 +35,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
     runAsyncSequence(
       TableQuery[AnnotationTable].delete,
       TableQuery[ReportCardRescheduledTable].delete,
+      TableQuery[ReportCardEvaluationTable].delete,
       dao.entryTypeQuery.delete,
       dao.tableQuery.delete,
       TableQuery[ScheduleEntryTable].delete,
@@ -368,6 +369,51 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
 
       async(dao.summaries(lab.course, lab.id))(_ shouldBe Seq(summary(ada, 2, 1, 7), summary(bob, 0, 0, 0)))
       async(dao.summaries(otherCourse, lab.id))(_ shouldBe empty)
+    }
+
+    "export every appointment of every student as CSV" in {
+      val ada   = students.head
+      val bob   = students(1).copy(campusId = "=bob", registrationId = Some("=2+2"), id = UUID.randomUUID)
+      val a0    = cardOn(day, 8)(ada)
+      val a1    = cardOn(day, 8, index = 1)(ada).copy(label = "=1+1; \"x\" y")
+      val b0    = cardOn(day, 8)(bob)
+      val moved = move(a1, cardOn(day.plusDays(1), 10)(ada).copy(room = rooms(1).id), minute = 1)
+      val group = GroupDb("A", lab.id, Set.empty)
+      runAsyncSequence(TableQuery[UserTable].forceInsert(bob))
+      insertCards(b0, a1, a0, cardOn(day, 8)(students(2), labs(1)))(
+        ReportCardEntryTypeDb(a0.id, "Anwesenheitspflichtig", Some(true)),
+        ReportCardEntryTypeDb(a0.id, "Testat", Some(false)),
+        ReportCardEntryTypeDb(a0.id, "Bonus", None, 5),
+        ReportCardEntryTypeDb(a1.id, "Testat", None),
+        ReportCardEntryTypeDb(a1.id, "Zusatzleistung", Some(true))
+      )
+      runAsyncSequence(
+        TableQuery[ReportCardRescheduledTable] += moved,
+        TableQuery[GroupTable].forceInsert(group),
+        TableQuery[GroupMembershipTable] += GroupMembership(group.id, ada.id),
+        TableQuery[ReportCardEvaluationTable] += ReportCardEvaluationDb(ada.id, lab.id, passed = true)
+      )
+
+      def line(student: UserDb, group: String, slot: String, marks: String) =
+        List(student.campusId, student.lastname, student.firstname, student.registrationId.get, group, slot, marks)
+          .map(_.replaceFirst("^=", "'="))
+          .mkString(";")
+
+      async(dao.csv(lab.course, lab.id)) { bytes =>
+        new String(bytes, "UTF-8").linesIterator.toList shouldBe List(
+          "\uFEFFCampusID;Nachname;Vorname;MatrikelNr;Gruppe;Nr;Bezeichnung;Datum;Start;Ende;Raum;Anwesenheit;Testat;" +
+            "Bonus;Zusatzleistung;Praktikum bestanden",
+          line(ada, "A", s"1;Aufgabe 1;$day;08:00;09:00;${rooms.head.label}", "ja;nein;5;;ja"),
+          line(
+            ada,
+            "A",
+            s"""2;"'=1+1; ""x"" y";${day.plusDays(1)};10:00;11:00;${rooms(1).label}""",
+            ";offen;;ja;ja"
+          ),
+          line(bob, "", s"1;Aufgabe 1;$day;08:00;09:00;${rooms.head.label}", ";;;;")
+        )
+      }
+      async(dao.csv(otherCourse, lab.id).failed)(_.getMessage should include("no entity found"))
     }
 
     "create report cards from the schedule in chronological order" in {
