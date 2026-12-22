@@ -262,7 +262,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       )
 
       val ownCourse =
-        Json.obj("id" -> course.id, "abbreviation" -> "MA1", "lecturer" -> Json.obj("lastname" -> "Lovelace"))
+        Json.obj("id" -> course.id, "abbreviation" -> "MA1", "lecturerLastname" -> "Lovelace")
       def courses(json: RawJson) = (Json.parse(json.value) \\ "course").toList
 
       async(dao.ofUser(assistant.id))(courses(_) shouldBe List(ownCourse))

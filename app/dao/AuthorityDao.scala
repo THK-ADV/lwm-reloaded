@@ -36,7 +36,7 @@ object AuthorityDao extends TableFilter[AuthorityTable] {
   /** The navigation tells courses with the same abbreviation apart by their lecturer's last name. */
   private val ownAuthorityJson = authorityJson(
     """json_build_object('id', c."ID", 'abbreviation', c."ABBREVIATION",
-      |  'lecturer', json_build_object('lastname', (select l."LASTNAME" from "USERS" l where l."ID" = c."LECTURER")))""".stripMargin
+      |  'lecturerLastname', (select l."LASTNAME" from "USERS" l where l."ID" = c."LECTURER"))""".stripMargin
   )
 
   sealed abstract class AccountDenied(message: String) extends Exception(message)

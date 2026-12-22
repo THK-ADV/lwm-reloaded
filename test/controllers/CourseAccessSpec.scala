@@ -187,9 +187,9 @@ class CourseAccessSpec extends PostgresDbSpec {
           "user"   -> person(manager),
           "role"   -> Json.obj("label" -> CourseManager.label),
           "course" -> Json.obj(
-            "id"           -> course.id,
-            "abbreviation" -> course.abbreviation,
-            "lecturer"     -> Json.obj("lastname" -> lecturer.lastname)
+            "id"               -> course.id,
+            "abbreviation"     -> course.abbreviation,
+            "lecturerLastname" -> lecturer.lastname
           )
         )
       )
