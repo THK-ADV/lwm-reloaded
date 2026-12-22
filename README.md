@@ -16,7 +16,6 @@ compiles the application and tests, then runs the full suite. It leaves source f
 
 - `sbt 'testOnly dao.LabworkApplicationDaoSpec'` runs one suite.
 - `sbt format` applies Scalafix and formats Scala and sbt files. Inspect the resulting diff.
-- `sbt stage` produces the deployment package.
 
 ## Test isolation
 
@@ -35,54 +34,24 @@ in `conf/evolutions/default` own the schema and apply pending changes when the a
 `1.sql` creates the tables that existed before and skips them in an established database.
 Put every schema change into a new numbered file. An applied file must not change any more.
 
-A separate production configuration such as `conf/application-prod.conf` needs the `slick.dbs.default` and
-`play.evolutions.db.default` blocks of `conf/application.conf`. Both use the existing `database` settings.
-The database user has to own the tables and needs `CREATE` on the schema `public`, which PostgreSQL 15 and later only
-grant to the owner of the database. Back up the database before a deployment that changes the schema.
+## Deleting schedules
 
-### Permanent deletion rollout (evolution 6)
-
-Evolution 6 runs on startup and permanently removes previously invalidated records and their owned details.
-Disabled accounts retain their CampusIDs and the original timestamp in `USERS.DISABLED_AT`. Revoked grants
-and grants of retired roles are removed. A rollback requires restoring a full PostgreSQL backup. The application's
-JSON export is incomplete for this purpose.
-
-1. Rehearse the upgrade on a disposable restore at evolution 5. Check references to retired records, especially
-   rooms and semesters, and verify that each appointment and its group belong to the same labwork.
-2. Resolve conflicts in the source data before deployment. A surviving reference to a retired shared record or a
-   group from another labwork aborts the migration. Verify historical results, disabled accounts and permissions
-   after the rehearsal.
-3. Stop old writers, take a fresh backup and deploy backend and UI together. The DELETE routes for rooms,
-   semesters, labworks and report cards are gone. List requests that still send the removed `valid` parameter
-   get a 400.
-
-If the migration aborts, its changes are rolled back, but Play records evolution 6 as `applying_up` and refuses
-every further start. Fix the reported conflict, run `DELETE FROM play_evolutions WHERE id = 6;` and start the
-backend again. Never mark the evolution as resolved. Play would then treat it as applied and start the backend
-on the old schema.
-
-Deleting a schedule now removes its groups and withdraws publication in the same transaction. If report cards
+Deleting a schedule removes its groups and withdraws publication in the same transaction. If report cards
 exist, the client must confirm their deletion with `includeReportCards=true`. This also deletes individual marks,
 annotations and reschedulings. Any recorded exam result, including FastForward or Fire, blocks the reset.
 It also keeps the student in their group, because removing them would delete the report card behind the result.
-No endpoint deletes results, so both become permanent once a labwork has been evaluated.
+Both last as long as the result. Only an explicit decision can be withdrawn, which leaves the student without a result
+until the next evaluation.
 
-### CampusID rollout
+## CampusID
 
 For a local run, set `keycloak.authUrl` to the same Keycloak base URL as the UI,
 `keycloak.realm = "LWM"` and `keycloak.clientId = "lwm-backend"` in your local configuration.
 The old `keycloak.api` block is unused. Only administrative sync needs a client secret.
+During development Play accepts tokens for the client `lwm-frontend-dev`.
 
-Deploy the backend and UI together. For an existing installation that still needs account consolidation,
-run the reviewed, data-specific migration once on evolution 3 **before** starting this backend. Skip this
-manual step on a fresh database or after successful consolidation. Play never merges accounts automatically.
-
-Evolution 4 makes the legacy `SYSTEM_ID` optional and removes its index. Evolution 5 enforces a unique,
-case-insensitive CampusID even for deactivated accounts. It converts the old `???` placeholder to NULL.
-Multiple unlinked accounts may have NULL. Empty or space-padded IDs and unresolved duplicates stop the
-upgrade. Resolve them before retrying. An existing unique index from the private migration is reused.
-
-CampusID is the only login and human-readable identifier. Affiliation precedence is `professor` (lecturer),
+CampusID is the only login and human-readable identifier. It is unique regardless of case, even among
+deactivated accounts, and only unlinked accounts have none. Affiliation precedence is `professor` (lecturer),
 `employee`/`staff`, then `student`. A move to staff clears current enrollment and preserves the
 matriculation number for past results. Both the report card and the examination office spreadsheet
 export the full matriculation number as text, including leading zeros.
@@ -112,27 +81,6 @@ For the four supported informatics bachelor programs the current LWM catalogue u
 Codes are case-insensitive. For multiple codes the first match with an active degree wins.
 Unknown or missing codes fall back to `Sonstiges`. This includes engineering, Technische Informatik
 and Verbundstudium even when their degrees exist in LWM. The existing master mappings remain in place.
-
-## Production with Docker Compose
-
-The `docker-compose.yaml` of the whole stack lives on the server, next to the checkouts of this repository and `lwm-ui`.
-Its `backend` service builds this directory (`build.context: lwm-reloaded`). The build copies `conf/application-prod.conf`
-into the image. Set `keycloak.authUrl`, `keycloak.realm = "LWM"` and `keycloak.clientId = "lwm-backend"` there.
-Use `keycloak.clientSecret = ${?LWM_KEYCLOAK_CLIENT_SECRET}` to keep the value out of the image.
-The Docker build context excludes the development configuration and the legacy `keycloak.json`.
-Use the same issuer in the UI and backend. Play accepts tokens for `lwm-frontend-prod` in production and
-`lwm-frontend-dev` during development. Login uses public signing keys. For administrative user sync,
-provide the `lwm-backend` secret as `LWM_KEYCLOAK_CLIENT_SECRET` at runtime. The old `keycloak.json`
-and master realm client are no longer used.
-Run these commands in the directory containing that file:
-
-```sh
-docker compose build backend
-docker compose up -d backend
-```
-
-The PostgreSQL image refuses to start on the data of an older major version. For a new major version, dump the database,
-switch to a new volume and restore the dump into it. The previous volume stays untouched as a way back.
 
 ## Database performance
 
