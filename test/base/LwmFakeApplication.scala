@@ -16,8 +16,6 @@ trait LwmFakeApplication {
     new GuiceApplicationBuilder()
       .loadConfig(ApplicationConfig.withDatabase(TestPostgres.freshDatabase()))
       .configure(
-        "lwm.backup.path"         -> "",
-        "lwm.backup.localTime"    -> "",
         "lwm.blacklist.localTime" -> "",
         "lwm.semester.localTime"  -> "",
         "keycloak.authUrl"        -> "https://auth.example.invalid/auth",

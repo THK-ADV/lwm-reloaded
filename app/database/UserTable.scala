@@ -40,7 +40,7 @@ class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
 }
 
 object UserDb {
-  // lwm-ui and the backups show unlinked accounts with this marker. Their CAMPUS_ID is null.
+  // lwm-ui shows unlinked accounts with this marker. Their CAMPUS_ID is null.
   val MissingCampusId = "???"
 
   def hasCampusId(value: String): Boolean = value.nonEmpty && value != MissingCampusId

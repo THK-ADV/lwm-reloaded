@@ -63,7 +63,7 @@ final class DailyTasksSpec extends AnyWordSpec with TestBaseDefinition with Mock
         "lwm.blacklist.year"      -> "current"
       )
       try {
-        new DailyTasks(system, config, null, semesters, holidays, mock[BlacklistDao])
+        new DailyTasks(system, config, semesters, holidays, mock[BlacklistDao])
         val scheduler = system.scheduler.asInstanceOf[ExplicitlyTriggeredScheduler]
         for (day <- 1 to 3) {
           scheduler.timePasses(24.hours * day) // the clock stands still, so the delays add up
@@ -75,7 +75,7 @@ final class DailyTasksSpec extends AnyWordSpec with TestBaseDefinition with Mock
 
     "stay off if the configured time is invalid" in {
       val system = ActorSystem("daily-tasks")
-      try new DailyTasks(system, Configuration("lwm.backup.localTime" -> "3:00"), null, null, null, null)
+      try new DailyTasks(system, Configuration("lwm.semester.localTime" -> "3:00"), null, null, null)
       finally system.terminate()
     }
   }

@@ -48,8 +48,8 @@ lwm-ui register the user once. `PUT /usersSync/:id` refreshes one account from K
 Compare both revisions on the same hardware with the same realistic data. Run `ANALYZE` after seeding, warm up the JVM,
 and compare medians and the plans of `EXPLAIN (ANALYZE, BUFFERS)`.
 
-`EndpointBenchmark` sends the requests of `lwm-ui` through routing, authorization, SQL and JSON. `WriteBenchmark`
-measures the writes of the DAOs and the backup. Both write, so they only accept a database whose name ends in `_bench`:
+`EndpointBenchmark` sends the requests of `lwm-ui` through routing, authorization, SQL and JSON. It also writes, so it
+only accepts a database whose name ends in `_bench`:
 
 ```sh
 createdb -T lwm lwm_bench && vacuumdb --analyze lwm_bench
@@ -57,4 +57,4 @@ BENCH_DB_URL=jdbc:postgresql://localhost:5432/lwm_bench sbt 'Test/runMain benchm
 ```
 
 Set `BENCH_DB_USER` and `BENCH_DB_PASSWORD` if needed. An argument such as `"dashboard|groups"` selects scenarios by
-name. `BENCH_OUT=result.json` saves the numbers of `EndpointBenchmark`.
+name. `BENCH_OUT=result.json` saves the numbers.

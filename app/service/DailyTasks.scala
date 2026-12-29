@@ -1,6 +1,5 @@
 package service
 
-import java.io.File
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
@@ -18,14 +17,12 @@ import org.apache.pekko.actor.ActorSystem
 import dao.BlacklistDao
 import play.api.Configuration
 import play.api.Logging
-import service.backup.BackupService
 
 /** Runs every task once a day at its `localTime`. A missing, empty or invalid time switches the task off. */
 @Singleton
 final class DailyTasks @Inject() (
     system: ActorSystem,
     config: Configuration,
-    backupService: BackupService,
     semesterService: SemesterService,
     blacklistApiService: BlacklistApiService,
     blacklistDao: BlacklistDao
@@ -33,7 +30,6 @@ final class DailyTasks @Inject() (
 
   import system.dispatcher
 
-  daily("backup")(backupService.backup(new File(setting("lwm.backup.path"))))
   daily("semester")(semesterService.createSemesters(yearOf("semester")))
   daily("blacklist")(
     blacklistApiService.fetchLegalHolidays(yearOf("blacklist")).flatMap(blacklistDao.createManyPartial)

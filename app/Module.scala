@@ -11,8 +11,6 @@ import play.api.db.slick.DatabaseConfigProvider
 import play.api.Configuration
 import play.api.Environment
 import service._
-import service.backup.BackupService
-import service.backup.PSQLBackupService
 import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
 
@@ -29,7 +27,6 @@ class Module extends AbstractModule {
   private def bindServices(): Unit = {
     bind(classOf[DailyTasks]).asEagerSingleton()
     bindSingleton(classOf[OAuthAuthorization], classOf[KeycloakAuthorization])
-    bindSingleton(classOf[BackupService], classOf[PSQLBackupService])
   }
 
   private def bindDaos(): Unit = {
