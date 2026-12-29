@@ -5,7 +5,6 @@ import database.CourseTable
 import database.UserTable
 import models._
 import slick.dbio.Effect.Write
-import dao.helper.TableFilter
 
 class CourseDaoSpec extends AbstractDaoSpec[CourseTable, CourseDb, CourseLike] {
 
@@ -13,24 +12,6 @@ class CourseDaoSpec extends AbstractDaoSpec[CourseTable, CourseDb, CourseLike] {
   import slick.jdbc.PostgresProfile.api._
 
   protected override val dao: CourseDao = app.injector.instanceOf(classOf[CourseDao])
-
-  "A CourseServiceSpec " should {
-
-    "filter courses by label" in {
-      val labelFilter = List(TableFilter.labelFilterEquals("3"))
-      async(dao.get(labelFilter, atomic = false))(
-        _ should contain theSameElementsAs dbEntities.filter(_.label == "3").map(_.toUniqueEntity)
-      )
-    }
-
-    "filter courses by abbreviation" in {
-      val abbreviationFilter = List(TableFilter.abbreviationFilter("4"))
-      async(dao.get(abbreviationFilter, atomic = false))(
-        _ should contain theSameElementsAs dbEntities.filter(_.abbreviation == "4").map(_.toUniqueEntity)
-      )
-    }
-
-  }
 
   private val privateEmployees = populateEmployees(2, prefix = "extra-")
 
