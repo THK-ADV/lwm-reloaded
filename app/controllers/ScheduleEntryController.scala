@@ -46,7 +46,7 @@ final class ScheduleEntryController @Inject() (
   def createFrom(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       (for {
-        plan     <- Future.fromTry(parseJson[SchedulePlan](request))
+        plan     <- parseJson[SchedulePlan](request)
         schedule <- scheduleEntryDao.createSchedule(course, plan)
       } yield schedule).rawCreated
     }

@@ -30,7 +30,7 @@ abstract class AbstractCRUDController[Protocol, T <: Table[
       implicit request: Request[AnyContent]
   ): Future[LwmModel] = {
     for {
-      protocol <- Future.fromTry(parseJson(request)(using reads))
+      protocol <- parseJson(request)(using reads)
       dbModel = toDbModel(protocol, id)
       result <- action(dbModel)
       model  <- responseModel(result.id, toLwmModel(result))

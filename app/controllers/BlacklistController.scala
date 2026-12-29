@@ -5,7 +5,6 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-import scala.concurrent.Future
 import scala.util.Try
 
 import controllers.helper.TimeRangeTableFilter
@@ -70,7 +69,7 @@ final class BlacklistController @Inject() (
       implicit val blrReads: Reads[BlacklistRangeCreationRequest] = Json.reads[BlacklistRangeCreationRequest]
 
       (for {
-        json <- Future.fromTry(parseJson(request)(using blrReads))
+        json <- parseJson(request)(using blrReads)
         blacklists = fromRange(json.label, json.start, json.end)
         created <- abstractDao.createMany(blacklists)
       } yield created.map(_.toUniqueEntity)).jsonResult

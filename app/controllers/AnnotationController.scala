@@ -95,7 +95,7 @@ class AnnotationController @Inject() (
   def createFrom(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       for {
-        protocol <- Future.fromTry(parseJson(request)(using reads))
+        protocol <- parseJson(request)(using reads)
         result   <-
           if (request.currentUser.exists(_.id == protocol.author)) {
             val entry   = protocol.reportCardEntry

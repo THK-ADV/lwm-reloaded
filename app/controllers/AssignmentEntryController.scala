@@ -5,14 +5,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import controllers.helper.JsonParser
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
 import dao.AssignmentEntryDao
 import models.AssignmentEntryProtocol
-import play.api.libs.json.Json
+import play.api.libs.functional.syntax._
+import play.api.libs.json._
 import play.api.mvc.AbstractController
 import play.api.mvc.ControllerComponents
 import security.LWMRole.CourseEmployee
@@ -37,16 +37,14 @@ final class AssignmentEntryController @Inject() (
 
   def createFrom(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
-      Future
-        .fromTry(parseJson[AssignmentEntryProtocol](request))
+      parseJson[AssignmentEntryProtocol](request)
         .flatMap(assignmentEntryDao.createIn(course, _))
         .rawCreated
     }
 
   def updateFrom(course: UUID, id: UUID) =
     restrictedContext(course)(Update).asyncAction { request =>
-      Future
-        .fromTry(parseJson[AssignmentEntryProtocol](request))
+      parseJson[AssignmentEntryProtocol](request)
         .flatMap(assignmentEntryDao.updateIn(course, id, _))
         .rawResult
     }
@@ -54,9 +52,9 @@ final class AssignmentEntryController @Inject() (
   def takeover(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       (for {
-        json    <- Future.fromTry(unwrap(request))
-        source  <- Future.fromTry(asTry(uuid(json.\("srcLabwork"))))
-        target  <- Future.fromTry(asTry(uuid(json.\("destLabwork"))))
+        (source, target) <- parseJson(request)(
+          using (__ \ "srcLabwork").read[UUID].and((__ \ "destLabwork").read[UUID]).tupled
+        )
         entries <- assignmentEntryDao.takeover(course, source, target)
       } yield entries).rawCreated
     }

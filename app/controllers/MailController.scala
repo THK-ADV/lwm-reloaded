@@ -5,7 +5,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import controllers.helper.JsonParser
 import controllers.helper.ResultOps
@@ -40,7 +39,7 @@ class MailController @Inject() (
   def sendMailWithBody(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       val result = for {
-        protocol <- Future.fromTry(parseJson(request)(using reads))
+        protocol <- parseJson(request)
         ids      <- mailerService.sendEmail(protocol.subject, protocol.body, protocol.bcc)
       } yield (protocol.bcc, ids)
 
@@ -50,7 +49,7 @@ class MailController @Inject() (
   def sendMailToAttendeesOf(course: UUID, labwork: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       val result = for {
-        protocol     <- Future.fromTry(parseJson(request)(using reads))
+        protocol     <- parseJson(request)
         header       <- reportCardEntryDao.db.run(LabworkScope.header(course, labwork))
         studentMails <- reportCardEntryDao.attendeeEmailAddressesOf(labwork)
         recipients = studentMails ++ protocol.bcc

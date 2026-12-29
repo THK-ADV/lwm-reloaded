@@ -14,7 +14,7 @@ import controllers.helper.SecureControllerContext
 import dao.ReportCardEvaluationDao
 import models.RawJson
 import models.SharedRules
-import play.api.libs.json.Json
+import play.api.libs.json._
 import play.api.mvc.AbstractController
 import play.api.mvc.AnyContent
 import play.api.mvc.ControllerComponents
@@ -45,8 +45,7 @@ final class ReportCardEvaluationController @Inject() (
 
   def updateRules(course: UUID) =
     restrictedContext(course)(Update).asyncAction { request =>
-      Future
-        .fromTry(parseJson[SharedRules](request))
+      parseJson[SharedRules](request)
         .flatMap(shared => evaluationDao.updateRules(course, shared.labworks, shared.rules))
         .jsonResult(updated => ok(Json.obj("labworks" -> updated)))
     }
@@ -71,8 +70,7 @@ final class ReportCardEvaluationController @Inject() (
   def decide(course: UUID, labwork: UUID, student: UUID) =
     decision(course, student) { request =>
       for {
-        json    <- Future.fromTry(unwrap(request))
-        passed  <- Future.fromTry(asTry((json \ "passed").validate[Boolean]))
+        passed  <- parseJson(request)(using (__ \ "passed").read[Boolean])
         results <- evaluationDao.decide(course, labwork, student, passed)
       } yield results
     }
@@ -97,7 +95,7 @@ final class ReportCardEvaluationController @Inject() (
 
   private def withEvaluator(request: Request[AnyContent])(f: (SharedRules, UUID) => Future[RawJson]) =
     (for {
-      shared <- Future.fromTry(parseJson[SharedRules](request))
+      shared <- parseJson[SharedRules](request)
       user   <- request.currentUser.toFuture
       result <- f(shared, user.id)
     } yield result).rawResult

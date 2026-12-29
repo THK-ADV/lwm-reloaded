@@ -5,7 +5,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import controllers.helper.JsonParser
 import controllers.helper.RequestOps
@@ -47,7 +46,7 @@ final class AuthorityController @Inject() (
   def createFrom(course: UUID) =
     restrictedContext(course)(Create).asyncAction(log { request =>
       (for {
-        protocol <- Future.fromTry(parseJson[AuthorityProtocol](request))
+        protocol <- parseJson[AuthorityProtocol](request)
         created  <- authorityDao.createInCourse(course, protocol.user, protocol.role)
       } yield created).rawCreated
     })

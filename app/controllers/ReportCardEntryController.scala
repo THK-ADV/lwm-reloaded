@@ -5,7 +5,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import controllers.helper.JsonParser
 import controllers.helper.RequestOps
@@ -68,8 +67,7 @@ final class ReportCardEntryController @Inject() (
 
   def extend(course: UUID, labwork: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
-      Future
-        .fromTry(parseJson[List[ReportCardEntryDescription]](request))
+      parseJson[List[ReportCardEntryDescription]](request)
         .flatMap(reportCardEntryDao.extend(course, labwork, _))
         .jsonResult
     }

@@ -11,7 +11,8 @@ import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
 import dao.LwmServiceDao
-import play.api.libs.json.Json
+import play.api.libs.functional.syntax._
+import play.api.libs.json._
 import play.api.libs.json.Reads
 import play.api.mvc.AbstractController
 import play.api.mvc.AnyContent
@@ -37,28 +38,28 @@ final class LwmServiceController @Inject() (
 
   def insertStudentToGroup(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
-      changed[GroupChangeRequest](request)("reportCardEntries") { r =>
+      changed[GroupChangeRequest](request) { r =>
         serviceDao.insertStudentToGroup(course, r.student, r.labwork, r.group)
       }
     }
 
   def removeStudentFromGroup(course: UUID) =
     restrictedContext(course)(Delete).asyncAction { request =>
-      changed[GroupChangeRequest](request)("reportCardEntries") { r =>
+      changed[GroupChangeRequest](request) { r =>
         serviceDao.removeStudentFromGroup(course, r.student, r.labwork, r.group)
       }
     }
 
   def moveStudentToGroup(course: UUID) =
     restrictedContext(course)(Update).asyncAction { request =>
-      changed[GroupMovingRequest](request)("reportCardEntries") { r =>
+      changed[GroupMovingRequest](request) { r =>
         serviceDao.moveStudentToGroup(course, r.student, r.labwork, r.srcGroup, r.destGroup)
       }
     }
 
   def evaluateExplicit(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
-      Future.fromTry(parseJson[ExplicitEvaluationRequest](request)).flatMap { r =>
+      parseJson[ExplicitEvaluationRequest](request).flatMap { r =>
         if (request.currentUser.exists(_.id != r.student))
           serviceDao
             .evaluateExplicit(course, r.student, r.labwork, r.group, r.kind)
@@ -70,10 +71,8 @@ final class LwmServiceController @Inject() (
   def mergeUsers() =
     contextFrom(Update).asyncAction { request =>
       (for {
-        json   <- Future.fromTry(unwrap(request))
-        origin <- Future.fromTry(asTry((json \ "origin").validate[UUID]))
-        drop   <- Future.fromTry(asTry((json \ "drop").validate[UUID]))
-        res    <- serviceDao.mergeUser(origin, drop)
+        (origin, drop) <- parseJson(request)(using (__ \ "origin").read[UUID].and((__ \ "drop").read[UUID]).tupled)
+        res            <- serviceDao.mergeUser(origin, drop)
       } yield res).jsonResult
     }
 
@@ -87,9 +86,9 @@ final class LwmServiceController @Inject() (
       serviceDao.usersWithoutRegistrationId().jsonResult
     }
 
-  /** Answers with the number of changed `items`. */
-  private def changed[A: Reads](request: Request[AnyContent])(items: String)(f: A => Future[Int]): Future[Result] =
-    Future.fromTry(parseJson[A](request)).flatMap(f).jsonResult(n => ok(Json.obj(items -> n)))
+  /** Answers with the number of changed report card entries. */
+  private def changed[A: Reads](request: Request[AnyContent])(f: A => Future[Int]): Future[Result] =
+    parseJson[A](request).flatMap(f).jsonResult(n => ok(Json.obj("reportCardEntries" -> n)))
 
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Update          => SecureBlock(restrictionId, List(CourseEmployee, CourseManager))

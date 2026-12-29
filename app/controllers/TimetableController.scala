@@ -67,13 +67,11 @@ final class TimetableController @Inject() (
     }
 
   private def blacklist(request: Request[AnyContent], id: UUID): Future[BlacklistDb] =
-    Future
-      .fromTry(parseJson[BlacklistProtocol](request))
+    parseJson[BlacklistProtocol](request)
       .map(p => BlacklistDb(p.label, p.date.sqlDate, p.start.sqlTime, p.end.sqlTime, p.global, id = id))
 
   private def timetable(request: Request[AnyContent], id: UUID): Future[TimetableDb] =
-    Future
-      .fromTry(parseJson[TimetableProtocol](request))
+    parseJson[TimetableProtocol](request)
       .map(p => TimetableDb(p.labwork, p.entries, p.start.sqlDate, p.localBlacklist, id = id))
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = forbiddenAction()

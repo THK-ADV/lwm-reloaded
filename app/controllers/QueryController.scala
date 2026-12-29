@@ -4,7 +4,6 @@ import java.util.UUID
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import controllers.helper._
 import dao.UserDao
@@ -75,7 +74,7 @@ final class QueryController @Inject() (
   def performQuery() =
     contextFrom(Create).asyncAction { implicit request =>
       val result = for {
-        expr <- Future.fromTry(parseJson[Expression](request))
+        expr <- parseJson[Expression](request)
         query  = queryEngine.query(expr)
         atomic = isAtomic(default = false)
         users <- userDao.filter(query, atomic)

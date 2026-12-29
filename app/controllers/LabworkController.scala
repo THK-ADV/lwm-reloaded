@@ -49,7 +49,7 @@ final class LabworkController @Inject() (
       request: Request[AnyContent]
   ): Future[RawJson] =
     for {
-      protocol <- Future.fromTry(parseJson[LabworkProtocol](request))
+      protocol <- parseJson[LabworkProtocol](request)
       labwork  <- action(toDbModel(protocol.copy(course = course), id))
       details  <- abstractDao.details(course, labwork.id)
       json     <- details.toFuture

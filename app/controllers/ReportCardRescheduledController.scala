@@ -5,7 +5,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import dao._
 import dao.helper.TableFilter.courseFilter
@@ -57,7 +56,7 @@ final class ReportCardRescheduledController @Inject() (
   def createFrom(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       for {
-        entry <- Future.fromTry(parseJson(request)).map(_.reportCardEntry)
+        entry <- parseJson(request).map(_.reportCardEntry)
         entries = reportCardEntryDao.count(List(idFilter(entry), courseFilter(course)))
         result <- ifFound(entries, entry)(create(NonSecureBlock)(request))
       } yield result

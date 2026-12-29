@@ -129,8 +129,7 @@ final class LabworkApplicationController @Inject() (
     }
 
   private def application(request: Request[AnyContent], id: UUID): Future[LabworkApplicationDb] =
-    Future
-      .fromTry(parseJson[LabworkApplicationProtocol](request))
+    parseJson[LabworkApplicationProtocol](request)
       .map(p => LabworkApplicationDb(p.labwork, p.applicant, p.friends, id = id))
 
   private def withdraw(

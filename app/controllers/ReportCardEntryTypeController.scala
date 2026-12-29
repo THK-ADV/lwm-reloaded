@@ -51,7 +51,7 @@ class ReportCardEntryTypeController @Inject() (
   def updateFrom(course: UUID, id: UUID) =
     restrictedContext(course)(Update).asyncAction(log { request =>
       for {
-        protocol <- Future.fromTry(parseJson[ReportCardEntryTypeProtocol](request))
+        protocol <- parseJson[ReportCardEntryTypeProtocol](request)
         grader   <- request.currentUser.toFuture
         updated  <- entryTypeDao.updateFields(course, id, grader.id, protocol.bool, protocol.int)
       } yield
@@ -62,7 +62,7 @@ class ReportCardEntryTypeController @Inject() (
   def batchUpdate(course: UUID, labwork: UUID) =
     restrictedContext(course)(Update).asyncAction { request =>
       for {
-        p <- Future.fromTry(parseJson(request)(using batchReads))
+        p <- parseJson(request)(using batchReads)
         _ <-
           if (p.bool.isDefined || p.int.isDefined) Future.unit
           else Future.failed(new Throwable("either bool or int must be set"))
