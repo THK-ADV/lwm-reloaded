@@ -1,6 +1,5 @@
 package dao.helper
 
-import java.sql.Timestamp
 import java.util.UUID
 
 import scala.concurrent.Future
@@ -20,21 +19,11 @@ trait Retrieved[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, Lw
   /** Loads models which embed the entities they refer to. By default there are none. */
   protected def toAtomic(query: Query[T, DbModel, Seq]): Future[Seq[LwmModel]] = toUniqueEntity(query)
 
-  final def filterBy(
-      tableFilter: List[T => Rep[Boolean]],
-      sinceLastModified: Option[String] = None
-  ): Query[T, DbModel, Seq] = {
-    val query = tableFilter.foldLeft[Query[T, DbModel, Seq]](rows)((q, predicate) => q.filter(predicate))
-    sinceLastModified.fold(query)(t => query.filter(_.lastModifiedSince(new Timestamp(t.toLong))))
-  }
+  final def filterBy(tableFilter: List[T => Rep[Boolean]]): Query[T, DbModel, Seq] =
+    tableFilter.foldLeft[Query[T, DbModel, Seq]](rows)((q, predicate) => q.filter(predicate))
 
-  final def get(
-      filter: List[T => Rep[Boolean]] = List.empty,
-      atomic: Boolean = true,
-      sinceLastModified: Option[String] = None
-  ): Future[Seq[LwmModel]] =
-    filterBy(filter, sinceLastModified)
-      .retrieve(atomic)
+  final def get(filter: List[T => Rep[Boolean]] = List.empty, atomic: Boolean = true): Future[Seq[LwmModel]] =
+    filterBy(filter).retrieve(atomic)
 
   final def getSingle(id: UUID, atomic: Boolean = true): Future[Option[LwmModel]] =
     getSingleWhere(_.id === id, atomic)

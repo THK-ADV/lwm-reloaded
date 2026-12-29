@@ -5,64 +5,46 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-import scala.util.Failure
-import scala.util.Try
+import scala.concurrent.ExecutionContext
 
-import dao._
+import controllers.helper._
+import dao.DegreeDao
 import database.DegreeDb
-import database.DegreeTable
+import models.DegreeProtocol
+import play.api.mvc.AbstractController
+import play.api.mvc.ControllerComponents
 import security.LWMRole.Admin
 import security.LWMRole.EmployeeRole
-import security.LWMRole.God
 import security.LWMRole.StudentRole
-import models.Degree
-import models.DegreeProtocol
-import play.api.libs.json.Reads
-import play.api.libs.json.Writes
-import play.api.mvc.ControllerComponents
 import security.SecurityActionChain
-
-object DegreeController {
-  lazy val labelAttribute        = "label"
-  lazy val abbreviationAttribute = "abbreviation"
-}
+import utils.date.DateTimeOps.LocalDateTimeConverter
 
 @Singleton
 final class DegreeController @Inject() (
     cc: ControllerComponents,
-    val abstractDao: DegreeDao,
-    val securedAction: SecurityActionChain
-) extends AbstractCRUDController[DegreeProtocol, DegreeTable, DegreeDb, Degree](cc) {
+    degreeDao: DegreeDao,
+    val securedAction: SecurityActionChain,
+    implicit val ctx: ExecutionContext
+) extends AbstractController(cc)
+    with SecureControllerContext
+    with ResultOps
+    with JsonParser {
 
-  import utils.date.DateTimeOps.LocalDateTimeConverter
-  import DegreeController._
+  def all() = contextFrom(GetAll).asyncAction(_ => degreeDao.get().jsonResult)
 
-  protected implicit override val writes: Writes[Degree] = Degree.writes
+  def get(id: UUID) = contextFrom(Get).asyncAction(_ => degreeDao.getSingle(id).jsonResult(id.toString))
 
-  protected implicit override val reads: Reads[DegreeProtocol] = DegreeProtocol.reads
-
-  protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] =
-    (attribute, value) match {
-      case (`labelAttribute`, l)        => l.makeLabelEqualsFilter
-      case (`abbreviationAttribute`, a) => a.makeAbbrevFilter
-      case _                            => Failure(new Throwable(s"Unknown attribute $attribute"))
+  def update(id: UUID) =
+    contextFrom(Update).asyncAction { request =>
+      parseJson[DegreeProtocol](request)
+        .flatMap(p => degreeDao.update(DegreeDb(p.label, p.abbreviation, LocalDateTime.now.timestamp, id)))
+        .map(_.toUniqueEntity)
+        .jsonResult
     }
-
-  protected override def toDbModel(protocol: DegreeProtocol, existingId: Option[UUID]): DegreeDb =
-    DegreeDb(
-      protocol.label,
-      protocol.abbreviation,
-      LocalDateTime.now.timestamp,
-      existingId.getOrElse(UUID.randomUUID)
-    )
-
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] =
-    forbiddenAction()
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case Get    => PartialSecureBlock(List(EmployeeRole, StudentRole))
     case GetAll => PartialSecureBlock(List(EmployeeRole))
     case Update => PartialSecureBlock(List(Admin))
-    case _      => PartialSecureBlock(List(God))
   }
 }

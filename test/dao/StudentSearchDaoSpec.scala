@@ -23,7 +23,7 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
 
   private val dao   = app.injector.instanceOf(classOf[StudentSearchDao])
   private val today = LocalDate.now
-  private val stamp = Timestamp.valueOf(LocalDateTime.of(2026, 10, 1, 12, 30, 59))
+  Timestamp.valueOf(LocalDateTime.of(2026, 10, 1, 12, 30, 59))
 
   private def semester(label: String, start: LocalDate) =
     SemesterDb(label, label, start.sqlDate, start.plusDays(60).sqlDate, start.plusDays(50).sqlDate)

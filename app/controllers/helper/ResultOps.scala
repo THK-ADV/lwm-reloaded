@@ -1,19 +1,18 @@
 package controllers.helper
 
+import java.util.UUID
+
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import scala.util.control.NonFatal
 
 import dao.helper.ModelAlreadyExists
 import dao.helper.MultipleEntitiesFound
-import dao.AuthorityDao
 import models.RawJson
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
 import play.api.libs.json.Writes
 import play.api.mvc.BaseController
 import play.api.mvc.Result
-import play.api.Logger
 
 object ResultOps {
   // Conflicts and database errors can contain the stored row, including personal data.
@@ -29,8 +28,6 @@ object ResultOps {
 trait ResultOps {
   self: BaseController =>
 
-  private val errorLogger = Logger("httpResponse")
-
   protected def errorJson(throwable: Throwable): JsValue = msgJson(ResultOps.clientMessage(throwable))
 
   private def msgJson(msg: String): JsValue = Json.obj("message" -> msg)
@@ -41,60 +38,39 @@ trait ResultOps {
 
   protected def notFound(element: String): Result = NotFound(msgJson(s"No such element for $element"))
 
-  private def recoverBadRequest(): PartialFunction[Throwable, Result] = {
-    case denied: AuthorityDao.AccountDenied => Forbidden(errorJson(denied))
-    case NonFatal(e)                        =>
-      errorLogger.error(e.getMessage)
-      badRequest(e)
-  }
-
-  implicit class SeqResult[A](val future: Future[Seq[A]]) {
-    def jsonResult(implicit writes: Writes[A], executor: ExecutionContext): Future[Result] =
-      future
-        .map(a => ok(a))
-        .recover(recoverBadRequest())
-
-    def jsonResult(f: A => JsValue)(implicit executor: ExecutionContext): Future[Result] =
-      future
-        .map(as => ok(as.map(f)))
-        .recover(recoverBadRequest())
-  }
+  /**
+   * Course roles are checked against the path only. Answers 404 if nothing matches, e.g. because the addressed element
+   * is part of another course.
+   */
+  protected final def ifFound(matches: Future[Int], id: UUID)(
+      result: => Future[Result]
+  )(implicit executor: ExecutionContext): Future[Result] =
+    matches.flatMap(n => if (n > 0) result else Future.successful(notFound(id.toString)))
 
   implicit class OptionResult[A](val future: Future[Option[A]]) {
     def jsonResult(idForMessage: String)(implicit writes: Writes[A], executor: ExecutionContext): Future[Result] =
-      future
-        .map(maybeA => maybeA.fold(notFound(idForMessage))(a => ok(a)))
-        .recover(recoverBadRequest())
+      future.map(_.fold(notFound(idForMessage))(ok(_)))
   }
 
   implicit class CreatedResult[A](val future: Future[A]) {
     def created(implicit writes: Writes[A], executor: ExecutionContext): Future[Result] =
-      future
-        .map(a => Created(Json.toJson(a)))
-        .recover(recoverBadRequest())
+      future.map(a => Created(Json.toJson(a)))
 
     def jsonResult(implicit writes: Writes[A], executor: ExecutionContext): Future[Result] =
-      future
-        .map(a => ok(a))
-        .recover(recoverBadRequest())
-
-    def jsonResult(f: A => Result)(implicit executor: ExecutionContext): Future[Result] =
-      future
-        .map(f)
-        .recover(recoverBadRequest())
+      future.map(ok(_))
   }
 
   implicit class RawResult(val future: Future[RawJson]) {
     def rawResult(implicit executor: ExecutionContext): Future[Result] =
-      future.map(Ok(_)).recover(recoverBadRequest())
+      future.map(Ok(_))
 
     def rawCreated(implicit executor: ExecutionContext): Future[Result] =
-      future.map(Created(_)).recover(recoverBadRequest())
+      future.map(Created(_))
   }
 
   implicit class OptionalRawResult(val future: Future[Option[RawJson]]) {
     def rawResult(idForMessage: String)(implicit executor: ExecutionContext): Future[Result] =
-      future.map(_.fold(notFound(idForMessage))(Ok(_))).recover(recoverBadRequest())
+      future.map(_.fold(notFound(idForMessage))(Ok(_)))
   }
 
   implicit class PartialResult[A](val future: Future[(Seq[A], Seq[A], List[Throwable])]) {
@@ -113,7 +89,6 @@ trait ResultOps {
             )
           )
         }
-        .recover(recoverBadRequest())
   }
 
 }

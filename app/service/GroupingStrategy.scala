@@ -2,6 +2,10 @@ package service
 
 import java.util.UUID
 
+import scala.util.Failure
+import scala.util.Success
+import scala.util.Try
+
 sealed trait GroupingStrategy {
 
   import GroupingStrategy._
@@ -33,4 +37,11 @@ object GroupingStrategy {
 
   case class Range(min: Int, max: Int) extends GroupingStrategy
 
+  def of(count: Option[Int], min: Option[Int], max: Option[Int]): Try[GroupingStrategy] =
+    (count, min, max) match {
+      case (Some(n), None, None) if n > 0    => Success(Count(n))
+      case (None, Some(a), Some(b)) if a < b => Success(Range(a, b))
+      case _                                 =>
+        Failure(new Throwable("grouping strategy should be either a positive count or min and max with min < max"))
+    }
 }

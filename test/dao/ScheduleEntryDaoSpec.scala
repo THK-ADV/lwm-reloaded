@@ -105,7 +105,7 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       val labwork2 = createCopy(labwork1)
       val labwork3 = createCopy(labwork1)
       populateScheduleEntry(labwork1.id)
-      val comp1 = List(populateScheduleEntry(labwork2.id))
+      List(populateScheduleEntry(labwork2.id))
       val comp2 = List(populateScheduleEntry(labwork3.id))
 
       val result = for {

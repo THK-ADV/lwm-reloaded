@@ -8,9 +8,6 @@ import security.CurrentUser
 trait RequestOps {
 
   implicit class RebaseRequest[A](val request: Request[A]) {
-    def appending(query: (String, Seq[String])*): Request[A] =
-      request.withTarget(request.target.withQueryString(request.queryString ++ query))
-
     def withUserToken(userToken: UserToken): Request[A] =
       request.addAttr(RequestOps.UserToken, userToken)
 

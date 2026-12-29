@@ -6,16 +6,13 @@ import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
 
-import controllers.helper.AttributeFilter
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
 import dao.UserDao
-import logger.AccessLoggingAction.log
 import play.api.libs.json.Json
 import play.api.mvc.AbstractController
 import play.api.mvc.ControllerComponents
 import security.LWMRole.Admin
-import security.LWMRole.God
 import security.SecurityActionChain
 import service.UserSyncService
 
@@ -28,21 +25,18 @@ class UserSyncController @Inject() (
     implicit val context: ExecutionContext
 ) extends AbstractController(cc)
     with SecureControllerContext
-    with ResultOps
-    with AttributeFilter {
+    with ResultOps {
 
-  def sync(id: String) =
-    contextFrom(Update).asyncAction(log { r =>
-      val userId  = UUID.fromString(id)
-      val preview = boolOf(r.queryString)("preview").getOrElse(false)
-      val user    = for {
-        user <- userDao.getSingle(userId, atomic = false) if user.isDefined
+  def sync(id: UUID, preview: Boolean) =
+    contextFrom(Update).asyncAction { _ =>
+      val user = for {
+        user <- userDao.getSingle(id, atomic = false) if user.isDefined
         res  <-
           if (preview) syncService.fetchUpdatedUser(user.get)
           else syncService.fetchAndUpdateUser(user.get)
       } yield res
 
-      user.jsonResult { user =>
+      user.map { user =>
         Ok(
           Json.obj(
             "previous" -> user.previous,
@@ -50,21 +44,17 @@ class UserSyncController @Inject() (
           )
         )
       }
-    })
+    }
 
   /** Answers as soon as the sync has started, because it takes a while for all users. */
   def syncAll =
-    contextFrom(Update).asyncAction(log { _ =>
-      syncService.startSync().jsonResult { _ =>
+    contextFrom(Update).asyncAction { _ =>
+      syncService.startSync().map { _ =>
         Ok("sync started")
       }
-    })
+    }
 
-  protected override def contextFrom = {
+  protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case Update => PartialSecureBlock(List(Admin))
-    case _      => PartialSecureBlock(List(God))
   }
-
-  protected override def restrictedContext(restrictionId: String) =
-    forbiddenAction()
 }

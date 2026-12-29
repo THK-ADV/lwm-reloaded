@@ -5,7 +5,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import controllers.helper.JsonParser
 import controllers.helper.RequestOps
@@ -42,54 +41,53 @@ final class ReportCardEntryController @Inject() (
     }
 
   def studentsFrom(course: UUID, labwork: UUID) =
-    restrictedContext(course.toString)(GetAll).asyncAction { _ =>
+    restrictedContext(course)(GetAll).asyncAction { _ =>
       reportCardEntryDao.studentsOf(course, labwork).rawResult
     }
 
   def fromScheduleEntry(course: UUID, scheduleEntry: UUID) =
-    restrictedContext(course.toString)(GetAll).asyncAction { _ =>
+    restrictedContext(course)(GetAll).asyncAction { _ =>
       reportCardEntryDao.participantsOf(course, scheduleEntry).rawResult
     }
 
   def rescheduleCandidates(course: UUID, semester: UUID) =
-    restrictedContext(course.toString)(GetAll).asyncAction { _ =>
+    restrictedContext(course)(GetAll).asyncAction { _ =>
       reportCardEntryDao.rescheduleCandidates(course, semester).rawResult
     }
 
   def countFrom(course: UUID, labwork: UUID) =
-    restrictedContext(course.toString)(GetAll).asyncAction { _ =>
+    restrictedContext(course)(GetAll).asyncAction { _ =>
       reportCardEntryDao.numberOfStudents(course, labwork).jsonResult
     }
 
   def createFrom(course: UUID, labwork: UUID) =
-    restrictedContext(course.toString)(Create).asyncAction { _ =>
+    restrictedContext(course)(Create).asyncAction { _ =>
       reportCardEntryDao.createFromSchedule(course, labwork).jsonResult
     }
 
   def extend(course: UUID, labwork: UUID) =
-    restrictedContext(course.toString)(Create).asyncAction { request =>
-      Future
-        .fromTry(parseJson[List[ReportCardEntryDescription]](request))
+    restrictedContext(course)(Create).asyncAction { request =>
+      parseJson[List[ReportCardEntryDescription]](request)
         .flatMap(reportCardEntryDao.extend(course, labwork, _))
         .jsonResult
     }
 
   def renderStatSheet(course: UUID, labwork: UUID) =
-    restrictedContext(course.toString)(Create).asyncAction { _ =>
+    restrictedContext(course)(Create).asyncAction { _ =>
       whenNonEmpty(reportCardEntryDao.summaries(course, labwork))(() => "no report cards found")
         .map(rows => toResult(ReportCardEntryExport.createSheet(rows.map(_._2), rows.head._1)))
     }
 
   def csv(course: UUID, labwork: UUID) =
-    restrictedContext(course.toString)(Create).asyncAction { _ =>
-      reportCardEntryDao.csv(course, labwork).jsonResult(Ok(_).as("text/csv; charset=utf-8"))
+    restrictedContext(course)(Create).asyncAction { _ =>
+      reportCardEntryDao.csv(course, labwork).map(Ok(_).as("text/csv; charset=utf-8"))
     }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case Get => PartialSecureBlock(List(StudentRole))
   }
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Create => SecureBlock(restrictionId, List(CourseManager))
     case GetAll => SecureBlock(restrictionId, List(CourseManager, CourseEmployee, CourseAssistant))
   }

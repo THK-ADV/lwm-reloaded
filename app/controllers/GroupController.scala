@@ -30,25 +30,23 @@ final class GroupController @Inject() (
     with ResultOps
     with FileStreamResult {
 
-  def allFrom(course: String, labwork: UUID) =
+  def allFrom(course: UUID, labwork: UUID) =
     restrictedContext(course)(GetAll).asyncAction { _ =>
-      groupDao.ofLabwork(UUID.fromString(course), labwork).rawResult
+      groupDao.ofLabwork(course, labwork).rawResult
     }
 
-  def renderGroupSheet(course: String, labwork: UUID) =
+  def renderGroupSheet(course: UUID, labwork: UUID) =
     restrictedContext(course)(GetAll).asyncAction { _ =>
       groupDao
         .transaction(for {
-          header  <- LabworkScope.header(UUID.fromString(course), labwork)
+          header  <- LabworkScope.header(course, labwork)
           members <- groupDao.members(labwork)
           _       <- ensure(members.nonEmpty, "no groups found")
         } yield GroupMemberExport.createSheet(members, header.label))
-        .jsonResult(toResult)
+        .map(toResult)
     }
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case GetAll => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
   }
-
-  protected override def contextFrom: PartialFunction[Rule, SecureContext] = forbiddenAction()
 }

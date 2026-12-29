@@ -27,8 +27,7 @@ final class QueryController @Inject() (
 ) extends AbstractController(cc)
     with JsonParser
     with ResultOps
-    with SecureControllerContext
-    with AttributeFilter {
+    with SecureControllerContext {
 
   implicit val readsOp: Reads[Operator] = json =>
     json
@@ -67,17 +66,16 @@ final class QueryController @Inject() (
       .and((JsPath \ "operator").read[Operator](using readsOp))(Expression.Combined.apply)
 
   def queryOptions() =
-    contextFrom(Get).action { _ =>
-      Ok(Json.toJson(Key.values()))
+    contextFrom(Get).asyncAction { _ =>
+      Future.successful(Ok(Json.toJson(Key.values())))
     }
 
   def performQuery() =
     contextFrom(Create).asyncAction { implicit request =>
       val result = for {
-        expr <- Future.fromTry(parseJson[Expression](request))
-        query  = queryEngine.query(expr)
-        atomic = isAtomic(default = false)
-        users <- userDao.filter(query, atomic)
+        expr <- parseJson[Expression](request)
+        query = queryEngine.query(expr)
+        users <- userDao.filter(query, atomic = false)
       } yield users
 
       result.jsonResult
@@ -86,7 +84,4 @@ final class QueryController @Inject() (
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case _ => PartialSecureBlock(List(Admin))
   }
-
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] =
-    forbiddenAction()
 }

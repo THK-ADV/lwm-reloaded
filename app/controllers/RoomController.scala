@@ -5,62 +5,51 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-import scala.util.Failure
-import scala.util.Try
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
 
+import controllers.helper._
 import dao.RoomDao
 import database.RoomDb
-import database.RoomTable
-import models.Room
 import models.RoomProtocol
-import play.api.libs.json.Reads
-import play.api.libs.json.Writes
+import play.api.mvc.AbstractController
+import play.api.mvc.AnyContent
 import play.api.mvc.ControllerComponents
+import play.api.mvc.Request
 import security.LWMRole.Admin
 import security.LWMRole.EmployeeRole
 import security.LWMRole.StudentRole
 import security.SecurityActionChain
-
-object RoomController {
-  lazy val labelAttribute = "label"
-}
+import utils.date.DateTimeOps.LocalDateTimeConverter
 
 @Singleton
 final class RoomController @Inject() (
     cc: ControllerComponents,
-    val abstractDao: RoomDao,
-    val securedAction: SecurityActionChain
-) extends AbstractCRUDController[RoomProtocol, RoomTable, RoomDb, Room](cc) {
+    roomDao: RoomDao,
+    val securedAction: SecurityActionChain,
+    implicit val ctx: ExecutionContext
+) extends AbstractController(cc)
+    with SecureControllerContext
+    with ResultOps
+    with JsonParser {
 
-  import RoomController._
+  def all() = contextFrom(GetAll).asyncAction(_ => roomDao.get().jsonResult)
 
-  protected implicit override val writes: Writes[Room] = Room.writes
+  def get(id: UUID) = contextFrom(Get).asyncAction(_ => roomDao.getSingle(id).jsonResult(id.toString))
 
-  protected implicit override val reads: Reads[RoomProtocol] = RoomProtocol.reads
+  def create() =
+    contextFrom(Create).asyncAction(room(_, UUID.randomUUID).flatMap(roomDao.create).map(_.toUniqueEntity).created)
 
-  protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] =
-    (attribute, value) match {
-      case (`labelAttribute`, l) => l.makeLabelEqualsFilter
-      case _                     => Failure(new Throwable(s"Unknown attribute $attribute"))
-    }
+  def update(id: UUID) =
+    contextFrom(Update).asyncAction(room(_, id).flatMap(roomDao.update).map(_.toUniqueEntity).jsonResult)
 
-  protected override def toDbModel(protocol: RoomProtocol, existingId: Option[UUID]): RoomDb = {
-    import utils.date.DateTimeOps.LocalDateTimeConverter
-    RoomDb(
-      protocol.label,
-      protocol.description,
-      protocol.capacity,
-      LocalDateTime.now.timestamp,
-      existingId.getOrElse(UUID.randomUUID)
-    )
-  }
+  private def room(request: Request[AnyContent], id: UUID): Future[RoomDb] =
+    parseJson[RoomProtocol](request)
+      .map(p => RoomDb(p.label, p.description, p.capacity, LocalDateTime.now.timestamp, id))
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case Get    => PartialSecureBlock(List(StudentRole, EmployeeRole))
     case GetAll => PartialSecureBlock(List(EmployeeRole))
     case _      => PartialSecureBlock(List(Admin))
   }
-
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] =
-    forbiddenAction()
 }

@@ -9,13 +9,8 @@ import controllers.helper._
 import dao._
 import play.api.mvc._
 import security.LWMRole.EmployeeRole
-import security.LWMRole.God
 import security.LWMRole.StudentRole
 import security.SecurityActionChain
-
-object DashboardController {
-  lazy val ownEntriesOnlyAttribute = "ownEntriesOnly"
-}
 
 @Singleton
 final class DashboardController @Inject() (
@@ -26,27 +21,19 @@ final class DashboardController @Inject() (
     extends AbstractController(cc)
     with SecureControllerContext
     with ResultOps
-    with AttributeFilter
     with RequestOps {
 
-  import DashboardController._
-
-  def dashboard =
+  def dashboard(ownEntriesOnly: Boolean) =
     contextFrom(Get).asyncAction { request =>
       import utils.Ops.OptionOps
 
       (for {
-        user <- request.currentUser.toFuture
-        ownEntriesOnly = boolOf(request.queryString)(ownEntriesOnlyAttribute).getOrElse(true)
+        user  <- request.currentUser.toFuture
         board <- dashboardDao.dashboard(user.id, ownEntriesOnly)
       } yield board).rawResult
     }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case Get => PartialSecureBlock(List(StudentRole, EmployeeRole))
-    case _   => PartialSecureBlock(List(God))
   }
-
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] =
-    forbiddenAction()
 }

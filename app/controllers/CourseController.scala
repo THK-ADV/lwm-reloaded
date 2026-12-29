@@ -5,110 +5,80 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-import scala.util.Failure
-import scala.util.Try
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
 
-import dao._
+import controllers.helper._
+import dao.AuthorityDao
+import dao.CourseDao
 import database.CourseDb
-import database.CourseTable
-import logger.AccessLoggingAction.log
 import models.CourseLike
 import models.CourseProtocol
-import play.api.libs.json.Reads
-import play.api.libs.json.Writes
+import play.api.mvc.AbstractController
+import play.api.mvc.AnyContent
 import play.api.mvc.ControllerComponents
+import play.api.mvc.Request
 import security.LWMRole._
 import security.SecurityActionChain
 import slick.dbio.DBIO
-
-object CourseController {
-  lazy val labelAttribute         = "label"
-  lazy val abbreviationAttribute  = "abbreviation"
-  lazy val lecturerAttribute      = "lecturer"
-  lazy val semesterIndexAttribute = "semesterIndex"
-}
+import utils.date.DateTimeOps.LocalDateTimeConverter
+import utils.Ops.OptionOps
 
 @Singleton
 final class CourseController @Inject() (
     cc: ControllerComponents,
-    val abstractDao: CourseDao,
-    val authorityDao: AuthorityDao,
-    val securedAction: SecurityActionChain
-) extends AbstractCRUDController[CourseProtocol, CourseTable, CourseDb, CourseLike](cc) {
+    courseDao: CourseDao,
+    authorityDao: AuthorityDao,
+    val securedAction: SecurityActionChain,
+    implicit val ctx: ExecutionContext
+) extends AbstractController(cc)
+    with SecureControllerContext
+    with ResultOps
+    with JsonParser {
 
-  import scala.concurrent.ExecutionContext.Implicits.global
+  def all() = contextFrom(GetAll).asyncAction(_ => courseDao.get().jsonResult)
 
-  import CourseController._
-  import dao.CourseDao._
-  import utils.date.DateTimeOps.LocalDateTimeConverter
+  def get(id: UUID) = contextFrom(Get).asyncAction(_ => courseDao.getSingle(id).jsonResult(id.toString))
 
-  protected implicit override val writes: Writes[CourseLike] = CourseLike.writes
-
-  protected implicit override val reads: Reads[CourseProtocol] = CourseProtocol.reads
-
-  override def create(secureContext: SecureContext = contextFrom(Create)) =
-    secureContext.asyncAction { implicit request =>
-      parsed(
-        None,
-        course =>
-          abstractDao
-            .zip(
-              abstractDao.createQuery(course),
-              authorityDao.createAssociatedAuthorities(course)
-            )
-            .map(_._1)
+  def create() =
+    contextFrom(Create).asyncAction { request =>
+      save(request, UUID.randomUUID)(course =>
+        courseDao.createQuery(course).zip(authorityDao.createAssociatedAuthorities(course))
       ).created
     }
 
   /** A new lecturer takes over the course manager grant of the previous one. */
-  def updateFrom(id: String) =
-    restrictedContext(id)(Update).asyncAction(log { implicit request =>
-      id.uuidF
-        .flatMap(uuid =>
-          parsed(
-            Some(uuid),
-            course =>
-              abstractDao.transaction(for {
-                previous <- abstractDao.replaceLecturerQuery(course.id, course.lecturer)
-                _        <- previous.fold(DBIO.successful(()))(
-                  authorityDao.transferCourseManagerQuery(course.id, _, course.lecturer)
-                )
-                updated <- abstractDao.updateQuery(course)
-              } yield updated)
+  def updateFrom(id: UUID) =
+    restrictedContext(id)(Update).asyncAction { request =>
+      save(request, id)(course =>
+        for {
+          previous <- courseDao.replaceLecturerQuery(course.id, course.lecturer)
+          _        <- previous.fold(DBIO.successful(()))(
+            authorityDao.transferCourseManagerQuery(course.id, _, course.lecturer)
           )
-        )
-        .jsonResult
-    })
-
-  protected override def toDbModel(protocol: CourseProtocol, existingId: Option[UUID]): CourseDb =
-    CourseDb(
-      protocol.label,
-      protocol.description,
-      protocol.abbreviation,
-      protocol.lecturer,
-      protocol.semesterIndex,
-      LocalDateTime.now.timestamp,
-      existingId.getOrElse(UUID.randomUUID)
-    )
-
-  protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] =
-    (attribute, value) match {
-      case (`labelAttribute`, l)         => l.makeLabelEqualsFilter
-      case (`abbreviationAttribute`, a)  => a.makeAbbrevFilter
-      case (`semesterIndexAttribute`, s) => s.int.map(semesterIndexFilter)
-      case (`lecturerAttribute`, l)      => l.makeUserFilter
-      case _                             => Failure(new Throwable(s"Unknown attribute $attribute"))
+          updated <- courseDao.updateQuery(course)
+        } yield updated
+      ).jsonResult
     }
+
+  private def save(request: Request[AnyContent], id: UUID)(action: CourseDb => DBIO[Any]): Future[CourseLike] =
+    for {
+      p <- parseJson[CourseProtocol](request)
+      now = LocalDateTime.now.timestamp
+      _ <- courseDao.transaction(
+        action(CourseDb(p.label, p.description, p.abbreviation, p.lecturer, p.semesterIndex, now, id))
+      )
+      saved  <- courseDao.getSingle(id)
+      course <- saved.toFuture
+    } yield course
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case Get    => PartialSecureBlock(List(EmployeeRole, StudentRole))
     case GetAll => PartialSecureBlock(List(EmployeeRole))
     case Create => PartialSecureBlock(List(Admin))
-    case Delete => PartialSecureBlock(List(God))
   }
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Update => SecureBlock(restrictionId, List(CourseManager))
-    case _      => PartialSecureBlock(List(God))
   }
 }

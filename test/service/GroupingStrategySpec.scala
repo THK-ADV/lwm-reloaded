@@ -11,6 +11,15 @@ class GroupingStrategySpec extends AnyWordSpec with TestBaseDefinition {
 
   "A GroupingStrategySpec" should {
 
+    "take either a positive count or an increasing range" in {
+      GroupingStrategy.of(Some(5), None, None).success.value shouldBe Count(5)
+      GroupingStrategy.of(None, Some(2), Some(5)).success.value shouldBe Range(2, 5)
+
+      List((Some(0), None, None), (None, Some(5), Some(2)), (None, Some(5), None), (Some(1), Some(5), None)).foreach {
+        (count, min, max) => GroupingStrategy.of(count, min, max).isFailure shouldBe true
+      }
+    }
+
     "explain why people can't be divided" in {
       val two = Vector.fill(2)(UUID.randomUUID)
 

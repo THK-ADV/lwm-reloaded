@@ -5,19 +5,19 @@
 GET           /                                                                controllers.HomepageController.index()
 
 # Degree 
-PUT           /degrees/:id                                                     controllers.DegreeController.update(id)
+PUT           /degrees/:id                                                     controllers.DegreeController.update(id: java.util.UUID)
 GET           /degrees                                                         controllers.DegreeController.all()
-GET           /degrees/:id                                                     controllers.DegreeController.get(id)
+GET           /degrees/:id                                                     controllers.DegreeController.get(id: java.util.UUID)
 
 # Course 
 POST          /courses                                                         controllers.CourseController.create()
-PUT           /courses/:id                                                     controllers.CourseController.updateFrom(id)
+PUT           /courses/:id                                                     controllers.CourseController.updateFrom(id: java.util.UUID)
 GET           /courses                                                         controllers.CourseController.all()
-GET           /courses/:id                                                     controllers.CourseController.get(id)
+GET           /courses/:id                                                     controllers.CourseController.get(id: java.util.UUID)
 
 # Group
-GET           /courses/:c/labworks/:l/groups                                   controllers.GroupController.allFrom(c, l: java.util.UUID)
-GET           /courses/:c/labworks/:l/groups/sheet                             controllers.GroupController.renderGroupSheet(c, l: java.util.UUID)
+GET           /courses/:c/labworks/:l/groups                                   controllers.GroupController.allFrom(c: java.util.UUID, l: java.util.UUID)
+GET           /courses/:c/labworks/:l/groups/sheet                             controllers.GroupController.renderGroupSheet(c: java.util.UUID, l: java.util.UUID)
 
 # Labwork restricted
 POST          /courses/:course/labworks                                        controllers.LabworkController.createFrom(course: java.util.UUID)
@@ -27,18 +27,18 @@ GET           /courses/:course/labworks/:id                                    c
 
 # Room
 POST          /rooms                                                           controllers.RoomController.create()
-PUT           /rooms/:id                                                       controllers.RoomController.update(id)
+PUT           /rooms/:id                                                       controllers.RoomController.update(id: java.util.UUID)
 GET           /rooms                                                           controllers.RoomController.all()
-GET           /rooms/:id                                                       controllers.RoomController.get(id)
+GET           /rooms/:id                                                       controllers.RoomController.get(id: java.util.UUID)
 
 # Semester 
 POST          /semesters                                                       controllers.SemesterController.create()
-PUT           /semesters/:id                                                   controllers.SemesterController.update(id)
+PUT           /semesters/:id                                                   controllers.SemesterController.update(id: java.util.UUID)
 GET           /semesters                                                       controllers.SemesterController.all()
-GET           /semesters/:id                                                   controllers.SemesterController.get(id)
+GET           /semesters/:id                                                   controllers.SemesterController.get(id: java.util.UUID)
 
 # Role restricted
-GET           /courses/:c/roles                                                controllers.RoleController.allFrom(c)
+GET           /courses/:c/roles                                                controllers.RoleController.allFrom(c: java.util.UUID)
 
 # Authority 
 GET           /authorities                                                     controllers.AuthorityController.own()
@@ -50,41 +50,41 @@ DELETE        /courses/:c/authorities/:id                                      c
 
 # LabworkApplications 
 POST          /labworkApplications                                             controllers.LabworkApplicationController.create()
-POST          /courses/:c/labworkApplications                                  controllers.LabworkApplicationController.createFrom(c)
+POST          /courses/:c/labworkApplications                                  controllers.LabworkApplicationController.createFrom(c: java.util.UUID)
 PUT           /labworkApplications/:id                                         controllers.LabworkApplicationController.update(id: java.util.UUID)
-PUT           /courses/:c/labworkApplications/:id                              controllers.LabworkApplicationController.updateFrom(c, id: java.util.UUID)
-GET           /courses/:c/labworks/:l/labworkApplications                      controllers.LabworkApplicationController.allFrom(c, l: java.util.UUID)
+PUT           /courses/:c/labworkApplications/:id                              controllers.LabworkApplicationController.updateFrom(c: java.util.UUID, id: java.util.UUID)
+GET           /courses/:c/labworks/:l/labworkApplications                      controllers.LabworkApplicationController.allFrom(c: java.util.UUID, l: java.util.UUID)
 DELETE        /labworkApplications/:id                                         controllers.LabworkApplicationController.delete(id: java.util.UUID)
-DELETE        /courses/:c/labworkApplications/:id                              controllers.LabworkApplicationController.deleteFrom(c, id: java.util.UUID)
-GET           /courses/:c/labworks/:l/labworkApplications/sheet                controllers.LabworkApplicationController.renderApplicantSheet(c, l: java.util.UUID)
-GET           /courses/:c/labworks/:l/labworkApplications/count                controllers.LabworkApplicationController.countFrom(c, l: java.util.UUID)
+DELETE        /courses/:c/labworkApplications/:id                              controllers.LabworkApplicationController.deleteFrom(c: java.util.UUID, id: java.util.UUID)
+GET           /courses/:c/labworks/:l/labworkApplications/sheet                controllers.LabworkApplicationController.renderApplicantSheet(c: java.util.UUID, l: java.util.UUID)
+GET           /courses/:c/labworks/:l/labworkApplications/count                controllers.LabworkApplicationController.countFrom(c: java.util.UUID, l: java.util.UUID)
 
 # Schedule / ScheduleEntries Gen
-POST          /courses/:c/scheduleEntries                                      controllers.ScheduleEntryController.createFrom(c)
-GET           /courses/:c/labworks/:l/scheduleEntries/preview                  controllers.ScheduleEntryController.preview(c, l: java.util.UUID)
+POST          /courses/:c/scheduleEntries                                      controllers.ScheduleEntryController.createFrom(c: java.util.UUID)
+GET           /courses/:c/labworks/:l/scheduleEntries/preview                  controllers.ScheduleEntryController.preview(c: java.util.UUID, l: java.util.UUID, count: Option[Int], min: Option[Int], max: Option[Int], considerSemesterIndex: Boolean ?= true)
 
 # Schedule / ScheduleEntries Other
-GET           /courses/:c/labworks/:l/scheduleEntries                          controllers.ScheduleEntryController.allFromLabwork(c, l: java.util.UUID)
-GET           /courses/:c/scheduleEntries/:id                                  controllers.ScheduleEntryController.getFrom(c, id: java.util.UUID)
-DELETE        /courses/:c/labworks/:l/scheduleEntries                          controllers.ScheduleEntryController.deleteFrom(c, l: java.util.UUID, includeReportCards: Boolean ?= false)
+GET           /courses/:c/labworks/:l/scheduleEntries                          controllers.ScheduleEntryController.allFromLabwork(c: java.util.UUID, l: java.util.UUID)
+GET           /courses/:c/scheduleEntries/:id                                  controllers.ScheduleEntryController.getFrom(c: java.util.UUID, id: java.util.UUID)
+DELETE        /courses/:c/labworks/:l/scheduleEntries                          controllers.ScheduleEntryController.deleteFrom(c: java.util.UUID, l: java.util.UUID, includeReportCards: Boolean ?= false)
 
 # Timetable
-POST          /courses/:c/timetables                                           controllers.TimetableController.createFrom(c)
-PUT           /courses/:c/timetables/:id                                       controllers.TimetableController.updateFrom(c, id: java.util.UUID)
-GET           /courses/:c/labworks/:l/timetable                                controllers.TimetableController.getFrom(c, l: java.util.UUID)
-POST          /courses/:c/timetables/:tid/blacklists                           controllers.TimetableController.addBlacklistTo(c, tid: java.util.UUID)
-PUT           /courses/:c/timetables/:tid/blacklists/:bid                      controllers.TimetableController.updateBlacklistIn(c, tid: java.util.UUID, bid: java.util.UUID)
-DELETE        /courses/:c/timetables/:tid/blacklists/:bid                      controllers.TimetableController.removeBlacklistFrom(c, tid: java.util.UUID, bid: java.util.UUID)
+POST          /courses/:c/timetables                                           controllers.TimetableController.createFrom(c: java.util.UUID)
+PUT           /courses/:c/timetables/:id                                       controllers.TimetableController.updateFrom(c: java.util.UUID, id: java.util.UUID)
+GET           /courses/:c/labworks/:l/timetable                                controllers.TimetableController.getFrom(c: java.util.UUID, l: java.util.UUID)
+POST          /courses/:c/timetables/:tid/blacklists                           controllers.TimetableController.addBlacklistTo(c: java.util.UUID, tid: java.util.UUID)
+PUT           /courses/:c/timetables/:tid/blacklists/:bid                      controllers.TimetableController.updateBlacklistIn(c: java.util.UUID, tid: java.util.UUID, bid: java.util.UUID)
+DELETE        /courses/:c/timetables/:tid/blacklists/:bid                      controllers.TimetableController.removeBlacklistFrom(c: java.util.UUID, tid: java.util.UUID, bid: java.util.UUID)
 
 # Blacklist 
 POST          /blacklists                                                      controllers.BlacklistController.create()
 POST          /blacklists/range                                                controllers.BlacklistController.createFromRange()
-POST          /blacklists/year/:year                                           controllers.BlacklistController.createFor(year)
-PUT           /blacklists/:id                                                  controllers.BlacklistController.update(id)
-GET           /blacklists                                                      controllers.BlacklistController.all()
-GET           /blacklists/year/:year                                           controllers.BlacklistController.preview(year)
-GET           /blacklists/:id                                                  controllers.BlacklistController.get(id)
-DELETE        /blacklists/:id                                                  controllers.BlacklistController.delete(id)
+POST          /blacklists/year/:year                                           controllers.BlacklistController.createFor(year: Int)
+PUT           /blacklists/:id                                                  controllers.BlacklistController.update(id: java.util.UUID)
+GET           /blacklists                                                      controllers.BlacklistController.all(global: Option[Boolean], since: Option[String], until: Option[String])
+GET           /blacklists/year/:year                                           controllers.BlacklistController.preview(year: Int)
+GET           /blacklists/:id                                                  controllers.BlacklistController.get(id: java.util.UUID)
+DELETE        /blacklists/:id                                                  controllers.BlacklistController.delete(id: java.util.UUID)
 
 # ReportCardEntry 
 GET           /labworks/:l/reportCard                                          controllers.ReportCardEntryController.ownFrom(l: java.util.UUID)
@@ -104,7 +104,7 @@ PUT           /courses/:c/reportCardEntryTypes/:id                             c
 PUT           /courses/:c/labworks/:l/reportCardEntryTypes                     controllers.ReportCardEntryTypeController.batchUpdate(c: java.util.UUID, l: java.util.UUID)
 
 # ReportCardRescheduled restricted
-POST          /courses/:c/reportCardReschedules                                controllers.ReportCardRescheduledController.createFrom(c)
+POST          /courses/:c/reportCardReschedules                                controllers.ReportCardRescheduledController.createFrom(c: java.util.UUID)
 
 # ReportCardEvaluation restricted
 GET           /courses/:c/evaluationRules                                      controllers.ReportCardEvaluationController.rules(c: java.util.UUID, semester: java.util.UUID)
@@ -117,48 +117,48 @@ PUT           /courses/:c/labworks/:l/reportCardEvaluations/:student           c
 DELETE        /courses/:c/labworks/:l/reportCardEvaluations/:student           controllers.ReportCardEvaluationController.withdraw(c: java.util.UUID, l: java.util.UUID, student: java.util.UUID)
 
 # AssignmentEntries
-POST          /courses/:c/assignmentEntries                                    controllers.AssignmentEntryController.createFrom(c)
-PUT           /courses/:c/assignmentEntries/takeover                           controllers.AssignmentEntryController.takeover(c)
-PUT           /courses/:c/assignmentEntries/:id                                controllers.AssignmentEntryController.updateFrom(c, id: java.util.UUID)
-GET           /courses/:c/labworks/:l/assignmentEntries                        controllers.AssignmentEntryController.allFrom(c, l: java.util.UUID)
-DELETE        /courses/:c/assignmentEntries/:id                                controllers.AssignmentEntryController.deleteFrom(c, id: java.util.UUID)
+POST          /courses/:c/assignmentEntries                                    controllers.AssignmentEntryController.createFrom(c: java.util.UUID)
+PUT           /courses/:c/assignmentEntries/takeover                           controllers.AssignmentEntryController.takeover(c: java.util.UUID)
+PUT           /courses/:c/assignmentEntries/:id                                controllers.AssignmentEntryController.updateFrom(c: java.util.UUID, id: java.util.UUID)
+GET           /courses/:c/labworks/:l/assignmentEntries                        controllers.AssignmentEntryController.allFrom(c: java.util.UUID, l: java.util.UUID)
+DELETE        /courses/:c/assignmentEntries/:id                                controllers.AssignmentEntryController.deleteFrom(c: java.util.UUID, id: java.util.UUID)
 
 # Users
 POST          /users                                                           controllers.UserController.createFromToken()
 POST          /users/resolveByName                                             controllers.UserController.resolveStudentsByName()
-POST          /users/byCampusIds                                               controllers.UserController.getByCampusIds()
+POST          /users/byCampusIds                                               controllers.UserController.getByCampusIds(map: Option[String])
 GET           /users                                                           controllers.UserController.overview()
 GET           /users/people                                                    controllers.UserController.people(status: List[String], degree: Option[java.util.UUID])
 GET           /users/buddies/:degree                                           controllers.UserController.buddies(degree: java.util.UUID)
-GET           /courses/:c/users                                                controllers.UserController.peopleFrom(c, status: List[String], degree: Option[java.util.UUID])
-GET           /courses/:c/users/students                                       controllers.UserController.studentsFrom(c)
+GET           /courses/:c/users                                                controllers.UserController.peopleFrom(c: java.util.UUID, status: List[String], degree: Option[java.util.UUID])
+GET           /courses/:c/users/students                                       controllers.UserController.studentsFrom(c: java.util.UUID)
 GET           /labworks/:labwork/users/:user/buddies/:buddy                    controllers.UserController.buddy(labwork: java.util.UUID, user: java.util.UUID, buddy)
-GET           /users/:id                                                       controllers.UserController.get(id)
+GET           /users/:id                                                       controllers.UserController.get(id: java.util.UUID)
 
-PUT           /usersSync/:id                                                   controllers.UserSyncController.sync(id)
+PUT           /usersSync/:id                                                   controllers.UserSyncController.sync(id: java.util.UUID, preview: Boolean ?= false)
 PUT           /usersSync                                                       controllers.UserSyncController.syncAll()
 
 # Annotations restricted
-GET           /courses/:c/reportCardEntries/:id/annotations                    controllers.AnnotationController.fromReportCardEntry(c, id)
-POST          /courses/:c/annotations                                          controllers.AnnotationController.createFrom(c)
-PUT           /courses/:c/annotations/:id                                      controllers.AnnotationController.updateFrom(c, id)
-DELETE        /courses/:c/annotations/:id                                      controllers.AnnotationController.deleteFrom(c, id)
+GET           /courses/:c/reportCardEntries/:id/annotations                    controllers.AnnotationController.fromReportCardEntry(c: java.util.UUID, id: java.util.UUID)
+POST          /courses/:c/annotations                                          controllers.AnnotationController.createFrom(c: java.util.UUID)
+PUT           /courses/:c/annotations/:id                                      controllers.AnnotationController.updateFrom(c: java.util.UUID, id: java.util.UUID)
+DELETE        /courses/:c/annotations/:id                                      controllers.AnnotationController.deleteFrom(c: java.util.UUID, id: java.util.UUID)
 
 # Student Search
-GET           /studentSearch/:s                                                controllers.StudentSearchController.dashboard(s)
+GET           /studentSearch/:s                                                controllers.StudentSearchController.dashboard(s: java.util.UUID)
 
 # Mail
-POST          /courses/:c/mails                                                controllers.MailController.sendMailWithBody(c)
-POST          /courses/:c/labworks/:l/mails                                    controllers.MailController.sendMailToAttendeesOf(c, l: java.util.UUID)
+POST          /courses/:c/mails                                                controllers.MailController.sendMailWithBody(c: java.util.UUID)
+POST          /courses/:c/labworks/:l/mails                                    controllers.MailController.sendMailToAttendeesOf(c: java.util.UUID, l: java.util.UUID)
 
 # Dashboard
-GET           /dashboard                                                       controllers.DashboardController.dashboard()
+GET           /dashboard                                                       controllers.DashboardController.dashboard(ownEntriesOnly: Boolean ?= true)
 
 # Service
-PUT           /courses/:c/insertIntoGroup                                      controllers.serviceResource.LwmServiceController.insertStudentToGroup(c)
-PUT           /courses/:c/removeFromGroup                                      controllers.serviceResource.LwmServiceController.removeStudentFromGroup(c)
-PUT           /courses/:c/moveToGroup                                          controllers.serviceResource.LwmServiceController.moveStudentToGroup(c)
-PUT           /courses/:c/evaluateExplicit                                     controllers.serviceResource.LwmServiceController.evaluateExplicit(c)
+PUT           /courses/:c/insertIntoGroup                                      controllers.serviceResource.LwmServiceController.insertStudentToGroup(c: java.util.UUID)
+PUT           /courses/:c/removeFromGroup                                      controllers.serviceResource.LwmServiceController.removeStudentFromGroup(c: java.util.UUID)
+PUT           /courses/:c/moveToGroup                                          controllers.serviceResource.LwmServiceController.moveStudentToGroup(c: java.util.UUID)
+PUT           /courses/:c/evaluateExplicit                                     controllers.serviceResource.LwmServiceController.evaluateExplicit(c: java.util.UUID)
 PUT           /service/mergeUsers                                              controllers.serviceResource.LwmServiceController.mergeUsers()
 GET           /service/duplicateUsers                                          controllers.serviceResource.LwmServiceController.duplicateUsers()
 GET           /service/usersWithoutRegistrationId                              controllers.serviceResource.LwmServiceController.usersWithoutRegistrationId()

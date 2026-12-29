@@ -15,10 +15,6 @@ trait SecurityActionChain {
 
   protected def authorityAction: AuthorityAction
 
-  def secured[R <: LWMRole](restricted: Option[UUID], required: List[R])(
-      block: Request[AnyContent] => Result
-  ): Action[AnyContent]
-
   def securedAsync[R <: LWMRole](restricted: Option[UUID], required: List[R])(
       block: Request[AnyContent] => Future[Result]
   ): Action[AnyContent]
@@ -29,11 +25,6 @@ final class SecurityActionChainImpl @Inject() (
     val authorityAction: AuthorityAction,
     ctx: ExecutionContext
 ) extends SecurityActionChain {
-
-  def secured[R <: LWMRole](restricted: Option[UUID], required: List[R])(
-      block: Request[AnyContent] => Result
-  ): Action[AnyContent] =
-    allowed(restricted, required).apply(block)
 
   def securedAsync[R <: LWMRole](restricted: Option[UUID], required: List[R])(
       block: Request[AnyContent] => Future[Result]

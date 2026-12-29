@@ -12,9 +12,12 @@ import scala.util.Success
 import auth.OAuthAuthorization
 import controllers.helper.RequestOps
 import controllers.helper.ResultOps
+import dao.AuthorityDao
+import logger.AccessLoggingAction
 import play.api.libs.json.Json
 import play.api.mvc._
 import play.api.mvc.Results.BadRequest
+import play.api.mvc.Results.Forbidden
 import play.api.mvc.Results.Unauthorized
 import play.api.Logger
 
@@ -32,11 +35,18 @@ case class AuthorizationAction @Inject() (auth: OAuthAuthorization)(val parser: 
       .map { token => IdRequest(request.withUserToken(token), token.profile.campusId) }
       .transformWith {
         case Success(authorized) =>
-          Future.delegate(block(authorized)).recover {
-            case NonFatal(e) =>
-              errorLogger.error("request failed", e)
-              BadRequest(message(e))
-          }
+          Future
+            .delegate(block(authorized))
+            .recover {
+              case denied: AuthorityDao.AccountDenied => Forbidden(message(denied))
+              case NonFatal(e)                        =>
+                errorLogger.error("request failed", e)
+                BadRequest(message(e))
+            }
+            .map { result =>
+              if (request.method != "GET") AccessLoggingAction.log(authorized, result)
+              result
+            }
         case Failure(e) => Future.successful(Unauthorized(message(e)))
       }
 

@@ -5,111 +5,108 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
+import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import scala.util.Try
 
-import controllers.helper.TimeRangeTableFilter
+import controllers.helper._
 import controllers.BlacklistController.BlacklistRangeCreationRequest
-import dao._
+import dao.helper.TableFilter
+import dao.BlacklistDao
 import database.BlacklistDb
 import database.BlacklistTable
-import models.Blacklist
 import models.BlacklistProtocol
 import play.api.libs.json.Json
 import play.api.libs.json.Reads
-import play.api.libs.json.Writes
+import play.api.mvc.AbstractController
+import play.api.mvc.AnyContent
 import play.api.mvc.ControllerComponents
+import play.api.mvc.Request
 import security.LWMRole.Admin
 import security.LWMRole.EmployeeRole
 import security.SecurityActionChain
 import service.BlacklistApiService
+import service.BlacklistService
+import slick.jdbc.PostgresProfile.api._
+import utils.date.DateTimeJsonFormatter.readLocalDate
+import utils.date.DateTimeOps.LocalDateConverter
+import utils.date.DateTimeOps.LocalTimeConverter
+import utils.date.DateTimeOps.StringConverter
+import utils.Ops.unwrapTrys
 
 object BlacklistController {
-  lazy val globalAttribute = "global"
-  lazy val labelAttribute  = "label"
-
   case class BlacklistRangeCreationRequest(label: String, start: LocalDate, end: LocalDate)
 
+  implicit val reads: Reads[BlacklistRangeCreationRequest] = Json.reads[BlacklistRangeCreationRequest]
 }
 
 @Singleton
 final class BlacklistController @Inject() (
     cc: ControllerComponents,
-    val abstractDao: BlacklistDao,
-    val blacklistService: BlacklistApiService,
-    val securedAction: SecurityActionChain
-) extends AbstractCRUDController[BlacklistProtocol, BlacklistTable, BlacklistDb, Blacklist](cc)
-    with TimeRangeTableFilter[BlacklistTable] {
+    blacklistDao: BlacklistDao,
+    blacklistService: BlacklistApiService,
+    val securedAction: SecurityActionChain,
+    implicit val ctx: ExecutionContext
+) extends AbstractController(cc)
+    with SecureControllerContext
+    with ResultOps
+    with JsonParser {
 
-  import scala.concurrent.ExecutionContext.Implicits.global
+  def all(global: Option[Boolean], since: Option[String], until: Option[String]) =
+    contextFrom(GetAll).asyncAction { _ =>
+      def date(value: Option[String]) = value.map(_.localDate.get.sqlDate)
 
-  protected implicit override val writes: Writes[Blacklist] = Blacklist.writes
+      blacklistDao
+        .get(
+          List[Option[BlacklistTable => Rep[Boolean]]](
+            global.map(BlacklistDao.globalFilter),
+            date(since).map(TableFilter.sinceFilter),
+            date(until).map(TableFilter.untilFilter)
+          ).flatten
+        )
+        .jsonResult
+    }
 
-  protected implicit override val reads: Reads[BlacklistProtocol] = BlacklistProtocol.reads
+  def get(id: UUID) = contextFrom(Get).asyncAction(_ => blacklistDao.getSingle(id).jsonResult(id.toString))
 
-  def createFor(year: String) =
-    contextFrom(Create).asyncAction { implicit request =>
-      import utils.Ops.unwrapTrys
+  def create() =
+    contextFrom(Create).asyncAction(
+      blacklist(_, UUID.randomUUID).flatMap(blacklistDao.create).map(_.toUniqueEntity).created
+    )
 
+  def update(id: UUID) =
+    contextFrom(Update).asyncAction(blacklist(_, id).flatMap(blacklistDao.update).map(_.toUniqueEntity).jsonResult)
+
+  def delete(id: UUID) =
+    contextFrom(Delete).asyncAction(_ => blacklistDao.delete(id).map(_.toUniqueEntity).jsonResult)
+
+  def createFor(year: Int) =
+    contextFrom(Create).asyncAction { _ =>
       (for {
-        blacklists     <- fetch(year)
-        partialCreated <- abstractDao.createManyPartial(blacklists)
+        blacklists     <- blacklistService.fetchLegalHolidays(year)
+        partialCreated <- blacklistDao.createManyPartial(blacklists)
         (succeeded, failed) = unwrapTrys(partialCreated)
       } yield (blacklists.map(_.toUniqueEntity), succeeded.map(_.toUniqueEntity), failed)).jsonResult
     }
 
-  def preview(year: String) =
-    contextFrom(Create).asyncAction { _ =>
-      fetch(year).map(_.map(_.toUniqueEntity)).jsonResult
-    }
+  def preview(year: Int) =
+    contextFrom(Create).asyncAction(_ =>
+      blacklistService.fetchLegalHolidays(year).map(_.map(_.toUniqueEntity)).jsonResult
+    )
 
   def createFromRange() =
     contextFrom(Create).asyncAction { request =>
-      import service.BlacklistService.fromRange
-      import utils.date.DateTimeJsonFormatter.readLocalDate
-      implicit val blrReads: Reads[BlacklistRangeCreationRequest] = Json.reads[BlacklistRangeCreationRequest]
-
-      (for {
-        json <- Future.fromTry(parseJson(request)(using blrReads))
-        blacklists = fromRange(json.label, json.start, json.end)
-        created <- abstractDao.createMany(blacklists)
-      } yield created.map(_.toUniqueEntity)).jsonResult
+      parseJson[BlacklistRangeCreationRequest](request)
+        .flatMap(r => blacklistDao.createMany(BlacklistService.fromRange(r.label, r.start, r.end)))
+        .map(_.map(_.toUniqueEntity))
+        .jsonResult
     }
 
-  private def fetch(year: String) =
-    for {
-      year       <- Future.fromTry(Try(year.toInt))
-      blacklists <- blacklistService.fetchLegalHolidays(year)
-    } yield blacklists
-
-  protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] = {
-    import BlacklistController._
-    import dao.BlacklistDao._
-
-    (attribute, value) match {
-      case (`globalAttribute`, g) => g.boolean.map(globalFilter)
-      case (`labelAttribute`, l)  => l.makeLabelEqualsFilter
-      case _                      => makeTimeRangeFilter(attribute, value)
-    }
-  }
-
-  protected override def toDbModel(protocol: BlacklistProtocol, existingId: Option[UUID]): BlacklistDb = {
-    import utils.date.DateTimeOps.{ LocalDateConverter, LocalTimeConverter }
-    BlacklistDb(
-      protocol.label,
-      protocol.date.sqlDate,
-      protocol.start.sqlTime,
-      protocol.end.sqlTime,
-      protocol.global,
-      id = existingId.getOrElse(UUID.randomUUID)
-    )
-  }
+  private def blacklist(request: Request[AnyContent], id: UUID): Future[BlacklistDb] =
+    parseJson[BlacklistProtocol](request)
+      .map(p => BlacklistDb(p.label, p.date.sqlDate, p.start.sqlTime, p.end.sqlTime, p.global, id = id))
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case Get | GetAll => PartialSecureBlock(List(EmployeeRole))
     case _            => PartialSecureBlock(List(Admin))
   }
-
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] =
-    forbiddenAction()
 }

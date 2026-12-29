@@ -5,7 +5,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import controllers.helper.JsonParser
 import controllers.helper.ResultOps
@@ -37,21 +36,21 @@ class MailController @Inject() (
 
   private implicit val reads: Reads[SimpleMailProtocol] = Json.reads[SimpleMailProtocol]
 
-  def sendMailWithBody(course: String) =
+  def sendMailWithBody(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       val result = for {
-        protocol <- Future.fromTry(parseJson(request)(using reads))
+        protocol <- parseJson(request)
         ids      <- mailerService.sendEmail(protocol.subject, protocol.body, protocol.bcc)
       } yield (protocol.bcc, ids)
 
-      result.jsonResult(t => makeOk(t._1, t._2))
+      result.map(t => makeOk(t._1, t._2))
     }
 
-  def sendMailToAttendeesOf(course: String, labwork: UUID) =
+  def sendMailToAttendeesOf(course: UUID, labwork: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       val result = for {
-        protocol     <- Future.fromTry(parseJson(request)(using reads))
-        header       <- reportCardEntryDao.db.run(LabworkScope.header(UUID.fromString(course), labwork))
+        protocol     <- parseJson(request)
+        header       <- reportCardEntryDao.db.run(LabworkScope.header(course, labwork))
         studentMails <- reportCardEntryDao.attendeeEmailAddressesOf(labwork)
         recipients = studentMails ++ protocol.bcc
         ids <- mailerService.sendEmail(
@@ -61,7 +60,7 @@ class MailController @Inject() (
         )
       } yield (recipients, ids)
 
-      result.jsonResult(t => makeOk(t._1, t._2))
+      result.map(t => makeOk(t._1, t._2))
     }
 
   private def makeOk(recipients: Seq[String], ids: Seq[String]) =
@@ -72,10 +71,8 @@ class MailController @Inject() (
       )
     )
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Create => SecureBlock(restrictionId, List(CourseManager))
     case _      => PartialSecureBlock(List(God))
   }
-
-  protected override def contextFrom: PartialFunction[Rule, SecureContext] = forbiddenAction()
 }
