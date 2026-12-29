@@ -3,12 +3,10 @@ package dao
 import java.util.UUID
 
 import database._
-import models._
 import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
 
-class LabworkApplicationDaoSpec
-    extends AbstractExpandableDaoSpec[LabworkApplicationTable, LabworkApplicationDb] {
+class LabworkApplicationDaoSpec extends AbstractExpandableDaoSpec[LabworkApplicationTable, LabworkApplicationDb] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
   import scala.util.Random.nextInt

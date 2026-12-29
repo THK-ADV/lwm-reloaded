@@ -159,7 +159,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
     }
 
     "protect assignments and reset the confirmed plan with all card details in one transaction" in {
-      val assignment = AssignmentEntryDb(lab.id, 0, "Testat", Set.empty, 1)
+      val assignment = AssignmentEntryDb(lab.id, 0, "Testat", 1)
       val cards      = app.injector.instanceOf(classOf[ReportCardEntryDao])
       val card       = ReportCardEntryDb(
         students.head.id,
@@ -496,6 +496,14 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       assignments() shouldBe List(0 -> "a", 1 -> "c", 2 -> "d")
       create("e")
       assignments().last shouldBe (3 -> "e")
+    }
+
+    "be reported as unknown if someone else removes it at the same moment" in {
+      create("a", "b")
+      val id      = idOf("a")
+      val removal = LabworkScope.lock(course.id, lab.id).andThen(assignmentDao.rows.filter(_.id === id).delete)
+      unknown(afterLock(removal)(assignmentDao.removeFrom(course.id, id)))
+      assignments().map(_._2) shouldBe List("b")
     }
 
     "be changed only within the course" in {

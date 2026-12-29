@@ -6,11 +6,9 @@ import java.time.LocalDate
 import java.util.UUID
 
 import database._
-import models._
 import slick.dbio.Effect.Write
 
-final class AbstractReportCardEntryDaoSpec
-    extends AbstractExpandableDaoSpec[ReportCardEntryTable, ReportCardEntryDb] {
+final class AbstractReportCardEntryDaoSpec extends AbstractExpandableDaoSpec[ReportCardEntryTable, ReportCardEntryDb] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 

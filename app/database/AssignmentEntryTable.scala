@@ -19,16 +19,7 @@ class AssignmentEntryTable(tag: Tag)
 
   def duration = column[Int]("DURATION")
 
-  override def * = (labwork, index, label, duration, lastModified, id) <> (mapRow, unmapRow)
-
-  def mapRow: ((UUID, Int, String, Int, Timestamp, UUID)) => AssignmentEntryDb = {
-    case (labwork, index, label, duration, lastModified, id) =>
-      AssignmentEntryDb(labwork, index, label, Set.empty, duration, lastModified, id)
-  }
-
-  def unmapRow: AssignmentEntryDb => Option[(UUID, Int, String, Int, Timestamp, UUID)] = { entry =>
-    Option((entry.labwork, entry.index, entry.label, entry.duration, entry.lastModified, entry.id))
-  }
+  override def * = (labwork, index, label, duration, lastModified, id).mapTo[AssignmentEntryDb]
 }
 
 class AssignmentEntryTypeTable(tag: Tag)
@@ -44,7 +35,6 @@ case class AssignmentEntryDb(
     labwork: UUID,
     index: Int,
     label: String,
-    types: Set[AssignmentEntryTypeDb],
     duration: Int,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID

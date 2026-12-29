@@ -99,7 +99,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       group.id
     )
     val exercises =
-      (0 until assignments).reverse.map(i => AssignmentEntryDb(lab.id, i, s"Aufgabe ${i + 1}", Set.empty, 1))
+      (0 until assignments).reverse.map(i => AssignmentEntryDb(lab.id, i, s"Aufgabe ${i + 1}", 1))
 
     runAsyncSequence(
       TableQuery[GroupTable].forceInsertAll(groups),

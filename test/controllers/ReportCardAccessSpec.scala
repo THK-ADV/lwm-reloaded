@@ -64,7 +64,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
   private val mate          = students(2).copy(campusId = "cid-mate")
   private val group         = GroupDb("A", shared.id, Set.empty)
   private val strangersCard = card(shared).copy(student = stranger.id)
-  private val element       = AssignmentEntryDb(shared.id, 0, "Aufgabe 1", Set.empty, 1)
+  private val element       = AssignmentEntryDb(shared.id, 0, "Aufgabe 1", 1)
 
   private def role(role: LWMRole) = roles.find(_.label == role.label).get.id
 
@@ -173,7 +173,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
       val root                = s"/courses/${mine.course}"
       val batchPath           = s"$root/labworks/${mine.id}/reportCardEntryTypes"
       val decision            = s"$root/labworks/${mine.id}/reportCardEvaluations"
-      val task                = AssignmentEntryDb(mine.id, 0, myCard.label, Set.empty, 1)
+      val task                = AssignmentEntryDb(mine.id, 0, myCard.label, 1)
       val team                = GroupDb("A", mine.id, Set.empty)
       val otherCard           = card(mine).copy(student = mate.id)
       val otherType           = ReportCardEntryTypeDb(otherCard.id, "Testat")

@@ -1,6 +1,5 @@
 package dao
 
-import java.sql.Timestamp
 import java.util.UUID
 
 import scala.concurrent.ExecutionContext
@@ -109,14 +108,8 @@ trait AbstractDao[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbModel[Lw
   /** Loads models which embed the entities they refer to. By default there are none. */
   protected def toAtomic(query: Query[T, DbModel, Seq]): Future[Seq[LwmModel]] = toUniqueEntity(query)
 
-  final def get(
-      filters: List[T => Rep[Boolean]] = List.empty,
-      atomic: Boolean = true,
-      sinceLastModified: Option[String] = None
-  ): Future[Seq[LwmModel]] = {
-    val query = filterBy(filters)
-    retrieve(sinceLastModified.fold(query)(t => query.filter(_.lastModifiedSince(new Timestamp(t.toLong)))), atomic)
-  }
+  final def get(filters: List[T => Rep[Boolean]] = List.empty, atomic: Boolean = true): Future[Seq[LwmModel]] =
+    retrieve(filterBy(filters), atomic)
 
   final def getSingle(id: UUID, atomic: Boolean = true): Future[Option[LwmModel]] =
     retrieve(rows.filter(_.id === id), atomic).map(_.headOption)

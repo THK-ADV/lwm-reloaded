@@ -3,7 +3,6 @@ package dao
 import java.util.UUID
 
 import database._
-import models._
 import slick.dbio.DBIOAction
 import slick.dbio.Effect
 import slick.dbio.NoStream

@@ -1,5 +1,6 @@
 package dao
 
+import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.Inject
 
@@ -11,6 +12,7 @@ import dao.helper.NoEntityFound
 import database._
 import models._
 import slick.jdbc.PostgresProfile.api._
+import utils.date.DateTimeOps.LocalDateTimeConverter
 import utils.Ops.ensure
 
 object AssignmentEntryDao {
@@ -21,7 +23,7 @@ object AssignmentEntryDao {
       |))""".stripMargin
 }
 
-trait AssignmentEntryDao extends WriteDao[AssignmentEntryTable, AssignmentEntryDb] {
+trait AssignmentEntryDao extends TableDao[AssignmentEntryTable, AssignmentEntryDb] {
 
   override val tableQuery = TableQuery[AssignmentEntryTable]
 
@@ -53,10 +55,11 @@ trait AssignmentEntryDao extends WriteDao[AssignmentEntryTable, AssignmentEntryD
     val id = UUID.randomUUID
 
     transaction(for {
-      _     <- lockPlan(course, p.labwork)
-      index <- rows.filter(_.labwork === p.labwork).length.result
-      _     <- createQuery(dbModel(p, index, id))
-      json  <- entry(id)
+      _    <- lockPlan(course, p.labwork)
+      last <- rows.filter(_.labwork === p.labwork).map(_.index).max.result
+      _    <- tableQuery += AssignmentEntryDb(p.labwork, last.fold(0)(_ + 1), p.label, p.duration, id = id)
+      _    <- addTypes(id, p)
+      json <- entry(id)
     } yield json)
   }
 
@@ -64,9 +67,14 @@ trait AssignmentEntryDao extends WriteDao[AssignmentEntryTable, AssignmentEntryD
   def updateIn(course: UUID, id: UUID, p: AssignmentEntryProtocol): Future[RawJson] =
     transaction(for {
       _     <- lockPlan(course, p.labwork)
-      index <- rows.filter(e => e.id === id && e.labwork === p.labwork).map(_.index).result.headOption
-      _     <- index.fold[DBIO[Any]](DBIO.failed(NoEntityFound))(i => updateQuery(dbModel(p, i, id)))
-      json  <- entry(id)
+      found <- rows
+        .filter(e => e.id === id && e.labwork === p.labwork)
+        .map(e => (e.label, e.duration, e.lastModified))
+        .update((p.label, p.duration, LocalDateTime.now.timestamp))
+      _    <- if (found == 0) DBIO.failed(NoEntityFound) else DBIO.unit
+      _    <- assignmentEntryTypeQuery.filter(_.assignmentEntry === id).delete
+      _    <- addTypes(id, p)
+      json <- entry(id)
     } yield json)
 
   /** Removes an assignment and closes the gap. */
@@ -77,7 +85,8 @@ trait AssignmentEntryDao extends WriteDao[AssignmentEntryTable, AssignmentEntryD
     transaction(for {
       labwork <- rows.filter(e => e.id === id && e.memberOfCourse(course)).map(_.labwork).result.headOption
       _       <- labwork.fold[DBIO[Unit]](DBIO.failed(NoEntityFound))(lockPlan(course, _))
-      _       <- deleteSingle(id)
+      removed <- rows.filter(_.id === id).delete
+      _       <- if (removed == 0) DBIO.failed(NoEntityFound) else DBIO.unit
       _       <- sqlu"""
         update "ASSIGNMENT_ENTRY" a set "INDEX" = o.index
         from (
@@ -126,28 +135,8 @@ trait AssignmentEntryDao extends WriteDao[AssignmentEntryTable, AssignmentEntryD
     sql"""select #${AssignmentEntryDao.json} from "ASSIGNMENT_ENTRY" a where a."ID" = $id""".as[RawJson].head
   }
 
-  private def dbModel(p: AssignmentEntryProtocol, index: Int, id: UUID): AssignmentEntryDb =
-    AssignmentEntryDb(
-      p.labwork,
-      index,
-      p.label,
-      p.types.map(t => AssignmentEntryTypeDb(id, t.entryType)),
-      p.duration,
-      id = id
-    )
-
-  protected override def existsQuery(entity: AssignmentEntryDb): Query[AssignmentEntryTable, AssignmentEntryDb, Seq] = {
-    rows.filter(e => e.labwork === entity.labwork && e.index === entity.index)
-  }
-
-  protected override def shouldUpdate(existing: AssignmentEntryDb, toUpdate: AssignmentEntryDb): Boolean = {
-    existing.labwork == toUpdate.labwork && existing.index == toUpdate.index
-  }
-
-  protected override def insertRelated(entity: AssignmentEntryDb): DBIO[Any] = assignmentEntryTypeQuery ++= entity.types
-
-  protected override def deleteRelated(id: UUID): DBIO[Any] =
-    assignmentEntryTypeQuery.filter(_.assignmentEntry === id).delete
+  private def addTypes(id: UUID, p: AssignmentEntryProtocol) =
+    assignmentEntryTypeQuery ++= p.types.map(t => AssignmentEntryTypeDb(id, t.entryType))
 }
 
 final class AssignmentEntryDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext)

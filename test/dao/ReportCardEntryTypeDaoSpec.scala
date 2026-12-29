@@ -24,7 +24,7 @@ final class ReportCardEntryTypeDaoSpec
     val time     = java.sql.Time.valueOf("08:00:00")
     val testat   = ReportCardEntryType.Certificate.entryType
     val bonus    = ReportCardEntryType.Bonus.entryType
-    val exercise = AssignmentEntryDb(labwork.id, 0, "Aufgabe 1", Set.empty, 1)
+    val exercise = AssignmentEntryDb(labwork.id, 0, "Aufgabe 1", 1)
 
     def card(student: UserDb, labwork: LabworkDb, index: Int) =
       ReportCardEntryDb(
