@@ -1,14 +1,11 @@
 package base
 
-import org.apache.pekko.stream.Materializer
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.inject.guice.GuiceableModule
 
 trait LwmFakeApplication {
   self: GuiceOneAppPerSuite =>
-
-  implicit lazy val materializer: Materializer = app.materializer
 
   protected def bindings: Seq[GuiceableModule] = Seq.empty
 
