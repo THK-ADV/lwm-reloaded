@@ -18,6 +18,8 @@ lazy val root = (project in file("."))
     libraryDependencies ++= Seq(guice, ws),
     libraryDependencies ++= lwmDependencies,
     Test / fork := true, // The test JVM owns the embedded PostgreSQL process.
+    // The default below /tmp breaks as soon as a cleanup removes its marker file.
+    Test / javaOptions += s"-Dot.epg.working-dir=${target.value / "embedded-pg"}",
     libraryDependencies ++= testDependencies,
     libraryDependencies ++= postgresDependencies,
     libraryDependencies ++= mailDependencies

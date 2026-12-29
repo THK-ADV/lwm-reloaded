@@ -126,14 +126,14 @@ final class ScheduleService(pops: Int, gens: Int, elite: Int) {
       rivals: Vector[RivalEntry],
       numberOf: Map[UUID, Int]
   ): Rotation => Evaluation[Clash] = {
-    // All candidates have the same slots. Only the first overlap per competing entry counts.
+    // All candidates have the same slots.
     val slotsOf   = slots.indices.groupBy(i => slots(i).date)
     val intervals = slots.map(s => Interval(s.date, s.start, s.end))
     val overlaps  = rivals.flatMap { rival =>
       val interval = Interval(rival.date, rival.start, rival.end)
       for {
-        candidates <- slotsOf.get(rival.date)
-        slot       <- candidates.find(i => interval.overlaps(intervals(i)))
+        slot <- slotsOf.getOrElse(rival.date, Vector.empty)
+        if interval.overlaps(intervals(slot))
         members = BitSet.fromSpecific(rival.members.flatMap(numberOf.get))
         if members.nonEmpty
       } yield (slot, members)
