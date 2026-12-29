@@ -1,28 +1,21 @@
 package dao
 
-import java.sql.Date
-import java.time.LocalDate
-import java.util.UUID
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import dao.helper.JsonSql
-import database.helper.UserStatus.StudentStatus
+import database.LwmPostgresProfile.api._
 import models.RawJson
-import slick.jdbc.PostgresProfile.api._
+import security.CurrentUser
 
 trait DashboardDao {
 
-  /** The landing page of a user in the current semester. Its content depends on whether the user is a student. */
-  def dashboard(user: UUID, ownEntriesOnly: Boolean): Future[RawJson]
+  def dashboard(user: CurrentUser, ownEntriesOnly: Boolean): Future[RawJson]
 }
 
-/**
- * Appointments and report cards are grouped by labwork, so that the labwork and its course are sent once instead of with
- * every calendar entry. All fragments refer to the single row of `viewer`.
- */
+/** Grouped by labwork, so that each is sent once. All fragments refer to the single row of viewer. */
 final class DashboardDaoImpl @Inject() (db: Database, private implicit val executionContext: ExecutionContext)
     extends DashboardDao {
 
@@ -31,7 +24,6 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
   private val labworkWithCourse =
     """'id', l."ID", 'label', l."LABEL", 'course', json_build_object('id', c."ID", 'abbreviation', c."ABBREVIATION")"""
 
-  /** Schedule entries of the courses the user has an authority for. */
   private val schedules =
     s"""(
       select coalesce(json_agg(x.labwork order by x.first), '[]') from (
@@ -54,9 +46,7 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
         join "ROOMS" r on r."ID" = e."ROOM"
         join "GROUP" g on g."ID" = e."GROUP"
         where l."SEMESTER" = viewer."SEMESTER"
-          and l."COURSE" in (
-            select a."COURSE" from ${AuthorityDao.validGrants} where a."USER" = viewer."ID"
-          )
+          and l."COURSE" = any(viewer.courses)
           and (not viewer.own_entries_only or exists (
             select from "SCHEDULE_ENTRY_SUPERVISOR" v
             where v."SCHEDULE_ENTRY" = e."ID" and v."SUPERVISOR" = viewer."ID"
@@ -68,10 +58,10 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
   private val labworksToApplyFor =
     """(
       select coalesce(json_agg(json_build_object('id', l."ID", 'label', l."LABEL", 'description', l."DESCRIPTION",
-        'subscribable', l."SUBSCRIBABLE", 'published', l."PUBLISHED", 'degree', json_build_object('id', l."DEGREE")
+        'subscribable', l."SUBSCRIBABLE", 'degree', json_build_object('id', l."DEGREE")
       ) order by l."LABEL"), '[]')
       from "LABWORK" l
-      where l."SEMESTER" = viewer."SEMESTER" and l."DEGREE" = viewer."ENROLLMENT"
+      where l."SEMESTER" = viewer."SEMESTER" and l."DEGREE" = viewer."ENROLLMENT" and not l."PUBLISHED"
     )"""
 
   private val labworkApplications =
@@ -90,7 +80,6 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
       where a."APPLICANT" = viewer."ID" and l."SEMESTER" = viewer."SEMESTER"
     )"""
 
-  /** Published report cards with the group of the student. */
   private val reportCards =
     s"""(
       select coalesce(json_agg(x.labwork order by x.first), '[]') from (
@@ -127,32 +116,27 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
       where e."STUDENT" = viewer."ID"
     )"""
 
-  override def dashboard(user: UUID, ownEntriesOnly: Boolean): Future[RawJson] = {
-    val today = Date.valueOf(LocalDate.now)
+  private val studentContent =
+    s"""'user', json_build_object('id', viewer."ID"),
+        'labworks', $labworksToApplyFor,
+        'labworkApplications', $labworkApplications,
+        'reportCards', $reportCards,
+        'evaluationResults', $evaluationResults,"""
+
+  override def dashboard(user: CurrentUser, ownEntriesOnly: Boolean): Future[RawJson] = {
+    val content = if (user.isStaff) "" else studentContent
 
     db.run(sql"""
       with viewer as materialized (
-        select u."ID", u."STATUS", u."ENROLLMENT", $ownEntriesOnly as own_entries_only, s."ID" as "SEMESTER",
-          json_build_object('label', s."LABEL", 'start', s."START", 'end', s."END") as semester
+        select u."ID", u."ENROLLMENT", $ownEntriesOnly as own_entries_only, ${user.courses} as courses,
+          s."ID" as "SEMESTER", json_build_object('label', s."LABEL", 'start', s."START", 'end', s."END") as semester
         from "USERS" u cross join "SEMESTERS" s
-        where u."ID" = $user and u."DISABLED_AT" is null
-          and $today between s."START" and s."END"
+        where u."ID" = ${user.id} and current_date between s."START" and s."END"
         limit 1
       )
-      select case when viewer."STATUS" = ${StudentStatus.label} then json_build_object(
-        'user', json_build_object('id', viewer."ID"),
-        'semester', viewer.semester,
-        'labworks', #$labworksToApplyFor,
-        'labworkApplications', #$labworkApplications,
-        'reportCards', #$reportCards,
-        'evaluationResults', #$evaluationResults,
-        'schedules', #$schedules
-      ) else json_build_object(
-        'semester', viewer.semester,
-        'schedules', #$schedules
-      ) end
+      select json_build_object(#$content 'semester', viewer.semester, 'schedules', #$schedules)
       from viewer
     """.as[RawJson].headOption)
-      .map(_.getOrElse(throw new NoSuchElementException(s"no user $user or no current semester")))
+      .map(_.getOrElse(throw new NoSuchElementException(s"no user ${user.id} or no current semester")))
   }
 }

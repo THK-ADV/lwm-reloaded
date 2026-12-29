@@ -30,7 +30,6 @@ final class AuthorityController @Inject() (
     with RequestOps
     with JsonParser {
 
-  /** The authorities of the current user. */
   def own() =
     contextFrom(Get).asyncAction { request =>
       (for {

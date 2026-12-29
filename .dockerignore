@@ -1,8 +1,8 @@
-.git
-.env
-.idea
-.bsp
-logs
+*
+!app
+!conf
+!project
+!build.sbt
 **/target
 conf/application.conf
 conf/keycloak.json

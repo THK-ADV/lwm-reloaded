@@ -1,7 +1,5 @@
 package dao
 
-import java.sql.Date
-import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 
@@ -10,8 +8,9 @@ import scala.concurrent.Future
 
 import dao.helper.JsonSql
 import models.RawJson
+import security.CurrentUser
 import security.LWMRole.Admin
-import slick.jdbc.PostgresProfile.api._
+import slick.jdbc.PostgresProfile.api.Database
 
 trait StudentSearchDao {
 
@@ -23,7 +22,7 @@ trait StudentSearchDao {
    *
    * Non-admins also need a visible card or application to see the student's personal data.
    */
-  def reportCards(user: UUID, student: UUID): Future[RawJson]
+  def reportCards(user: CurrentUser, student: UUID): Future[RawJson]
 }
 
 final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val executionContext: ExecutionContext)
@@ -31,31 +30,17 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
 
   import JsonSql._
 
-  override def reportCards(user: UUID, student: UUID): Future[RawJson] = {
-    val today = Date.valueOf(LocalDate.now)
+  override def reportCards(user: CurrentUser, student: UUID): Future[RawJson] = {
+    import database.LwmPostgresProfile.api._
+    val isAdmin = user.isAuthorized(None, List(Admin))
 
     db.run(sql"""
-      with viewer as materialized (
-        select u."STATUS", s."ID" as "SEMESTER",
-          exists (
-            select from #${AuthorityDao.validGrants}
-            where a."USER" = u."ID" and r."LABEL" = ${Admin.label}
-          ) as is_admin,
-          array(
-            select a."COURSE" from #${AuthorityDao.validGrants}
-            where a."USER" = u."ID" and a."COURSE" is not null
-          ) as courses
-        from "USERS" u cross join "SEMESTERS" s
-        where u."ID" = $user and u."DISABLED_AT" is null
-          and $today between s."START" and s."END"
-        limit 1
-      ), visible_labworks as materialized (
-        select l."ID", l."COURSE", l."SEMESTER", l."LABEL" from "LABWORK" l cross join viewer
-        where (viewer.is_admin or (
-            l."COURSE" = any(viewer.courses)
-            and (viewer."STATUS" in #${UserDao.staffStatuses} or l."SEMESTER" = viewer."SEMESTER")
-          ))
-      ), card_labworks as materialized (
+      with current as (
+        select "ID" from "SEMESTERS" where current_date between "START" and "END" limit 1
+      ), visible_labworks as (
+        select l."ID", l."COURSE", l."SEMESTER", l."LABEL" from "LABWORK" l cross join current
+        where $isAdmin or (l."COURSE" = any(${user.courses}) and (${user.isStaff} or l."SEMESTER" = current."ID"))
+      ), card_labworks as (
         select * from visible_labworks where "ID" in (
           select "LABWORK" from "REPORT_CARD_ENTRY" where "STUDENT" = $student
         )
@@ -64,10 +49,10 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
         'user', json_build_object('id', st."ID", 'campusId', coalesce(st."CAMPUS_ID", '???'), 'lastname', st."LASTNAME",
           'firstname', st."FIRSTNAME", 'email', st."EMAIL",
           'enrollment', (select d."LABEL" from "DEGREES" d where d."ID" = st."ENROLLMENT")),
-        'semester', viewer."SEMESTER",
+        'semester', current."ID",
         'courses', (
           select coalesce(json_agg(x.course order by x.is_current desc, x."ABBREVIATION"), '[]') from (
-            select c."ABBREVIATION", bool_or(l."SEMESTER" = viewer."SEMESTER") as is_current, json_build_object(
+            select c."ABBREVIATION", bool_or(l."SEMESTER" = current."ID") as is_current, json_build_object(
               'id', c."ID",
               'abbreviation', c."ABBREVIATION",
               'labworks', json_agg(json_build_object(
@@ -96,9 +81,9 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
           ) x
         )
       )
-      from viewer
+      from current
       join "USERS" st on st."ID" = $student and st."DISABLED_AT" is null
-      where viewer.is_admin or exists (select from card_labworks) or exists (
+      where $isAdmin or exists (select from card_labworks) or exists (
         select from "LABWORKAPPLICATIONS" a join visible_labworks l on l."ID" = a."LABWORK"
         where a."APPLICANT" = st."ID"
       )

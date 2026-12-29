@@ -14,8 +14,6 @@ class AuthorityTable(tag: Tag) extends Table[AuthorityDb](tag, "AUTHORITIES") wi
 
   def course = column[Option[UUID]]("COURSE")
 
-  def roleFk = foreignKey("ROLES_fkey", role, TableQuery[RoleTable])(_.id)
-
   override def * = (user, role, course, lastModified, id).mapTo[AuthorityDb]
 
   protected override def userColumnName: String = "USER"

@@ -29,7 +29,7 @@ final class DashboardController @Inject() (
 
       (for {
         user  <- request.currentUser.toFuture
-        board <- dashboardDao.dashboard(user.id, ownEntriesOnly)
+        board <- dashboardDao.dashboard(user, ownEntriesOnly)
       } yield board).rawResult
     }
 

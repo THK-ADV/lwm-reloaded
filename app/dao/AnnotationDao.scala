@@ -16,7 +16,6 @@ import slick.jdbc.PostgresProfile.api.Database
 
 object AnnotationDao {
 
-  /** Correlated subquery with the annotations of a report card entry, oldest first. */
   def annotations(reportCardEntry: String): String =
     s"""(select coalesce(json_agg(json_build_object(
        |    'id', a."ID",

@@ -11,7 +11,6 @@ import controllers.helper.JsonParser
 import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
-import dao.helper.NoEntityFound
 import dao.helper.TableFilter.courseFilter
 import dao.helper.TableFilter.idFilter
 import dao.helper.TableFilter.labworkFilter
@@ -78,17 +77,12 @@ final class LabworkApplicationController @Inject() (
       case _                                              =>
         Future.successful(
           Unauthorized(
-            Json.obj(
-              "status"  -> "KO",
-              "message" -> s"${request.campusId.getOrElse("")} is unauthorized for the current action"
-            )
+            Json.obj("message" -> s"${request.campusId.getOrElse("")} is unauthorized for the current action")
           )
         )
     }
 
   private def userId(request: Request[AnyContent]): Future[UUID] = request.currentUser.toFuture.map(_.id)
-
-  // Course members
 
   def allFrom(course: UUID, labwork: UUID) =
     restrictedContext(course)(GetAll).asyncAction { _ =>
@@ -139,8 +133,8 @@ final class LabworkApplicationController @Inject() (
   ): Future[RawJson] = {
     val application = applicationDao.filterBy(List(idFilter(id), allowed))
     applicationDao.transaction(for {
-      labwork <- application.map(_.labwork).result.headOption
-      _       <- labwork.fold[DBIO[Unit]](DBIO.failed(NoEntityFound))(LabworkScope.lock(_, course))
+      labwork <- LabworkScope.one(application.map(_.labwork).result)
+      _       <- LabworkScope.lock(course, labwork, students = Set.empty)
       _       <- applicationDao.deleteSingleQuery(application)
     } yield RawJson(Json.stringify(Json.obj("id" -> id))))
   }

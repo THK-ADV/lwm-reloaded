@@ -12,7 +12,6 @@ import slick.jdbc.GetResult
 import slick.jdbc.SQLActionBuilder
 import utils.Ops.ensure
 
-/** What sheets and mails say about a labwork. */
 case class LabworkHeader(label: String, semester: String, course: String, lecturer: String, degree: String)
 
 /** Ties the labwork of a request to the course the user is authorized for. */
@@ -22,7 +21,6 @@ object LabworkScope {
     using r => LabworkHeader(r.<<, r.<<, r.<<, r.<<, r.<<)
   )
 
-  /** Fails unless the labwork belongs to the course. */
   def check(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] = check(course, Set(labwork))
 
   /** Fails unless all labworks belong to the course. */
@@ -31,16 +29,13 @@ object LabworkScope {
 
   /**
    * Like `check`, and holds a lock until the transaction ends, so changes to the applications, groups and schedule of a
-   * labwork run one after another. Students apply without a course, which needs an open registration.
+   * labwork run one after another.
    */
-  def lock(labwork: UUID, course: Option[UUID])(implicit ctx: ExecutionContext): DBIO[Unit] =
-    one(sql"""
-      select "SUBSCRIBABLE" and not "PUBLISHED" from "LABWORK"
-      where "ID" = $labwork and "COURSE" = coalesce($course, "COURSE")
-      for no key update
-    """.as[Boolean]).flatMap(open => ensure(course.isDefined || open, "registration for this labwork is closed"))
+  def lock(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] = lock(course, Set(labwork))
 
-  def lock(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] = lock(labwork, Some(course))
+  /** Students change applications without a course. This needs an open registration, see `lockRegistration`. */
+  def lock(course: Option[UUID], labwork: UUID, students: Set[UUID])(implicit ctx: ExecutionContext): DBIO[Unit] =
+    course.fold(lockRegistration(labwork, students))(lock(_, labwork))
 
   /** Locks several labworks of a course, always in the same order to avoid deadlocks. */
   def lock(course: UUID, labworks: Set[UUID])(implicit ctx: ExecutionContext): DBIO[Unit] =
@@ -58,7 +53,7 @@ object LabworkScope {
       .flatMap(found => ensure(!found, "Löschen nicht möglich. Es liegen bereits Prüfungsergebnisse vor."))
 
   /** A student can only submit or revise an application for their degree, with partners from that degree. */
-  def lockRegistration(labwork: UUID, students: Set[UUID])(implicit ctx: ExecutionContext): DBIO[Unit] =
+  private def lockRegistration(labwork: UUID, students: Set[UUID])(implicit ctx: ExecutionContext): DBIO[Unit] =
     one(sql"""
       select l."SUBSCRIBABLE" and not l."PUBLISHED", (
         select count(*) from "USERS" u
@@ -84,7 +79,8 @@ object LabworkScope {
       where l."ID" = $labwork and l."COURSE" = $course
     """.as[LabworkHeader])
 
-  private def one[A](query: DBIO[Vector[A]])(implicit ctx: ExecutionContext): DBIO[A] =
+  /** The first row, or `NoEntityFound`. */
+  def one[A](query: DBIO[Seq[A]])(implicit ctx: ExecutionContext): DBIO[A] =
     query.flatMap(_.headOption.fold[DBIO[A]](DBIO.failed(NoEntityFound))(DBIO.successful))
 
   private def all(labworks: Set[UUID], query: SQLActionBuilder)(implicit ctx: ExecutionContext): DBIO[Unit] =

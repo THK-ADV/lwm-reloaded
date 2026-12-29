@@ -29,7 +29,6 @@ trait AssignmentEntryDao extends TableDao[AssignmentEntryTable, AssignmentEntryD
 
   val assignmentEntryTypeQuery: TableQuery[AssignmentEntryTypeTable] = TableQuery[AssignmentEntryTypeTable]
 
-  /** The assignments of a labwork in their order, without the labwork itself. */
   def ofLabwork(course: UUID, labwork: UUID): Future[RawJson] = {
     import database.LwmPostgresProfile.api._
     import JsonSql._
@@ -77,25 +76,25 @@ trait AssignmentEntryDao extends TableDao[AssignmentEntryTable, AssignmentEntryD
       json <- entry(id)
     } yield json)
 
-  /** Removes an assignment and closes the gap. */
-  def removeFrom(course: UUID, id: UUID): Future[Unit] = {
+  /** Removes an assignment, closes the gap and answers the remaining plan. */
+  def removeFrom(course: UUID, id: UUID): Future[RawJson] = {
     import database.LwmPostgresProfile.api.actionBasedSQLInterpolation
     import JsonSql.setUuid
 
     transaction(for {
-      labwork <- rows.filter(e => e.id === id && e.memberOfCourse(course)).map(_.labwork).result.headOption
-      _       <- labwork.fold[DBIO[Unit]](DBIO.failed(NoEntityFound))(lockPlan(course, _))
+      labwork <- LabworkScope.one(rows.filter(e => e.id === id && e.memberOfCourse(course)).map(_.labwork).result)
+      _       <- lockPlan(course, labwork)
       removed <- rows.filter(_.id === id).delete
       _       <- if (removed == 0) DBIO.failed(NoEntityFound) else DBIO.unit
       _       <- sqlu"""
         update "ASSIGNMENT_ENTRY" a set "INDEX" = o.index
         from (
           select "ID", row_number() over (order by "INDEX") - 1 as index from "ASSIGNMENT_ENTRY"
-          where "LABWORK" = ${labwork.get}
+          where "LABWORK" = $labwork
         ) o
         where a."ID" = o."ID" and a."INDEX" <> o.index
       """
-    } yield ())
+    } yield labwork).flatMap(ofLabwork(course, _))
   }
 
   /** Copies the assignments of another labwork of the course into a labwork that has none. */
@@ -124,7 +123,6 @@ trait AssignmentEntryDao extends TableDao[AssignmentEntryTable, AssignmentEntryD
     } yield ()).flatMap(_ => ofLabwork(course, target))
   }
 
-  /** The weeks each assignment takes, in order. */
   def durations(labwork: UUID): Future[Vector[Int]] =
     db.run(rows.filter(_.labwork === labwork).sortBy(_.index).map(_.duration).result).map(_.toVector)
 

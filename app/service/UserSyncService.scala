@@ -17,9 +17,6 @@ import keycloakapi.KeycloakUser
 import models.User
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.stream.Materializer
-import play.api.libs.json.JsError
-import play.api.libs.json.JsResult
-import play.api.libs.json.JsSuccess
 import play.api.Logger
 
 object UserSyncService {
@@ -96,15 +93,9 @@ class UserSyncService @Inject() (
 
   private def fetchProfile(id: UUID, campusId: String, degrees: Map[String, UUID]): Future[UserDb] =
     if (!UserDb.hasCampusId(campusId)) Future.failed(new IllegalArgumentException("Missing CampusID"))
-    else apiService.fetchUser(campusId).map(result => update(id, campusId, result)(degrees))
+    else apiService.fetchUser(campusId).map(update(id, campusId, _)(degrees))
 
-  private[service] def update(id: UUID, campusId: String, res: JsResult[KeycloakUser])(
-      degrees: Map[String, UUID]
-  ): UserDb =
-    res match {
-      case JsSuccess(latest, _) if campusId.equalsIgnoreCase(latest.campusId) =>
-        latest.toUserDb(degrees).copy(id = id, campusId = campusId)
-      case JsSuccess(_, _) => throw new IllegalArgumentException("CampusID mismatch")
-      case JsError(_)      => throw new IllegalArgumentException("Missing or invalid CampusID profile")
-    }
+  private[service] def update(id: UUID, campusId: String, latest: KeycloakUser)(degrees: Map[String, UUID]): UserDb =
+    if (campusId.equalsIgnoreCase(latest.campusId)) latest.toUserDb(degrees).copy(id = id, campusId = campusId)
+    else throw new IllegalArgumentException("CampusID mismatch")
 }

@@ -59,7 +59,7 @@ class AuthorityActionSpec
       )
 
       status(result) mustBe CONFLICT
-      contentAsJson(result) mustBe Json.obj("status" -> "KO", "message" -> s"no user found with campusId $campusId")
+      contentAsJson(result) mustBe Json.obj("message" -> s"no user found with campusId $campusId")
     }
 
     "forbid inactive accounts without triggering registration" in {

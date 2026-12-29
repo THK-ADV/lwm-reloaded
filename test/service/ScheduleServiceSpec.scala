@@ -38,6 +38,10 @@ final class ScheduleServiceSpec extends AnyWordSpec with TestBaseDefinition {
       dates.map(_.date) shouldBe Vector(monday, monday, monday.plusDays(6))
     }
 
+    "refuse a timetable without entries instead of searching forever" in {
+      an[IllegalArgumentException] should be thrownBy TimetableService.appointments(plan(), Vector(1), 1)
+    }
+
     "skip blocked appointments and duration gaps across weeks" in {
       val timetable = plan(slot(3, 10), slot(1, 10), slot(1, 9))
         .copy(blocked = Vector(Interval(monday, hour(9), hour(10))))

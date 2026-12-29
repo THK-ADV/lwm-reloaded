@@ -15,7 +15,6 @@ import org.mockito.Mockito.when
 import org.scalatestplus.mockito.MockitoSugar
 import play.api.inject.bind
 import play.api.libs.json.JsObject
-import play.api.libs.json.JsSuccess
 import play.api.libs.json.Json
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
@@ -178,7 +177,7 @@ final class UserAccessSpec extends PostgresDbSpec with MockitoSugar {
   "A UserSyncController" should {
     "show what has changed" in {
       val latest = KeycloakUser("first", "renamed", "mail", employee.campusId, employee.status, Nil, None)
-      when(keycloak.fetchUser(employee.campusId)).thenReturn(Future.successful(JsSuccess(latest)))
+      when(keycloak.fetchUser(employee.campusId)).thenReturn(Future.successful(latest))
 
       status(send(PUT, s"/usersSync/${employee.id}", employee)) shouldBe FORBIDDEN
 

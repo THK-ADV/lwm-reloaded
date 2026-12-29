@@ -25,6 +25,6 @@ object ReportCardEntryExport {
         List((index + 1).toString, s.campusId, s.lastname, s.firstname, s.registrationId) ++
           List(s.attendances, s.certificates, s.bonus).map(_.toString)
     }
-    SheetService.createSheet(Sheet(s"Detailierte Praktikumsergebnisse für $labwork", labwork, "", columns, rows))()
+    SheetService.createSheet(Sheet(s"Detaillierte Praktikumsergebnisse für $labwork", labwork, "", columns, rows))()
   }
 }

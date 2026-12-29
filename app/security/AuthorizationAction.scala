@@ -51,5 +51,5 @@ case class AuthorizationAction @Inject() (auth: OAuthAuthorization)(val parser: 
       }
 
   private def message(error: Throwable) =
-    Json.obj("status" -> "KO", "message" -> ResultOps.clientMessage(error))
+    Json.obj("message" -> ResultOps.clientMessage(error))
 }

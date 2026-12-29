@@ -25,7 +25,6 @@ trait ScheduleEntryDao extends TableDao[ScheduleEntryTable, ScheduleEntryDb] {
   protected val groupQuery: TableQuery[GroupTable]                           = TableQuery[GroupTable]
   protected val groupMembershipQuery: TableQuery[GroupMembershipTable]       = TableQuery[GroupMembershipTable]
 
-  /** The schedule of a labwork, without the labwork itself. `size` is the number of group members. */
   def ofLabwork(course: UUID, labwork: UUID): Future[RawJson] = db.run(scheduleOf(course, labwork))
 
   private def scheduleOf(course: UUID, labwork: UUID): DBIO[RawJson] = {
@@ -47,6 +46,7 @@ trait ScheduleEntryDao extends TableDao[ScheduleEntryTable, ScheduleEntryDb] {
       from "SCHEDULE_ENTRY" s
       join "LABWORK" l on l."ID" = s."LABWORK"
       join "ROOMS" r on r."ID" = s."ROOM"
+      -- counting once per group instead of once per appointment
       join (
         select g."ID", g."LABEL", count(m."ID") as size from "GROUP" g
         left join "GROUP_MEMBERSHIP" m on m."GROUP" = g."ID"
@@ -84,7 +84,7 @@ trait ScheduleEntryDao extends TableDao[ScheduleEntryTable, ScheduleEntryDb] {
     )
   }
 
-  /** Reset the plan atomically. The caller must have confirmed the loss of any report cards. */
+  /** Fails if there are report cards, unless includeReportCards deletes them too. Unpublishes the labwork. */
   def deleteSchedule(course: UUID, labwork: UUID, includeReportCards: Boolean): Future[Int] =
     transaction(for {
       _ <- LabworkScope.lock(course, labwork)
@@ -131,7 +131,6 @@ trait ScheduleEntryDao extends TableDao[ScheduleEntryTable, ScheduleEntryDb] {
     """.as[RivalEntry])
   }
 
-  /** Header data of the appointment page. */
   def details(course: UUID, scheduleEntry: UUID): Future[Option[RawJson]] = {
     import database.LwmPostgresProfile.api._
     import JsonSql._

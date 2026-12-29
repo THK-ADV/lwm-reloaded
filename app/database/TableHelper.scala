@@ -39,8 +39,6 @@ trait LabworkIdTable {
 trait RoomIdTable {
   self: Table[?] =>
   def room = column[UUID]("ROOM")
-
-  def roomFk = foreignKey("ROOMS_fkey", room, TableQuery[RoomTable])(_.id)
 }
 
 trait TimetableIdTable {

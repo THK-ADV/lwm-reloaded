@@ -68,7 +68,7 @@ final class TimetableController @Inject() (
 
   private def blacklist(request: Request[AnyContent], id: UUID): Future[BlacklistDb] =
     parseJson[BlacklistProtocol](request)
-      .map(p => BlacklistDb(p.label, p.date.sqlDate, p.start.sqlTime, p.end.sqlTime, p.global, id = id))
+      .map(p => BlacklistDb(p.label, p.date.sqlDate, p.start.sqlTime, p.end.sqlTime, global = false, id = id))
 
   private def timetable(request: Request[AnyContent], id: UUID): Future[TimetableDb] =
     parseJson[TimetableProtocol](request)

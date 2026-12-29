@@ -54,7 +54,6 @@ trait UserDao extends AbstractDao[UserTable, UserDb, User] {
 
   def createOrUpdateWithBasicAuthority(user: UserDb, expectedId: Option[UUID] = None): Future[UserDb]
 
-  /** Campus ids are compared case-insensitively. */
   def getByCampusIds(campusIds: Seq[String]): Future[Seq[User]]
 
   def studentsByLastname(lastnames: Seq[String]): Future[Seq[User]]
@@ -65,7 +64,7 @@ trait UserDao extends AbstractDao[UserTable, UserDb, User] {
   /** Names and ids to choose from, limited to the given statuses and degree, if any. */
   def people(status: Seq[UserStatus], degree: Option[UUID]): Future[RawJson]
 
-  /** Names and ids of the students with active applications for a labwork of the courses. */
+  /** Students who applied for a labwork of the courses, optionally in the current semester only. */
   def studentsOf(courses: Seq[UUID], currentOnly: Boolean): Future[RawJson]
 
   /** Other students only see the UUID and CampusID of eligible partners. */
@@ -127,7 +126,7 @@ final class UserDaoImpl @Inject() (
           select a."APPLICANT" from "LABWORKAPPLICATIONS" a join "LABWORK" l on l."ID" = a."LABWORK"
           where l."COURSE" = any($courses)
             and (not $currentOnly or l."SEMESTER" in (
-              select "ID" from "SEMESTERS" where ${java.sql.Date.valueOf(java.time.LocalDate.now)} between "START" and "END"
+              select "ID" from "SEMESTERS" where current_date between "START" and "END"
             ))
         )
       ) p

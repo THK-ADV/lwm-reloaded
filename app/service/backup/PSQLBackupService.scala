@@ -16,10 +16,7 @@ import org.apache.commons.io.FileUtils
 import slick.jdbc.PostgresProfile.api._
 import slick.jdbc.TransactionIsolation
 
-/**
- * PostgreSQL serialises the rows and the JVM only copies them to the files, so the memory needed does not depend on the
- * size of the database. All files show the same snapshot.
- */
+/** Rows are streamed to the files, so memory stays small. All files show the same snapshot. */
 @Singleton
 final class PSQLBackupService @Inject() (private val db: Database) extends BackupService {
 
@@ -73,13 +70,11 @@ object PSQLBackupService {
 
   private def lastModified(table: String) = s"""to_char($table."LAST_MODIFIED", 'YYYY-MM-DD"T"HH24:MI')"""
 
-  /** One JSON object per row. The column names are the keys. */
   private def objects(query: String) = s"select row_to_json(entity)::text from ($query) entity"
 
   private def objectsWithoutNulls(query: String) =
     s"select json_strip_nulls(row_to_json(entity))::text from ($query) entity"
 
-  /** File names and queries. */
   private val entities: Vector[(String, String)] = Vector(
     "User" -> objectsWithoutNulls("""
       select coalesce("CAMPUS_ID", '???') "campusId", "LASTNAME" "lastname", "FIRSTNAME" "firstname",

@@ -33,7 +33,6 @@ case class SemesterDb(
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
 ) extends UniqueDbModel[Semester] {
-  import utils.date.DateTimeOps._
 
   override def toUniqueEntity: Semester =
     Semester(label, abbreviation, start.localDate, end.localDate, examStart.localDate, id)

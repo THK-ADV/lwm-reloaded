@@ -333,7 +333,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
       contentAsJson(send(manager, PUT, s"/courses/${mine.course}/removeFromGroup", Some(removal))) shouldBe
         Json.obj("reportCardEntries" -> 1)
       contentAsJson(send(manager, DELETE, s"/courses/${mine.course}/assignmentEntries/${element.id}")) shouldBe
-        Json.obj("id" -> element.id)
+        Json.arr()
       contentAsJson(
         send(manager, DELETE, s"/courses/${mine.course}/labworks/${shared.id}/scheduleEntries")
       ) shouldBe Json.obj("deleted" -> 0)
