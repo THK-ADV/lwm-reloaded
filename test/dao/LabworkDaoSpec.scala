@@ -3,11 +3,9 @@ package dao
 import java.util.UUID
 
 import database._
-import models._
 import slick.dbio.Effect.Write
 
-final class LabworkDaoSpec
-    extends AbstractDaoSpec[LabworkTable, LabworkDb, Labwork] { // TODO create many fails from time to time
+final class LabworkDaoSpec extends WriteDaoSpec[LabworkTable, LabworkDb] { // TODO create many fails from time to time
 
   import AbstractDaoSpec._
   import slick.jdbc.PostgresProfile.api._

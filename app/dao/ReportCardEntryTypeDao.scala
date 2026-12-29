@@ -3,25 +3,12 @@ package dao
 import java.util.UUID
 import javax.inject.Inject
 
-import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import dao.helper.JsonSql._
-import dao.helper.TableFilter
-import database.ReportCardEntryTypeDb
-import database.ReportCardEntryTypeTable
-import models.ReportCardEntryType
-import slick.jdbc.PostgresProfile.api._
-import slick.lifted.TableQuery
+import database.LwmPostgresProfile.api._
 
-object ReportCardEntryTypeDao extends TableFilter[ReportCardEntryTypeTable] {
-  def reportCardEntryFilter(reportCardEntry: UUID): TableFilterPredicate =
-    _.reportCardEntryFk.filter(_.id === reportCardEntry).exists
-}
-
-trait ReportCardEntryTypeDao extends AbstractDao[ReportCardEntryTypeTable, ReportCardEntryTypeDb, ReportCardEntryType] {
-
-  override val tableQuery = TableQuery[ReportCardEntryTypeTable]
+trait ReportCardEntryTypeDao {
 
   /** Returns the number of updated rows, which is 0 if the entry type is not part of the course. */
   def updateFields(course: UUID, id: UUID, grader: UUID, bool: Option[Boolean], int: Int): Future[Int]
@@ -38,30 +25,7 @@ trait ReportCardEntryTypeDao extends AbstractDao[ReportCardEntryTypeTable, Repor
   ): Future[Int]
 }
 
-final class ReportCardEntryTypeDaoImpl @Inject() (
-    val db: Database,
-    implicit val executionContext: ExecutionContext
-) extends ReportCardEntryTypeDao {
-
-  import ReportCardEntryTypeDao._
-  import TableFilter.entryTypeFilter
-
-  protected override def toUniqueEntity(
-      query: Query[ReportCardEntryTypeTable, ReportCardEntryTypeDb, Seq]
-  ): Future[Seq[ReportCardEntryType]] = {
-    db.run(query.result.map(_.map(_.toUniqueEntity)))
-  }
-
-  protected override def existsQuery(
-      entity: ReportCardEntryTypeDb
-  ): Query[ReportCardEntryTypeTable, ReportCardEntryTypeDb, Seq] = {
-    filterBy(List(entryTypeFilter(entity.entryType), reportCardEntryFilter(entity.reportCardEntry)))
-  }
-
-  protected override def shouldUpdate(existing: ReportCardEntryTypeDb, toUpdate: ReportCardEntryTypeDb): Boolean = {
-    existing.entryType == toUpdate.entryType &&
-    existing.reportCardEntry == toUpdate.reportCardEntry
-  }
+final class ReportCardEntryTypeDaoImpl @Inject() (db: Database) extends ReportCardEntryTypeDao {
 
   def updateFields(course: UUID, id: UUID, grader: UUID, bool: Option[Boolean], int: Int): Future[Int] =
     db.run(sqlu"""
@@ -79,9 +43,7 @@ final class ReportCardEntryTypeDaoImpl @Inject() (
       entryType: String,
       bool: Option[Boolean],
       int: Option[Int]
-  ): Future[Int] = {
-    import database.LwmPostgresProfile.api._
-
+  ): Future[Int] =
     db.run(sqlu"""
       update "REPORT_CARD_ENTRY_TYPE" t
       set "BOOL" = coalesce($bool, t."BOOL"), "INT" = coalesce($int, t."INT"), "LAST_MODIFIED" = localtimestamp
@@ -93,5 +55,4 @@ final class ReportCardEntryTypeDaoImpl @Inject() (
         and r."LABWORK" = $labwork and r."STUDENT" = any($students)
         and l."COURSE" = $course and a."ID" = $assignmentEntry
     """)
-  }
 }

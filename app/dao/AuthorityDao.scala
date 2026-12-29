@@ -1,6 +1,5 @@
 package dao
 
-import java.sql.Timestamp
 import java.util.UUID
 import javax.inject.Inject
 
@@ -16,6 +15,7 @@ import security.CurrentUser
 import security.Grant
 import security.LWMRole._
 import slick.jdbc.PostgresProfile.api._
+import utils.Ops.ensure
 
 object AuthorityDao extends TableFilter[AuthorityTable] {
 
@@ -46,15 +46,12 @@ object AuthorityDao extends TableFilter[AuthorityTable] {
   case object MissingAccess extends AccountDenied("no active basic role")
 
   // Older installations can contain basic roles assigned through a course. Ignore them on every read.
-  private val activeGrants =
-    """"AUTHORITIES" a join "ROLES" r on r."ID" = a."ROLE""""
-
   private val courseLabels = courseRelated.map(_.label).mkString("'", "', '", "'")
   private val validScope   =
     s"""((a."COURSE" is null and r."LABEL" in ('${Admin.label}', '${EmployeeRole.label}', '${StudentRole.label}'))
        |  or (a."COURSE" is not null and r."LABEL" in ($courseLabels)))""".stripMargin
 
-  private[dao] val validGrants = s"$activeGrants and $validScope"
+  private[dao] val validGrants = s""""AUTHORITIES" a join "ROLES" r on r."ID" = a."ROLE" and $validScope"""
 
   // Legacy sync could change STATUS without replacing the old basic role.
   private val matchesStatus =
@@ -77,69 +74,42 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
 
   protected def roleDao: RoleDao
 
-  def createBasicAuthorityFor(user: UserDb): DBIO[AuthorityDb] = {
+  def createBasicAuthorityFor(user: UserDb): DBIO[Unit] = {
     import JsonSql._
-    val id    = UUID.randomUUID
     val label = roleDao.roleOf(user.status).label
-    sql"""
+    sqlu"""
       insert into "AUTHORITIES" ("ID", "USER", "ROLE", "LAST_MODIFIED")
-      select $id, ${user.id}, r."ID", now() from "ROLES" r
-      where r."LABEL" = $label and not exists (
-        select from "AUTHORITIES" a where a."USER" = ${user.id} and a."ROLE" = r."ID"
-      )
-      returning "ROLE", "LAST_MODIFIED"
-    """.as[(UUID, Timestamp)].headOption.map {
-      case Some((role, modified)) => AuthorityDb(user.id, role, lastModified = modified, id = id)
-      case None                   => throw new IllegalStateException(s"Missing or duplicate basic role for user ${user.id}")
-    }
+      select gen_random_uuid(), ${user.id}, "ID", now() from "ROLES" where "LABEL" = $label
+    """.flatMap(created => ensure(created == 1, s"Missing or duplicate role $label"))
   }
 
   def deleteFromCourse(course: UUID, id: UUID): Future[AuthorityDb] = {
-    val query = for {
-      q <- tableQuery if q.id === id && courseFilter(course)(q)
-      r <- q.roleFk if RoleDao.courseRelated(r)
-    } yield q
-
-    val action = query.forUpdate.result.headOption.flatMap {
-      case Some(authority) => tableQuery.filter(_.id === id).delete.map(_ => authority)
-      case None            =>
-        DBIO.failed(
-          new Throwable(
-            s"$id is not an authority of the course, or its user has to remain with at least one basic role, namely ${StudentRole.label} or ${EmployeeRole.label}"
-          )
-        )
-    }
-    db.run(action.transactionally)
+    val courseRoles = roleDao.rows.filter(RoleDao.courseRelated).map(_.id)
+    db.run(deleteSingleQuery(rows.filter(a => a.id === id && a.course === course && a.role.in(courseRoles))))
   }
 
-  def createAssociatedAuthorities(course: CourseDb) = {
-    (for {
-      courseManager <- roleDao.byRoleLabelQuery(CourseManager.label) if courseManager.isDefined
-      courseManagerAuth = AuthorityDb(course.lecturer, courseManager.head.id, Some(course.id))
-      created <- createQuery(courseManagerAuth)
-    } yield created).transactionally
+  /** Makes the lecturer a manager of the course unless they are one already. */
+  def createCourseManager(course: UUID, lecturer: UUID): DBIO[Int] = {
+    import JsonSql._
+    val label = CourseManager.label
+    sqlu"""
+      insert into "AUTHORITIES" ("ID", "USER", "ROLE", "COURSE", "LAST_MODIFIED")
+      select gen_random_uuid(), $lecturer, r."ID", $course, now() from "ROLES" r
+      where r."LABEL" = $label and not exists (
+        select from "AUTHORITIES" a
+        where a."USER" = $lecturer and a."ROLE" = r."ID" and a."COURSE" = $course
+      )
+    """
   }
 
   /** Moves the course manager grant of a replaced lecturer to the new one, without duplicating an existing grant. */
-  def transferCourseManagerQuery(course: UUID, from: UUID, to: UUID): DBIO[Unit] = {
+  def transferCourseManagerQuery(course: UUID, from: UUID, to: UUID): DBIO[Int] = {
     import JsonSql._
-    val label = CourseManager.label
-    val id    = UUID.randomUUID
-    DBIO.seq(
-      sqlu"""
-        delete from "AUTHORITIES" a using "ROLES" r
-        where a."ROLE" = r."ID" and r."LABEL" = $label
-          and a."COURSE" = $course and a."USER" = $from
-      """,
-      sqlu"""
-        insert into "AUTHORITIES" ("ID", "USER", "ROLE", "COURSE", "LAST_MODIFIED")
-        select $id, $to, r."ID", $course, now() from "ROLES" r
-        where r."LABEL" = $label and not exists (
-          select from "AUTHORITIES" a
-          where a."USER" = $to and a."ROLE" = r."ID" and a."COURSE" = $course
-        )
-      """
-    )
+    sqlu"""
+      delete from "AUTHORITIES" a using "ROLES" r
+      where a."ROLE" = r."ID" and r."LABEL" = ${CourseManager.label}
+        and a."COURSE" = $course and a."USER" = $from
+    """ >> createCourseManager(course, to)
   }
 
   /** Only replace an existing active basic grant. Never restore revoked access or touch admin and course roles. */
@@ -172,16 +142,14 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     """.as[RawJson].headOption.map(_.getOrElse(throw MissingAccess))
   }
 
-  /** Only a missing CampusID can register. Never select one of several accounts by its privileges. */
+  /** None only if nobody has this CampusID, which makes lwm-ui register the user. Never picks one of several accounts. */
   def currentUser(campusId: String): Future[Option[CurrentUser]] = {
     import JsonSql._
     import database.LwmPostgresProfile.api._
 
     val query = sql"""
-      select u."ID", u."DISABLED_AT" is null, u."STATUS" in #${UserDao.staffStatuses},
-        case when #$validScope and #$matchesStatus then r."LABEL" end, a."COURSE"
-      from "USERS" u
-      left join (#$activeGrants) on a."USER" = u."ID"
+      select u."ID", u."DISABLED_AT" is null, u."STATUS" in #${UserDao.staffStatuses}, r."LABEL", a."COURSE"
+      from "USERS" u left join (#$validGrants) on a."USER" = u."ID" and #$matchesStatus
       where lower(u."CAMPUS_ID") = lower($campusId)
     """.as[(UUID, Boolean, Boolean, Option[String], Option[UUID])]
 
@@ -236,10 +204,6 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     val approximately = List(userFilter(entity.user), roleFilter(entity.role))
     val sufficient    = entity.course.fold(approximately)(c => approximately.+:(courseFilter(c)))
     filterBy(sufficient)
-  }
-
-  protected override def toUniqueEntity(query: Query[AuthorityTable, AuthorityDb, Seq]): Future[Seq[Authority]] = {
-    db.run(query.result.map(_.map(_.toUniqueEntity)))
   }
 }
 

@@ -14,7 +14,6 @@ import keycloakapi.KeycloakUser
 import org.mockito.Mockito.when
 import org.scalatestplus.mockito.MockitoSugar
 import play.api.inject.bind
-import play.api.libs.json.JsNull
 import play.api.libs.json.JsObject
 import play.api.libs.json.JsSuccess
 import play.api.libs.json.Json
@@ -156,22 +155,15 @@ final class UserAccessSpec extends PostgresDbSpec with MockitoSugar {
         options should contain(Json.obj("id" -> ben.id, "campusId" -> "ben"))
         options.map(o => (o \ "id").as[UUID]) should not contain old.id
         val unknown = contentAsJson(send(GET, buddy(anna.id, "oldlogin"), anna))
-        (unknown \ "type").as[String] shouldBe "NotExisting"
-        (unknown \ "buddy").get shouldBe JsNull
+        (unknown \ "message").as[String] should include("existiert nicht")
       } finally runAsyncSequence(TableQuery[UserTable].filter(_.id === old.id).delete)
     }
 
     "only tell students what they can choose from anyway" in {
       contentAsJson(send(GET, buddy(anna.id, "ben"), anna)) shouldBe Json.obj(
-        "status"  -> "OK",
-        "type"    -> "Allowed",
-        "buddy"   -> Json.obj("id" -> ben.id, "campusId" -> "ben"),
         "message" -> "Dein Partner ben hat Dich ebenfalls referenziert."
       )
       contentAsJson(send(GET, buddy(anna.id, "unknown"), anna)) shouldBe Json.obj(
-        "status"  -> "KO",
-        "type"    -> "NotExisting",
-        "buddy"   -> JsNull,
         "message" -> "Dein Partner unknown existiert nicht oder hat sich noch nicht im Praktikumstool angemeldet."
       )
     }

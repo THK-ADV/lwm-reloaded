@@ -7,7 +7,6 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import controllers.serviceResource.ExplicitEvaluationType
-import dao.helper.Core
 import dao.helper.JsonSql
 import dao.helper.TableFilter
 import database._
@@ -15,7 +14,7 @@ import database.helper.UserStatus
 import models._
 import slick.jdbc.PostgresProfile.api._
 
-trait LwmServiceDao extends Core {
+trait LwmServiceDao {
 
   /**
    * Adds a student to a group of a schedule. The student gets an application if there is none and copies of the report
@@ -49,12 +48,10 @@ trait LwmServiceDao extends Core {
 }
 
 final class LwmServiceDaoImpl @Inject() (
-    val db: Database,
-    val executionContext: ExecutionContext,
-    val labworkApplicationDao: LabworkApplicationDao,
-    val groupDao: GroupDao,
-    val reportCardEntryDao: ReportCardEntryDao,
-    val userDao: UserDao,
+    db: Database,
+    labworkApplicationDao: LabworkApplicationDao,
+    groupDao: GroupDao,
+    userDao: UserDao,
     implicit val ctx: ExecutionContext
 ) extends LwmServiceDao {
 
@@ -179,13 +176,13 @@ final class LwmServiceDaoImpl @Inject() (
         case Some(member) => copy(member)
         case None         =>
           for {
-            started <- reportCardEntryDao.rows.filter(_.labwork === labwork).exists.result
+            started <- TableQuery[ReportCardEntryTable].filter(_.labwork === labwork).exists.result
             _       <- ensure(!started, s"group $group has no member whose report cards could be copied")
           } yield 0
       }
 
   private def cardsOf(labwork: UUID, student: UUID) =
-    reportCardEntryDao.tableQuery.filter(c => c.labwork === labwork && c.user === student)
+    TableQuery[ReportCardEntryTable].filter(c => c.labwork === labwork && c.user === student)
 
   private def copyCards(labwork: UUID, from: UUID, to: UUID): DBIO[Int] = {
     import database.LwmPostgresProfile.api.actionBasedSQLInterpolation
@@ -256,7 +253,7 @@ final class LwmServiceDaoImpl @Inject() (
           order by "ID" for update""".as[(UUID, Option[String])]
         _ <- ensure(users.size == 2, "both accounts must still be active")
         _ <- ensure(
-          users.exists { case (id, campusId) => id == origin && campusId.exists(UserDb.hasCampusId) },
+          users.exists { case (id, campusId) => id == origin && campusId.isDefined },
           "the retained account must have a CampusID"
         )
         protectedGrants <- sql"""

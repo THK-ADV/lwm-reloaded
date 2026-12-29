@@ -101,7 +101,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       reject(plan.copy(groups = Vector.empty, entries = Vector.empty), "a schedule needs at least one appointment")
       reject(plan.copy(entries = Vector.empty), "a schedule needs at least one appointment")
       reject(plan.copy(groups = Vector(a, b, a)), "group ids must be unique")
-      reject(plan.copy(entries = Vector(one)), "every group needs an appointment")
+      reject(plan.copy(entries = Vector(one)), "groups and appointments do not match")
     }
 
     "be created with its groups and returned without the labwork" in {
@@ -155,12 +155,11 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       async(scheduleDao.createSchedule(course.id, other))(_ => ())
 
       val foreign = plan.copy(entries = plan.entries :+ one.copy(group = c.id))
-      failing("every entry needs a group of the plan")(scheduleDao.createSchedule(course.id, foreign))
+      failing("groups and appointments do not match")(scheduleDao.createSchedule(course.id, foreign))
     }
 
     "protect assignments and reset the confirmed plan with all card details in one transaction" in {
-      val assignment = AssignmentEntryDb(lab.id, 0, "Testat", Set.empty, 1)
-      val cards      = app.injector.instanceOf(classOf[ReportCardEntryDao])
+      val assignment = AssignmentEntryDb(lab.id, 0, "Testat", 1)
       val card       = ReportCardEntryDb(
         students.head.id,
         lab.id,
@@ -169,7 +168,6 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
         one.start.sqlTime,
         one.end.sqlTime,
         one.room,
-        Set.empty,
         0
       )
       val publication = TableQuery[LabworkTable].filter(_.id === lab.id).map(_.published)
@@ -179,8 +177,8 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       failing(locked)(assignmentDao.removeFrom(course.id, assignment.id))
       val untouched = card.copy(labwork = sibling.id, id = UUID.randomUUID)
       runAsyncSequence(
-        cards.tableQuery ++= List(card, untouched),
-        cards.entryTypeQuery += ReportCardEntryTypeDb(card.id, "Testat"),
+        ReportCards.cards ++= List(card, untouched),
+        ReportCards.types += ReportCardEntryTypeDb(card.id, "Testat"),
         TableQuery[AnnotationTable] += AnnotationDb(card.id, lecturer.id, "note"),
         TableQuery[ReportCardRescheduledTable] += ReportCardRescheduledDb(
           card.id,
@@ -190,7 +188,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
           card.room
         )
       )
-      failing("Bitte das Löschen der Notenhefte bestätigen.")(scheduleDao.deleteSchedule(course.id, lab.id))
+      failing("Bitte das Löschen der Notenhefte bestätigen.")(scheduleDao.deleteSchedule(course.id, lab.id, false))
       val results = TableQuery[ReportCardEvaluationTable]
       for (explicit <- List(false, true)) {
         runAsyncSequence(results += ReportCardEvaluationDb(card.student, lab.id, passed = false, explicit))
@@ -200,15 +198,15 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       }
       runAsync(publication.result.head)(_ shouldBe true)
       unknown(scheduleDao.deleteSchedule(otherCourse.id, lab.id, true))
-      runAsync(cards.tableQuery.length.result)(_ shouldBe 2)
+      runAsync(ReportCards.cards.length.result)(_ shouldBe 2)
       async(scheduleDao.deleteSchedule(course.id, lab.id, true))(_ shouldBe 2)
       runAsync(publication.result.head)(_ shouldBe false)
-      runAsync(cards.tableQuery.map(_.id).result)(_ shouldBe Seq(untouched.id))
-      runAsync(cards.entryTypeQuery.length.result)(_ shouldBe 0)
+      runAsync(ReportCards.cards.map(_.id).result)(_ shouldBe Seq(untouched.id))
+      runAsync(ReportCards.types.length.result)(_ shouldBe 0)
       runAsync(TableQuery[AnnotationTable].length.result)(_ shouldBe 0)
       runAsync(TableQuery[ReportCardRescheduledTable].length.result)(_ shouldBe 0)
       runAsync(TableQuery[AssignmentEntryTable].length.result)(_ shouldBe 1)
-      runAsyncSequence(cards.tableQuery += card)
+      runAsyncSequence(ReportCards.cards += card)
       failing(locked)(assignmentDao.removeFrom(course.id, assignment.id))
       val protocol = AssignmentEntryProtocol(lab.id, "new", Set.empty, 1)
       failing(locked)(assignmentDao.createIn(course.id, protocol))
@@ -230,15 +228,15 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       async(db.run(TableQuery[RoomTable].filter(_.id === one.room).delete).failed)(e =>
         e.asInstanceOf[java.sql.SQLException].getSQLState shouldBe "23503"
       )
-      unknown(scheduleDao.deleteSchedule(otherCourse.id, lab.id))
-      async(scheduleDao.deleteSchedule(course.id, lab.id))(_ shouldBe 2)
+      unknown(scheduleDao.deleteSchedule(otherCourse.id, lab.id, false))
+      async(scheduleDao.deleteSchedule(course.id, lab.id, false))(_ shouldBe 2)
 
       async(scheduleDao.ofLabwork(course.id, lab.id))(_.value shouldBe "[]")
       async(groupDao.get())(_.map(_.id) shouldBe Seq(c.id))
       runAsync(scheduleDao.tableQuery.filter(_.labwork === lab.id).result)(_ shouldBe empty)
       runAsync(groupDao.groupMembershipQuery.map(_.group).distinct.result)(_ shouldBe Seq(c.id))
       runAsync(scheduleDao.scheduleEntrySupervisorQuery.length.result)(_ shouldBe 2)
-      async(scheduleDao.deleteSchedule(course.id, lab.id))(_ shouldBe 0)
+      async(scheduleDao.deleteSchedule(course.id, lab.id, false))(_ shouldBe 0)
     }
   }
 
@@ -496,6 +494,14 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       assignments() shouldBe List(0 -> "a", 1 -> "c", 2 -> "d")
       create("e")
       assignments().last shouldBe (3 -> "e")
+    }
+
+    "be reported as unknown if someone else removes it at the same moment" in {
+      create("a", "b")
+      val id      = idOf("a")
+      val removal = LabworkScope.lock(course.id, lab.id).andThen(assignmentDao.rows.filter(_.id === id).delete)
+      unknown(afterLock(removal)(assignmentDao.removeFrom(course.id, id)))
+      assignments().map(_._2) shouldBe List("b")
     }
 
     "be changed only within the course" in {

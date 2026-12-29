@@ -55,7 +55,6 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
       Time.valueOf("08:00:00"),
       Time.valueOf("09:00:00"),
       rooms.head.id,
-      Set.empty,
       0
     )
 
@@ -64,7 +63,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
   private val mate          = students(2).copy(campusId = "cid-mate")
   private val group         = GroupDb("A", shared.id, Set.empty)
   private val strangersCard = card(shared).copy(student = stranger.id)
-  private val element       = AssignmentEntryDb(shared.id, 0, "Aufgabe 1", Set.empty, 1)
+  private val element       = AssignmentEntryDb(shared.id, 0, "Aufgabe 1", 1)
 
   private def role(role: LWMRole) = roles.find(_.label == role.label).get.id
 
@@ -173,7 +172,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
       val root                = s"/courses/${mine.course}"
       val batchPath           = s"$root/labworks/${mine.id}/reportCardEntryTypes"
       val decision            = s"$root/labworks/${mine.id}/reportCardEvaluations"
-      val task                = AssignmentEntryDb(mine.id, 0, myCard.label, Set.empty, 1)
+      val task                = AssignmentEntryDb(mine.id, 0, myCard.label, 1)
       val team                = GroupDb("A", mine.id, Set.empty)
       val otherCard           = card(mine).copy(student = mate.id)
       val otherType           = ReportCardEntryTypeDb(otherCard.id, "Testat")
@@ -214,7 +213,9 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
         val allowed = send(owner, PUT, batchPath, batch(mate.id))
         status(allowed) shouldBe CREATED
         contentAsJson(allowed).as[Int] shouldBe 1
-        runAsync(types.result)(_ should contain theSameElementsAs List(myType, otherType.copy(bool = Some(false))))
+        runAsync(types.map(t => t.id -> t.bool).result)(
+          _.toMap shouldBe Map(myType.id -> None, otherType.id -> Some(false))
+        )
         status(send(owner, PUT, s"$decision/${mate.id}", Some(Json.obj("passed" -> false)))) shouldBe OK
         status(send(owner, PUT, s"$root/evaluateExplicit", explicit(mate.id))) shouldBe OK
         runAsync(TableQuery[GroupMembershipTable].filter(_.group === team.id).map(_.user).result)(

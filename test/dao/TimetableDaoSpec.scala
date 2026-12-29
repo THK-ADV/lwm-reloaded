@@ -8,7 +8,7 @@ import dao.AbstractDaoSpec._
 import database._
 import models._
 
-final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, TimetableDb, Timetable] {
+final class TimetableDaoSpec extends AbstractExpandableDaoSpec[TimetableTable, TimetableDb] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 

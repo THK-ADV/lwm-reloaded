@@ -63,9 +63,7 @@ object AbstractDaoSpec {
   def randomGroup = groups(nextInt(maxGroups))
 
   def randomReportCardEntryTypes(reportCardEntry: UUID) =
-    takeSomeOf(ReportCardEntryType.all).map { entryType =>
-      ReportCardEntryTypeDb(reportCardEntry, entryType.entryType)
-    }.toSet
+    takeSomeOf(AssignmentEntryType.all).map(entryType => ReportCardEntryTypeDb(reportCardEntry, entryType.entryType))
 
   final def takeSomeOf[A](traversable: Iterable[A]) =
     if (traversable.isEmpty) traversable
@@ -252,9 +250,6 @@ object AbstractDaoSpec {
         val start = LocalTime.now.plusHours(i)
         val end   = start.plusHours(1)
 
-        val id    = UUID.randomUUID
-        val types = randomReportCardEntryTypes(id)
-
         index += 1
         ReportCardEntryDb(
           student,
@@ -264,9 +259,7 @@ object AbstractDaoSpec {
           start.sqlTime,
           end.sqlTime,
           room,
-          types,
-          index,
-          id = id
+          index
         )
       }
     }.toList
@@ -328,6 +321,8 @@ object AbstractDaoSpec {
   lazy val reportCardEntries =
     populateReportCardEntries(maxReportCardEntries, 8)(labworks, students)
 
+  lazy val reportCardEntryTypes = reportCardEntries.flatMap(c => randomReportCardEntryTypes(c.id))
+
   lazy val groups = populateGroups(maxGroups)(
     labworks,
     students
@@ -348,10 +343,7 @@ object AbstractDaoSpec {
   )(labworks, students)
 }
 
-abstract class EntityDaoSpec[T <: Table[
-  DbModel
-] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity]
-    extends PostgresDbSpec {
+abstract class WriteDaoSpec[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] extends PostgresDbSpec {
 
   protected val lastModified: Timestamp = {
     import java.time.LocalDateTime
@@ -360,7 +352,7 @@ abstract class EntityDaoSpec[T <: Table[
     LocalDateTime.now.timestamp
   }
 
-  protected def dao: EntityDao[T, DbModel, LwmModel]
+  protected def dao: WriteDao[T, DbModel]
 
   protected def name: String
 
@@ -370,22 +362,12 @@ abstract class EntityDaoSpec[T <: Table[
   protected def validUpdateOnDbEntity: DbModel      // validUpdateOnDbEntity should not expand
   protected def dbEntities: List[DbModel]           // dbEntities should not expand
 
-  /** What reading with `atomic` returns. Only models which embed other entities differ from the plain one. */
-  protected def lwmAtom: UniqueEntity = dbEntity.toUniqueEntity
-
   protected override def dependencies: DBIOAction[Unit, NoStream, Write]
 
-  s"A AbstractDaoSpec with $name " should {
+  s"A WriteDao with $name " should {
 
     s"create a $name" in {
       async(dao.create(dbEntity))(_ shouldBe dbEntity)
-    }
-
-    s"get a $name" in {
-      async(dao.getSingle(dbEntity.id, atomic = false))(
-        _.value shouldBe dbEntity.toUniqueEntity
-      )
-      async(dao.getSingle(dbEntity.id))(_.value shouldBe lwmAtom)
     }
 
     s"not create a $name because model already exists" in {
@@ -408,28 +390,33 @@ abstract class EntityDaoSpec[T <: Table[
       async(dao.createMany(dbEntities))(
         _ should contain theSameElementsAs dbEntities
       )
-      async(dao.filter(_.id.inSet(dbEntities.map(_.id)), atomic = false))(
-        _.map(_.id) should contain theSameElementsAs dbEntities.map(_.id)
+      runAsync(dao.rows.filter(_.id.inSet(dbEntities.map(_.id))).map(_.id).result)(
+        _ should contain theSameElementsAs dbEntities.map(_.id)
       )
     }
 
+    s"delete a $name" in {
+      async(dao.delete(dbEntity.id))(_.id shouldBe dbEntity.id)
+      runAsync(dao.rows.filter(_.id === dbEntity.id).exists.result)(_ shouldBe false)
+      async(dao.create(validUpdateOnDbEntity))(_ => ())
+    }
   }
 }
 
-abstract class AbstractDaoSpec[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity]
-    extends EntityDaoSpec[T, DbModel, LwmModel] {
-  import scala.concurrent.ExecutionContext.Implicits.global
+abstract class AbstractDaoSpec[T <: Table[
+  DbModel
+] & UniqueTable, DbModel <: UniqueDbModel[LwmModel], LwmModel <: UniqueEntity]
+    extends WriteDaoSpec[T, DbModel] {
 
   protected override def dao: AbstractDao[T, DbModel, LwmModel]
 
-  s"A $name DAO" should {
-    s"delete a $name physically" in {
-      val deleted = for {
-        _ <- dao.delete(dbEntity)
-        e <- dao.getSingle(dbEntity.id)
-      } yield e
+  /** What reading with `atomic` returns. Only models which embed other entities differ from the plain one. */
+  protected def lwmAtom: UniqueEntity = validUpdateOnDbEntity.toUniqueEntity
 
-      async(deleted)(_.isEmpty shouldBe true)
+  s"A AbstractDao with $name " should {
+    s"get a $name" in {
+      async(dao.getSingle(dbEntity.id, atomic = false))(_.value shouldBe validUpdateOnDbEntity.toUniqueEntity)
+      async(dao.getSingle(dbEntity.id))(_.value shouldBe lwmAtom)
     }
   }
 }

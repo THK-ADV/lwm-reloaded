@@ -3,7 +3,6 @@ package dao
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import dao.helper.TableFilter
 import database.helper.UserStatus
@@ -13,7 +12,6 @@ import database.RoleTable
 import models._
 import security.LWMRole
 import security.LWMRole._
-import slick.dbio.Effect
 import slick.jdbc.PostgresProfile.api._
 
 object RoleDao extends TableFilter[RoleTable] {
@@ -30,14 +28,6 @@ trait RoleDao extends AbstractDao[RoleTable, RoleDb, Role] {
 
   protected override def existsQuery(entity: RoleDb): Query[RoleTable, RoleDb, Seq] = {
     filterBy(List(labelFilterEquals(entity.label)))
-  }
-
-  protected override def toUniqueEntity(query: Query[RoleTable, RoleDb, Seq]): Future[Seq[Role]] = {
-    db.run(query.result.map(_.map(_.toUniqueEntity)))
-  }
-
-  def byRoleLabelQuery(label: String): DBIOAction[Option[RoleDb], NoStream, Effect.Read] = {
-    rows.filter(_.label === label).take(1).result.headOption
   }
 
   private[dao] def roleOf(status: UserStatus): BasicRole =

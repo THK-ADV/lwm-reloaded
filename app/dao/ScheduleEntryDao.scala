@@ -7,19 +7,17 @@ import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
 import database._
 import models._
 import models.genesis.RivalEntry
 import models.genesis.SchedulePlan
 import slick.jdbc.GetResult
-import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 import utils.Ops.ensure
 
-trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, ScheduleEntry] {
+trait ScheduleEntryDao extends TableDao[ScheduleEntryTable, ScheduleEntryDb] {
 
   override val tableQuery = TableQuery[ScheduleEntryTable]
 
@@ -71,12 +69,11 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
     transaction(
       for {
         _       <- LabworkScope.lock(course, plan.labwork)
-        planned <- groupsOf(plan.labwork).exists.result
+        planned <- groupQuery.filter(_.labwork === plan.labwork).exists.result
         _       <- ensure(!planned, "labwork already has groups")
         _       <- ensure(entries.nonEmpty, "a schedule needs at least one appointment")
         _       <- ensure(ids.size == groups.size, "group ids must be unique")
-        _       <- ensure(scheduled.subsetOf(ids), "every entry needs a group of the plan")
-        _       <- ensure(ids == scheduled, "every group needs an appointment")
+        _       <- ensure(ids == scheduled, "groups and appointments do not match")
         _       <- groupQuery ++= groups
         _       <- groupMembershipQuery ++= groups.flatMap(g => g.members.map(GroupMembership(g.id, _)))
         _       <- tableQuery ++= entries
@@ -88,7 +85,7 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
   }
 
   /** Reset the plan atomically. The caller must have confirmed the loss of any report cards. */
-  def deleteSchedule(course: UUID, labwork: UUID, includeReportCards: Boolean = false): Future[Int] =
+  def deleteSchedule(course: UUID, labwork: UUID, includeReportCards: Boolean): Future[Int] =
     transaction(for {
       _ <- LabworkScope.lock(course, labwork)
       _ <- LabworkScope.ensureUnevaluated(labwork, None)
@@ -134,8 +131,6 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
     """.as[RivalEntry])
   }
 
-  private def groupsOf(labwork: UUID) = groupQuery.filter(g => g.labwork === labwork)
-
   /** Header data of the appointment page. */
   def details(course: UUID, scheduleEntry: UUID): Future[Option[RawJson]] = {
     import database.LwmPostgresProfile.api._
@@ -161,41 +156,6 @@ trait ScheduleEntryDao extends AbstractDao[ScheduleEntryTable, ScheduleEntryDb, 
       where s."ID" = $scheduleEntry and l."COURSE" = $course
     """.as[RawJson].headOption)
   }
-
-  protected override def toUniqueEntity(
-      query: Query[ScheduleEntryTable, ScheduleEntryDb, Seq]
-  ): Future[Seq[ScheduleEntry]] =
-    db.run(
-      query
-        .joinLeft(scheduleEntrySupervisorQuery)
-        .on(_.id === _.scheduleEntry)
-        .map { case (e, s) => (e, s.map(_.user)) }
-        .result
-        .map(
-          _.groupMap(_._1)(_._2)
-            .map { case (e, supervisors) => e.copy(supervisor = supervisors.flatten.toSet).toUniqueEntity }
-            .toSeq
-        )
-    )
-
-  protected override def existsQuery(entity: ScheduleEntryDb): Query[ScheduleEntryTable, ScheduleEntryDb, Seq] = {
-    rows.filter(_.id === entity.id)
-  }
-
-  protected override def shouldUpdate(existing: ScheduleEntryDb, toUpdate: ScheduleEntryDb): Boolean = {
-    existing.labwork == toUpdate.labwork && existing.group == toUpdate.group
-  }
-
-  protected override val databaseExpander: Option[DatabaseExpander[ScheduleEntryDb]] = Some(
-    new DatabaseExpander[ScheduleEntryDb] {
-
-      override def expandCreationOf(entity: ScheduleEntryDb) =
-        scheduleEntrySupervisorQuery ++= entity.supervisor.map(ScheduleEntrySupervisor(entity.id, _))
-
-      override def expandUpdateOf(entity: ScheduleEntryDb) =
-        scheduleEntrySupervisorQuery.filter(_.scheduleEntry === entity.id).delete >> expandCreationOf(entity)
-    }
-  )
 }
 
 final class ScheduleEntryDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext)

@@ -18,7 +18,7 @@ case class EvaluationRule(
 
 object EvaluationRule {
 
-  private val entryTypes = ReportCardEntryType.all.map(_.entryType)
+  private val entryTypes = AssignmentEntryType.all.map(_.entryType)
 
   implicit val reads: Reads[EvaluationRule] = Json
     .reads[EvaluationRule]
@@ -26,7 +26,7 @@ object EvaluationRule {
       entryTypes(rule.entryType) && rule.min > 0 && rule.entries.forall(_.nonEmpty)
     )
     .filter(JsonValidationError("only a rule for certificates can count attendances, but no empty list of them"))(
-      rule => rule.attendanceEntries.forall(_.nonEmpty && rule.entryType == ReportCardEntryType.Certificate.entryType)
+      rule => rule.attendanceEntries.forall(_.nonEmpty && rule.entryType == AssignmentEntryType.Certificate.entryType)
     )
 
   implicit val writes: Writes[EvaluationRule] = Json.writes[EvaluationRule]

@@ -8,14 +8,12 @@ import scala.concurrent.Future
 
 import dao.helper.JsonSql
 import dao.helper.TableFilter
-import dao.helper.TableFilter.idFilter
 import database.helper.UserStatus
 import database.helper.UserStatus._
 import database.UserDb
 import database.UserTable
 import keycloakapi.KeycloakUser
 import models._
-import models.helper._
 import slick.jdbc.PostgresProfile.api._
 
 object UserDao extends TableFilter[UserTable] {
@@ -30,7 +28,7 @@ object UserDao extends TableFilter[UserTable] {
   def campusIdFilter(campusId: String): TableFilterPredicate =
     _.campusId.map(_.toLowerCase === campusId.trim.toLowerCase(java.util.Locale.ROOT)).getOrElse(false)
 
-  def statusFilter(status: UserStatus): TableFilterPredicate = _.status === status.label
+  def statusFilter(status: UserStatus): TableFilterPredicate = _.status === status
 
   /** `json_agg` over rows is notably cheaper than `json_build_object` for lists of thousands of people. */
   private[dao] val validPeople =
@@ -39,23 +37,14 @@ object UserDao extends TableFilter[UserTable] {
       |  from "USERS" u where u."DISABLED_AT" is null""".stripMargin
 }
 
-trait UserDao extends EntityDao[UserTable, UserDb, User] {
+trait UserDao extends AbstractDao[UserTable, UserDb, User] {
 
   override val tableQuery: TableQuery[UserTable] = TableQuery[UserTable]
 
   override def rows = tableQuery.filter(_.disabledAt.isEmpty)
 
-  def degreeDao: DegreeDao
-
-  def authorityDao: AuthorityDao
-
-  def labworkApplicationDao: LabworkApplicationDao
-
-  def buddyResult(
-      requesterId: UUID,
-      requesteeCampusId: String,
-      labwork: UUID
-  ): Future[BuddyResult]
+  /** The CampusID of a possible partner and whether they have chosen the requester for the labwork too. */
+  def buddy(requesterId: UUID, campusId: String, labwork: UUID): Future[Option[(String, Boolean)]]
 
   private[dao] def makeUserModel(profile: KeycloakUser): Future[UserDb]
 
@@ -85,9 +74,9 @@ trait UserDao extends EntityDao[UserTable, UserDb, User] {
 
 final class UserDaoImpl @Inject() (
     val db: Database,
-    val authorityDao: AuthorityDao,
-    val degreeDao: DegreeDao,
-    val labworkApplicationDao: LabworkApplicationDao,
+    authorityDao: AuthorityDao,
+    degreeDao: DegreeDao,
+    labworkApplicationDao: LabworkApplicationDao,
     implicit val executionContext: ExecutionContext
 ) extends UserDao {
 
@@ -95,7 +84,7 @@ final class UserDaoImpl @Inject() (
   import UserDao.validPeople
 
   def getByCampusIds(campusIds: Seq[String]): Future[Seq[User]] = {
-    val ids = campusIds.iterator.map(_.trim.toLowerCase(java.util.Locale.ROOT)).filter(UserDb.hasCampusId).toSet
+    val ids = campusIds.iterator.map(_.trim.toLowerCase(java.util.Locale.ROOT)).toSet
     toUniqueEntity(rows.filter(_.campusId.map(_.toLowerCase.inSet(ids))))
   }
 
@@ -152,7 +141,7 @@ final class UserDaoImpl @Inject() (
       select coalesce(json_agg(p), '[]') from (
         select "ID" "id", "CAMPUS_ID" "campusId" from "USERS"
         where "STATUS" = ${StudentStatus.label} and "ENROLLMENT" = $degree and "DISABLED_AT" is null
-          and "CAMPUS_ID" not in ('', '???')
+          and "CAMPUS_ID" is not null
           and ($student::uuid is null or exists (
             select from "USERS" where "ID" = $student and "ENROLLMENT" = $degree and "DISABLED_AT" is null
           ))
@@ -231,7 +220,7 @@ final class UserDaoImpl @Inject() (
                 user.lastname,
                 user.firstname,
                 user.email,
-                user.status.label,
+                user.status,
                 updated.registrationId,
                 user.enrollment,
                 user.lastModified
@@ -241,28 +230,20 @@ final class UserDaoImpl @Inject() (
     } yield if (unchanged) existing else updated
   }
 
-  def buddyResult(
-      requesterId: UUID,
-      requesteeCampusId: String,
-      labwork: UUID
-  ): Future[BuddyResult] = {
-    val campusId = requesteeCampusId.trim.toLowerCase(java.util.Locale.ROOT)
-    if (!UserDb.hasCampusId(campusId)) return Future.successful(NotExisting(requesteeCampusId))
+  def buddy(requesterId: UUID, campusId: String, labwork: UUID): Future[Option[(String, Boolean)]] = {
+    val partners = for {
+      requester <- rows if requester.id === requesterId
+      partner   <- rows
+      if partner.campusId.toLowerCase === campusId.trim.toLowerCase(java.util.Locale.ROOT) &&
+        partner.status === (StudentStatus: UserStatus) && partner.enrollment === requester.enrollment
+      mutual = labworkApplicationDao.rows
+        .filter(a => a.user === partner.id && a.labwork === labwork)
+        .join(labworkApplicationDao.lappFriendQuery.filter(_.user === requesterId))
+        .on(_.id === _.labworkApplication)
+        .exists
+    } yield (partner.campusId.get, mutual)
 
-    val candidates = for {
-      requester <- rows.filter(idFilter(requesterId))
-      partner   <- tableQuery.filter(_.campusId.toLowerCase === campusId)
-      sameDegree = partner.enrollment === requester.enrollment
-      mutual     = labworkApplicationDao.friendsOf(partner.id, labwork).filter(_.id === requesterId).exists
-    } yield (partner, sameDegree.getOrElse(false), mutual)
-
-    db.run(candidates.take(2).result).map {
-      case Seq((partner, sameDegree, mutual)) if partner.disabledAt.isEmpty && partner.status == StudentStatus =>
-        if (!sameDegree) Denied(partner.toUniqueEntity)
-        else if (mutual) Allowed(partner.toUniqueEntity)
-        else Almost(partner.toUniqueEntity)
-      case _ => NotExisting(requesteeCampusId)
-    }
+    db.run(partners.result.headOption)
   }
 
   protected override def shouldUpdate(
@@ -276,12 +257,6 @@ final class UserDaoImpl @Inject() (
       entity: UserDb
   ): Query[UserTable, UserDb, Seq] = {
     filterBy(List(UserDao.campusIdFilter(entity.campusId)))
-  }
-
-  protected override def toUniqueEntity(
-      query: Query[UserTable, UserDb, Seq]
-  ): Future[Seq[User]] = {
-    db.run(query.result.map(_.map(_.toUniqueEntity)))
   }
 
   protected override def toAtomic(

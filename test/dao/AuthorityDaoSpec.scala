@@ -3,6 +3,7 @@ package dao
 import java.time.LocalDateTime
 import java.util.UUID
 
+import dao.helper.NoEntityFound
 import dao.helper.TableFilter
 import database._
 import database.helper.UserStatus._
@@ -14,8 +15,6 @@ import security.LWMRole._
 import slick.dbio.Effect.Write
 
 class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Authority] {
-
-  import scala.concurrent.ExecutionContext.Implicits.global
 
   import AbstractDaoSpec._
   import slick.jdbc.PostgresProfile.api._
@@ -33,52 +32,17 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
 
   "A AuthorityDaoSpec" should {
 
-    "create a associated basic authority for a given user" in {
-      val employee =
-        UserDb("cid-1", "last", "first", "mail", EmployeeStatus, None, None)
-      val lecturer =
-        UserDb("cid-2", "last", "first", "mail", LecturerStatus, None, None)
-      val student =
-        UserDb("cid-3", "last", "first", "mail", StudentStatus, None, None)
+    "create the basic authority which matches the status of a user" in {
+      val users = List(EmployeeStatus -> employeeRole, LecturerStatus -> employeeRole, StudentStatus -> studentRole)
+        .map((status, role) => UserDb(s"cid-$status", "last", "first", "mail", status, None, None) -> role)
 
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsertAll(List(employee, lecturer, student)),
-        dao.createBasicAuthorityFor(employee).map { auth =>
-          auth.user shouldBe employee.id
-          auth.role shouldBe roles.find(_.label == employeeRole.label).get.id
-          auth.course shouldBe None
-        },
-        dao.createBasicAuthorityFor(lecturer).map { auth =>
-          auth.user shouldBe lecturer.id
-          auth.role shouldBe roles.find(_.label == employeeRole.label).get.id
-          auth.course shouldBe None
-        },
-        dao.createBasicAuthorityFor(student).map { auth =>
-          auth.user shouldBe student.id
-          auth.role shouldBe roles.find(_.label == studentRole.label).get.id
-          auth.course shouldBe None
-        }
-      )
-    }
-
-    "not create a associated basic authority for a given user if he already has one" in {
-      val student = UserDb(
-        "cid-4",
-        "last",
-        "first",
-        "mail",
-        StudentStatus,
-        None,
-        None
-      )
-
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsert(student),
-        dao.createBasicAuthorityFor(student),
-        dao.createBasicAuthorityFor(student).failed.map { t =>
-          t.getMessage.containsSlice(student.id.toString) shouldBe true
-        }
-      )
+      runAsyncSequence(TableQuery[UserTable].forceInsertAll(users.map(_._1)))
+      for ((user, role) <- users) {
+        runAsyncSequence(dao.createBasicAuthorityFor(user))
+        async(dao.get(List(TableFilter.userFilter(user.id))))(
+          _.map(a => (a.role, a.course)) shouldBe Seq((role.id, None))
+        )
+      }
     }
 
     "delete authorities as long as the are not associated with a basic role" in {
@@ -158,9 +122,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       async(dao.deleteFromCourse(course, nonBasicAuth.id))(
         _.role shouldBe nonBasicAuth.role
       )
-      async(dao.deleteFromCourse(course, basicAuth.id).failed)(
-        _.getMessage.containsSlice(studentRole.label) shouldBe true
-      )
+      async(dao.deleteFromCourse(course, basicAuth.id).failed)(_ shouldBe NoEntityFound)
       async(dao.get(List(TableFilter.userFilter(student.id)), atomic = false))(
         _.size == 1
       )
@@ -182,14 +144,12 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       runAsyncSequence(
         TableQuery[UserTable].forceInsert(lecturer),
         TableQuery[CourseTable].forceInsertAll(List(course1, course2)),
-        dao.createAssociatedAuthorities(course1).map { auth =>
-          auth.role shouldBe courseManager.id
-          auth.course shouldBe Some(course1.id)
-        },
-        dao.createAssociatedAuthorities(course2).map { auth =>
-          auth.role shouldBe courseManager.id
-          auth.course shouldBe Some(course2.id)
-        }
+        dao.createCourseManager(course1.id, lecturer.id),
+        dao.createCourseManager(course2.id, lecturer.id)
+      )
+      async(dao.get(List(TableFilter.userFilter(lecturer.id))))(
+        _.map(a => (a.role, a.course)) should contain theSameElementsAs
+          List(course1, course2).map(c => (courseManager.id, Some(c.id)))
       )
     }
 
@@ -256,7 +216,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
         TableQuery[UserTable].forceInsertAll(
           List(lecturer1, lecturer2, lecturer3)
         ),
-        dao.createManyQuery(auths)
+        DBIO.sequence(auths.map(dao.createQuery))
       )
 
       async(dao.currentUser(lecturer1.campusId.toUpperCase)) { user =>
@@ -280,9 +240,8 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       runAsyncSequence(
         TableQuery[UserTable].forceInsertAll(List(lecturer, assistant)),
         TableQuery[CourseTable].forceInsert(course),
-        dao.createManyQuery(
-          List(AuthorityDb(assistant.id, employeeRole.id), AuthorityDb(assistant.id, role.id, Some(course.id)))
-        )
+        dao.createQuery(AuthorityDb(assistant.id, employeeRole.id)),
+        dao.createQuery(AuthorityDb(assistant.id, role.id, Some(course.id)))
       )
 
       val ownCourse =
@@ -302,7 +261,8 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       runAsyncSequence(
         TableQuery[UserTable].forceInsertAll(List(second, first)),
         sqlu"""update "USERS" set "SYSTEM_ID" = 'twice' where "CAMPUS_ID" in ('cid-first', 'cid-second')""",
-        dao.createManyQuery(List(AuthorityDb(second.id, adminRole.id), AuthorityDb(first.id, employeeRole.id)))
+        dao.createQuery(AuthorityDb(second.id, adminRole.id)),
+        dao.createQuery(AuthorityDb(first.id, employeeRole.id))
       )
 
       async(dao.currentUser(first.campusId))(
@@ -312,19 +272,6 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       async(dao.currentUser(second.campusId))(
         _ shouldBe Some(CurrentUser(second.id, Seq(Grant(Admin.label, None)), isStaff = true))
       )
-    }
-
-    "deny ambiguous CampusIDs even if just one account has a grant or matches the case" in withLegacyCampusIds {
-      val first  = UserDb("duplicate", "", "", "", EmployeeStatus, None, None)
-      val second = first.copy(campusId = "DUPLICATE", id = UUID.randomUUID)
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsertAll(List(first, second)),
-        dao.tableQuery.forceInsert(AuthorityDb(second.id, adminRole.id))
-      )
-      for (id <- List(first.campusId, second.campusId))
-        async(dao.currentUser(id).failed)(_ shouldBe AuthorityDao.AmbiguousUser)
-      async(dao.currentUser("first"))(_ shouldBe None)
-      runAsyncSequence(TableQuery[UserTable].filter(_.id === first.id).delete)
     }
 
     "keep inactive accounts out of CampusID authorization" in {

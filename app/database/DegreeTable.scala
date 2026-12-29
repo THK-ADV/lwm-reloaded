@@ -5,7 +5,7 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 import models.Degree
-import models.UniqueDbEntity
+import models.UniqueDbModel
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps.LocalDateTimeConverter
 
@@ -22,6 +22,6 @@ case class DegreeDb(
     abbreviation: String,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
+) extends UniqueDbModel[Degree] {
   override def toUniqueEntity: Degree = Degree(label, abbreviation, id)
 }

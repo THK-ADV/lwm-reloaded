@@ -5,21 +5,17 @@ import scala.concurrent.Future
 
 import database.UniqueTable
 import models.UniqueDbEntity
-import models.UniqueEntity
 import slick.dbio.DBIOAction
 import slick.dbio.NoStream
 import slick.jdbc.PostgresProfile.api._
 
-abstract class AbstractExpandableDaoSpec[T <: Table[
-  DbModel
-] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity]
-    extends AbstractDaoSpec[T, DbModel, LwmModel] {
+abstract class AbstractExpandableDaoSpec[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity]
+    extends WriteDaoSpec[T, DbModel] {
 
   private def assertEverythingOf(dbModel: List[DbModel], isDefined: Boolean): Unit = {
-    async(dao.filter(_.id.inSet(dbModel.map(_.id)), atomic = false)) {
-      _ should contain theSameElementsAs (if (isDefined) dbModel.map(_.toUniqueEntity) else Nil)
-    }
-
+    runAsync(dao.rows.filter(_.id.inSet(dbModel.map(_.id))).length.result)(
+      _ shouldBe (if (isDefined) dbModel.size else 0)
+    )
     runAsyncSequence(dbModel.map(c => expanderSpecs(c, isDefined))*)
   }
 

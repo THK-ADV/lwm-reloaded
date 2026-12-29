@@ -64,7 +64,7 @@ object LabworkScope {
         select count(*) from "USERS" u
         where u."ID" = any(${students.toSeq}) and u."ENROLLMENT" = l."DEGREE"
           and u."STATUS" = ${StudentStatus.label} and u."DISABLED_AT" is null
-          and u."CAMPUS_ID" not in ('', '???')
+          and u."CAMPUS_ID" is not null
       ) = ${students.size}
       from "LABWORK" l where l."ID" = $labwork
       for no key update

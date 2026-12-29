@@ -7,19 +7,6 @@ import java.util.UUID
 import play.api.libs.json._
 import utils.date.DateTimeJsonFormatter._
 
-case class ReportCardEntry(
-    student: UUID,
-    labwork: UUID,
-    label: String,
-    date: LocalDate,
-    start: LocalTime,
-    end: LocalTime,
-    room: UUID,
-    entryTypes: Set[ReportCardEntryType],
-    assignmentIndex: Int,
-    id: UUID = UUID.randomUUID
-) extends UniqueEntity
-
 /** An entry to append to the report cards of a labwork. */
 case class ReportCardEntryDescription(
     label: String,

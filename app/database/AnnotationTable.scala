@@ -5,7 +5,7 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 import models.Annotation
-import models.UniqueDbEntity
+import models.UniqueDbModel
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps.LocalDateTimeConverter
 import utils.date.DateTimeOps.SqlTimestampConverter
@@ -29,6 +29,6 @@ case class AnnotationDb(
     message: String,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
+) extends UniqueDbModel[Annotation] {
   override def toUniqueEntity: Annotation = Annotation(reportCardEntry, author, message, lastModified.dateTime, id)
 }

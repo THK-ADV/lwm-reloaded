@@ -4,15 +4,6 @@ import java.util.UUID
 
 import play.api.libs.json._
 
-case class AssignmentEntry(
-    labwork: UUID,
-    index: Int,
-    label: String,
-    types: Set[AssignmentEntryType],
-    duration: Int,
-    id: UUID
-) extends UniqueEntity
-
 case class AssignmentEntryProtocol(labwork: UUID, label: String, types: Set[AssignmentEntryType], duration: Int)
 
 case class AssignmentEntryType(entryType: String)

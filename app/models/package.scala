@@ -9,8 +9,10 @@ package object models {
 
   trait UniqueDbEntity extends UniqueEntity {
     def lastModified: Timestamp
+  }
 
-    def toUniqueEntity: UniqueEntity
+  trait UniqueDbModel[+M <: UniqueEntity] extends UniqueDbEntity {
+    def toUniqueEntity: M
   }
 
 }

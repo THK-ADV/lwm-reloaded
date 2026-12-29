@@ -5,69 +5,53 @@ import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import dao.helper.TableFilter
-import dao.helper.TableFilter.onDateFilter
-import dao.helper.TableFilter.onEndFilter
-import dao.helper.TableFilter.onStartFilter
-import dao.helper.TableFilter.roomFilter
+import dao.helper.JsonSql._
 import database.ReportCardRescheduledDb
 import database.ReportCardRescheduledTable
-import models._
+import models.RawJson
 import slick.jdbc.PostgresProfile.api._
+import utils.Ops.ensure
 
-trait ReportCardRescheduledDao
-    extends AbstractDao[ReportCardRescheduledTable, ReportCardRescheduledDb, ReportCardRescheduledLike] {
+object ReportCardRescheduledDao {
 
-  import TableFilter.reportCardEntryFilter
-  import utils.date.DateTimeOps._
+  /** A move `m` to the room `o`. */
+  private[dao] val move =
+    s"""json_build_object('id', m."ID", ${slot("m")}, 'room', ${roomLabel("o")}, 'reason', m."REASON",
+       |  'lastModified', ${lastModified("m")})""".stripMargin
 
-  override val tableQuery = TableQuery[ReportCardRescheduledTable]
-
-  protected override def toAtomic(
-      query: Query[ReportCardRescheduledTable, ReportCardRescheduledDb, Seq]
-  ): Future[Seq[ReportCardRescheduledLike]] = {
-    val mandatory = for {
-      q <- query
-      r <- q.roomFk
-    } yield (q, r)
-
-    db.run(mandatory.result.map(_.map {
-      case (entry, room) =>
-        ReportCardRescheduledAtom(
-          entry.date.localDate,
-          entry.start.localTime,
-          entry.end.localTime,
-          room.toUniqueEntity,
-          entry.reason,
-          entry.lastModified.dateTime,
-          entry.id
-        )
-    }))
-  }
-
-  protected override def toUniqueEntity(
-      query: Query[ReportCardRescheduledTable, ReportCardRescheduledDb, Seq]
-  ): Future[Seq[ReportCardRescheduledLike]] = {
-    db.run(query.result.map(_.map(_.toUniqueEntity)))
-  }
-
-  protected override def existsQuery(
-      entity: ReportCardRescheduledDb
-  ): Query[ReportCardRescheduledTable, ReportCardRescheduledDb, Seq] = {
-    filterBy(
-      List(
-        reportCardEntryFilter(entity.reportCardEntry),
-        onDateFilter(entity.date),
-        onStartFilter(entity.start),
-        onEndFilter(entity.end),
-        roomFilter(entity.room)
-      )
-    )
-  }
-
-  protected override def shouldUpdate(existing: ReportCardRescheduledDb, toUpdate: ReportCardRescheduledDb): Boolean =
-    false
+  /** Correlated subquery with the moves of a report card entry, oldest first. */
+  def moves(reportCardEntry: String): String =
+    s"""(select coalesce(json_agg($move order by m."LAST_MODIFIED"), '[]')
+       |  from "REPORT_CARD_RESCHEDULED" m join "ROOMS" o on o."ID" = m."ROOM"
+       |  where m."REPORT_CARD_ENTRY" = $reportCardEntry."ID")""".stripMargin
 }
 
-final class ReportCardRescheduledDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext)
-    extends ReportCardRescheduledDao
+trait ReportCardRescheduledDao {
+
+  /** Moves a report card entry to a slot it was not moved to before. */
+  def create(move: ReportCardRescheduledDb): Future[RawJson]
+}
+
+final class ReportCardRescheduledDaoImpl @Inject() (db: Database, private implicit val ctx: ExecutionContext)
+    extends ReportCardRescheduledDao {
+
+  private val moves = TableQuery[ReportCardRescheduledTable]
+
+  def create(move: ReportCardRescheduledDb): Future[RawJson] = {
+    val repeated = moves.filter(m =>
+      m.reportCardEntry === move.reportCardEntry && m.date === move.date && m.start === move.start &&
+        m.end === move.end && m.room === move.room
+    )
+
+    db.run((for {
+      exists <- repeated.exists.result
+      _      <- ensure(!exists, "model already exists")
+      _      <- moves += move
+      json   <- sql"""
+        select #${ReportCardRescheduledDao.move}
+        from "REPORT_CARD_RESCHEDULED" m join "ROOMS" o on o."ID" = m."ROOM"
+        where m."ID" = ${move.id}
+      """.as[RawJson].head
+    } yield json).transactionally)
+  }
+}

@@ -3,7 +3,6 @@ package dao
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import dao.helper.TableFilter
 import dao.helper.TableFilter.onEndFilter
@@ -23,9 +22,6 @@ trait BlacklistDao extends AbstractDao[BlacklistTable, BlacklistDb, Blacklist] {
   import TableFilter.onDateFilter
 
   override val tableQuery = TableQuery[BlacklistTable]
-
-  protected override def toUniqueEntity(query: Query[BlacklistTable, BlacklistDb, Seq]): Future[Seq[Blacklist]] =
-    db.run(query.result.map(_.map(_.toUniqueEntity)))
 
   protected override def existsQuery(entity: BlacklistDb): Query[BlacklistTable, BlacklistDb, Seq] =
     if (entity.global)

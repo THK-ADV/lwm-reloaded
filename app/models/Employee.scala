@@ -2,7 +2,6 @@ package models
 
 import java.util.UUID
 
-import database.helper.UserStatus
 import play.api.libs.json.Json
 import play.api.libs.json.Writes
 
@@ -12,9 +11,7 @@ case class Employee(
     firstname: String,
     email: String,
     id: UUID
-) extends User {
-  override def status = UserStatus.EmployeeStatus
-}
+) extends User
 
 object Employee {
   implicit val writes: Writes[Employee] = Json.writes[Employee]

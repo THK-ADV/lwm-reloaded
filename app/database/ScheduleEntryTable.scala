@@ -6,7 +6,6 @@ import java.sql.Timestamp
 import java.time.LocalDateTime
 import java.util.UUID
 
-import models.ScheduleEntry
 import models.UniqueDbEntity
 import models.UniqueEntity
 import slick.jdbc.PostgresProfile.api._
@@ -64,24 +63,7 @@ case class ScheduleEntryDb(
     group: UUID,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
-  override def toUniqueEntity: ScheduleEntry =
-    ScheduleEntry(labwork, start.localTime, end.localTime, date.localDate, room, supervisor, group, id)
-
-  override def equals(that: scala.Any) =
-    that match {
-      case ScheduleEntryDb(l, s, e, d, r, sup, g, _, i) =>
-        l == labwork &&
-        s.localTime == start.localTime &&
-        e.localTime == end.localTime &&
-        d.localDate.isEqual(date.localDate) &&
-        r == room &&
-        sup == supervisor &&
-        g == group &&
-        i == id
-      case _ => false
-    }
-}
+) extends UniqueDbEntity
 
 case class ScheduleEntrySupervisor(scheduleEntry: UUID, supervisor: UUID, id: UUID = UUID.randomUUID)
     extends UniqueEntity

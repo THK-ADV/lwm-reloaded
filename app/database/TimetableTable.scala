@@ -6,7 +6,6 @@ import java.sql.Timestamp
 import java.time.LocalDateTime
 import java.util.UUID
 
-import models.Timetable
 import models.TimetableEntry
 import models.UniqueDbEntity
 import models.UniqueEntity
@@ -75,9 +74,7 @@ case class TimetableDb(
     localBlacklist: Set[UUID],
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
-  override def toUniqueEntity: Timetable = Timetable(labwork, entries, start.localDate, localBlacklist, id)
-}
+) extends UniqueDbEntity
 
 case class TimetableEntryDb(
     timetable: UUID,

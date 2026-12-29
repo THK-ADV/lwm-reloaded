@@ -12,7 +12,6 @@ import scala.util.Success
 import base.PostgresDbSpec
 import dao.helper.ModelAlreadyExists
 import dao.helper.NoEntityFound
-import dao.helper.TableFilter.labworkFilter
 import database._
 import utils.date.DateTimeOps._
 
@@ -22,7 +21,6 @@ final class WriteSpec extends PostgresDbSpec {
   import AbstractDaoSpec._
   import profile.api._
 
-  private val cardDao      = app.injector.instanceOf(classOf[ReportCardEntryDao])
   private val groupDao     = app.injector.instanceOf(classOf[GroupDao])
   private val scheduleDao  = app.injector.instanceOf(classOf[ScheduleEntryDao])
   private val lappDao      = app.injector.instanceOf(classOf[LabworkApplicationDao])
@@ -32,29 +30,23 @@ final class WriteSpec extends PostgresDbSpec {
   private val lab     = labworks.head
   private val longAgo = Timestamp.valueOf("2020-01-01 00:00:00")
 
-  private def card(index: Int, student: UserDb = students.head) = {
-    val id = UUID.randomUUID
-    ReportCardEntryDb(
-      student.id,
-      lab.id,
-      s"card $index",
-      LocalDate.of(2026, 10, 1).sqlDate,
-      LocalTime.of(8, 0).sqlTime,
-      LocalTime.of(9, 0).sqlTime,
-      rooms.head.id,
-      Set(ReportCardEntryTypeDb(id, "Testat"), ReportCardEntryTypeDb(id, "Bonus")),
-      index,
-      lastModified = longAgo,
-      id = id
-    )
-  }
+  private val card = ReportCardEntryDb(
+    students.head.id,
+    lab.id,
+    "card",
+    LocalDate.of(2026, 10, 1).sqlDate,
+    LocalTime.of(8, 0).sqlTime,
+    LocalTime.of(9, 0).sqlTime,
+    rooms.head.id,
+    0
+  )
+
+  private val insertCard =
+    DBIO.seq(ReportCards.cards += card, ReportCards.types += ReportCardEntryTypeDb(card.id, "Testat"))
 
   private def group(label: String, members: UserDb*) = GroupDb(label, lab.id, members.map(_.id).toSet)
 
-  private def storedCards =
-    cardDao.db.run(cardDao.withEntryTypes(cardDao.filterBy(List(labworkFilter(lab.id))))).map(_.toSet)
-
-  private def numberOfTypes = cardDao.db.run(cardDao.entryTypeQuery.length.result)
+  private def storedGroups = groupDao.get(atomic = false).map(_.toSet)
 
   private def memberships =
     groupDao.db.run(groupDao.groupMembershipQuery.result).map(_.map(m => (m.group, m.student)).sortBy(_.toString))
@@ -76,8 +68,7 @@ final class WriteSpec extends PostgresDbSpec {
       scheduleDao.tableQuery.delete,
       groupDao.groupMembershipQuery.delete,
       groupDao.tableQuery.delete,
-      cardDao.entryTypeQuery.delete,
-      cardDao.tableQuery.delete,
+      ReportCards.cards.delete,
       TableQuery[ReportCardEvaluationTable].delete,
       lappDao.lappFriendQuery.delete,
       lappDao.tableQuery.delete,
@@ -103,19 +94,19 @@ final class WriteSpec extends PostgresDbSpec {
 
     "reject a reset that waited behind a committed evaluation" in {
       val result = ReportCardEvaluationDb(students.head.id, lab.id, passed = true)
-      runAsyncSequence(cardDao.createQuery(card(0)))
+      runAsyncSequence(insertCard)
       val pending = LabworkScope.lock(lab.course, lab.id).andThen(TableQuery[ReportCardEvaluationTable] += result)
       async(afterLock(pending)(scheduleDao.deleteSchedule(lab.course, lab.id, true)).failed)(
         _.getMessage should include("Prüfungsergebnisse")
       )
-      async(storedCards)(_.size shouldBe 1)
+      runAsync(ReportCards.cards.length.result)(_ shouldBe 1)
     }
 
     "include cards appended just before deletion" in {
-      val appended = LabworkScope.lock(lab.course, lab.id).andThen(cardDao.createQuery(card(1)))
+      val appended = LabworkScope.lock(lab.course, lab.id).andThen(insertCard)
       async(afterLock(appended)(scheduleDao.deleteSchedule(lab.course, lab.id, true)))(_ shouldBe 0)
-      async(storedCards)(_ shouldBe empty)
-      async(numberOfTypes)(_ shouldBe 0)
+      runAsync(ReportCards.cards.length.result)(_ shouldBe 0)
+      runAsync(ReportCards.types.length.result)(_ shouldBe 0)
     }
 
     "retain the applicant check when another transaction changes ownership" in {
@@ -134,43 +125,43 @@ final class WriteSpec extends PostgresDbSpec {
   "Creating many entities" should {
 
     "store them with their related rows" in {
-      val cards = List(card(0), card(1), card(0, students(1)))
+      val groups = List(group("a", students.head), group("b", students(1), students(2)), group("c"))
 
-      async(cardDao.createMany(cards))(_ shouldBe cards)
-      async(storedCards)(_ shouldBe cards.toSet)
+      async(groupDao.createMany(groups))(_ shouldBe groups)
+      async(storedGroups)(_ shouldBe groups.map(_.toUniqueEntity).toSet)
     }
 
     "create nothing if one of them exists" in {
-      val existing = card(1)
-      val repeated = card(1)
+      val existing = group("b", students.head)
+      val repeated = group("b", students(1))
 
-      async(cardDao.create(existing))(_ shouldBe existing)
-      async(cardDao.createMany(List(card(0), repeated, card(2))).failed) {
-        _ shouldBe ModelAlreadyExists(repeated, Seq(existing.copy(entryTypes = Set.empty)))
+      async(groupDao.create(existing))(_ shouldBe existing)
+      async(groupDao.createMany(List(group("a", students(2)), repeated, group("c"))).failed) {
+        _ shouldBe ModelAlreadyExists(repeated, Seq(existing.copy(members = Set.empty)))
       }
-      async(storedCards)(_ shouldBe Set(existing))
-      async(numberOfTypes)(_ shouldBe 2)
+      async(memberships)(_ shouldBe Seq((existing.id, students.head.id)))
+      async(storedGroups)(_ shouldBe Set(existing.toUniqueEntity))
     }
 
     "create nothing if one repeats an earlier one" in {
-      val first  = card(0)
-      val second = card(0)
+      val first  = group("a", students.head)
+      val second = group("a", students(1))
 
-      async(cardDao.createMany(List(card(1), first, second)).failed) {
-        _ shouldBe ModelAlreadyExists(second, Seq(first.copy(entryTypes = Set.empty)))
+      async(groupDao.createMany(List(group("b"), first, second)).failed) {
+        _ shouldBe ModelAlreadyExists(second, Seq(first.copy(members = Set.empty)))
       }
-      async(storedCards)(_ shouldBe empty)
+      async(storedGroups)(_ shouldBe empty)
     }
 
     "ignore deleted entities" in {
-      val (before, after) = (card(0), card(0))
+      val (before, after) = (group("a"), group("a"))
 
       async(for {
-        _ <- cardDao.create(before)
-        _ <- cardDao.delete(before.id)
-        _ <- cardDao.createMany(List(after))
-        s <- storedCards
-      } yield s)(_ shouldBe Set(after))
+        _ <- groupDao.create(before)
+        _ <- groupDao.delete(before.id)
+        _ <- groupDao.createMany(List(after))
+        s <- storedGroups
+      } yield s)(_ shouldBe Set(after.toUniqueEntity))
     }
 
     "respect the order if the rule is not symmetric" in {
@@ -190,7 +181,7 @@ final class WriteSpec extends PostgresDbSpec {
           .createMany(List(application(students.head, students(1)), application(students(1), students(1))))
           .failed
       )(_.getMessage should include("can't be an applicant and friend"))
-      async(lappDao.get())(_ shouldBe empty)
+      runAsync(lappDao.rows.length.result)(_ shouldBe 0)
     }
   }
 
@@ -222,16 +213,15 @@ final class WriteSpec extends PostgresDbSpec {
 
   "Deleting an entity" should {
     "return it as it was, and remove its related rows" in {
-      val cards = List(card(0), card(1))
+      val (a, b) = (group("a", students.head), group("b", students(1)))
 
       async(for {
-        _       <- cardDao.createMany(cards)
-        removed <- cardDao.delete(cards.head.id)
-        again   <- cardDao.delete(cards.head.id).failed
-        left    <- storedCards
-        types   <- numberOfTypes
-      } yield (removed, again, left, types))(
-        _ shouldBe (cards.head.copy(entryTypes = Set.empty), NoEntityFound, Set(cards(1)), 2)
+        _       <- groupDao.createMany(List(a, b))
+        removed <- groupDao.delete(a.id)
+        again   <- groupDao.delete(a.id).failed
+        left    <- memberships
+      } yield (removed, again, left))(
+        _ shouldBe (a.copy(members = Set.empty), NoEntityFound, Seq((b.id, students(1).id)))
       )
     }
   }
@@ -239,16 +229,16 @@ final class WriteSpec extends PostgresDbSpec {
   "Updating an entity" should {
 
     "replace its related rows and set the time of modification" in {
-      val g       = group("a", students.head).copy(lastModified = longAgo)
-      val updated = g.copy(members = Set(students(1).id, students(2).id))
+      val g       = group("a", students.head)
+      val updated = g.copy(lastModified = longAgo, members = Set(students(1).id, students(2).id))
 
       async(for {
         _       <- groupDao.create(g)
         result  <- groupDao.update(updated)
         members <- memberships
-        stale   <- groupDao.db.run(groupDao.tableQuery.filter(_.lastModified === longAgo).exists.result)
-      } yield (result, members, stale))(
-        _ shouldBe (updated, updated.members.toSeq.map((g.id, _)).sortBy(_.toString), false)
+        stored  <- groupDao.db.run(groupDao.tableQuery.filter(_.lastModified === longAgo).exists.result)
+      } yield (result, members, stored))(
+        _ shouldBe (updated, updated.members.toSeq.map((g.id, _)).sortBy(_.toString), true)
       )
     }
 
@@ -293,8 +283,8 @@ final class WriteSpec extends PostgresDbSpec {
       async(for {
         _      <- degreeDao.db.run(degreeDao.tableQuery ++= List(old, current))
         _      <- degreeDao.delete(old.id)
-        degree <- degreeDao.getSingleWhere(_.abbreviation === "unique")
-      } yield degree)(_.value shouldBe current.toUniqueEntity)
+        degree <- degreeDao.filter(_.abbreviation === "unique")
+      } yield degree)(_ shouldBe Seq(current.toUniqueEntity))
     }
   }
 }

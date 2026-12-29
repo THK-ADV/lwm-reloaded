@@ -676,7 +676,7 @@ object EndpointBenchmark {
 private class BenchmarkAuthorization extends OAuthAuthorization {
   def authorized[R](request: Request[R]): Future[UserToken] = {
     val identity = request.headers("X-Bench-User").split(":", 2)
-    val status   = database.helper.UserStatus(identity.head).get
+    val status   = database.helper.UserStatus(identity.head)
     val id       = identity.last
     Future.successful(UserToken("", keycloakapi.KeycloakUser("Max", "Muster", "mail", id, status, Nil, None)))
   }

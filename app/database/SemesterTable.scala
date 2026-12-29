@@ -6,7 +6,7 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 import models.Semester
-import models.UniqueDbEntity
+import models.UniqueDbModel
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 
@@ -32,7 +32,7 @@ case class SemesterDb(
     examStart: Date,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
+) extends UniqueDbModel[Semester] {
   import utils.date.DateTimeOps._
 
   override def toUniqueEntity: Semester =

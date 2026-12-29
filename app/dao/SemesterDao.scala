@@ -4,13 +4,11 @@ import java.time.LocalDate
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import dao.helper.TableFilter
 import database.SemesterDb
 import database.SemesterTable
 import models.Semester
-import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
 
 object SemesterDao extends TableFilter[SemesterTable] {
@@ -37,16 +35,10 @@ trait SemesterDao extends AbstractDao[SemesterTable, SemesterDb, Semester] {
     existing.end.localDate == toUpdate.end.localDate
   }
 
-  protected override def existsQuery(entity: SemesterDb): PostgresProfile.api.Query[SemesterTable, SemesterDb, Seq] = {
+  protected override def existsQuery(entity: SemesterDb): Query[SemesterTable, SemesterDb, Seq] = {
     filterBy(
       List(labelFilterEquals(entity.label), startFilter(entity.start.localDate), endFilter(entity.end.localDate))
     )
-  }
-
-  protected override def toUniqueEntity(
-      query: PostgresProfile.api.Query[SemesterTable, SemesterDb, Seq]
-  ): Future[Seq[Semester]] = {
-    db.run(query.result.map(_.map(_.toUniqueEntity)))
   }
 }
 

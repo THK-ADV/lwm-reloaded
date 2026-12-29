@@ -58,6 +58,4 @@ final class AnnotationDaoImpl @Inject() (
   protected override def existsQuery(entity: AnnotationDb) =
     filterBy(List(userFilter(entity.author), reportCardEntryFilter(entity.reportCardEntry)))
 
-  protected override def toUniqueEntity(query: Query[AnnotationTable, AnnotationDb, Seq]): Future[Seq[Annotation]] =
-    db.run(query.result.map(_.map(_.toUniqueEntity)))
 }

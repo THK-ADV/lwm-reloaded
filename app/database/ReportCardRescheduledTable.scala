@@ -6,8 +6,6 @@ import java.sql.Timestamp
 import java.time.LocalDateTime
 import java.util.UUID
 
-import models.ReportCardRescheduled
-import models.UniqueDbEntity
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 
@@ -32,28 +30,4 @@ case class ReportCardRescheduledDb(
     reason: Option[String] = None,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
-  override def toUniqueEntity: ReportCardRescheduled =
-    ReportCardRescheduled(
-      date.localDate,
-      start.localTime,
-      end.localTime,
-      room,
-      reason,
-      lastModified.dateTime,
-      id
-    )
-
-  override def equals(that: scala.Any) =
-    that match {
-      case ReportCardRescheduledDb(rc, dt, st, et, r, rs, _, i) =>
-        rc == reportCardEntry &&
-        dt.localDate == date.localDate &&
-        st.localTime == start.localTime &&
-        et.localTime == end.localTime &&
-        r == room &&
-        rs == reason &&
-        i == id
-      case _ => false
-    }
-}
+)

@@ -7,15 +7,13 @@ import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import dao.helper.DatabaseExpander
-import dao.helper.JsonSql
-import dao.helper.TableFilter
+import dao.helper.JsonSql._
 import database._
+import database.LwmPostgresProfile.api._
 import models._
 import org.postgresql.PGConnection
 import slick.jdbc.GetResult
-import slick.jdbc.PostgresProfile
-import slick.jdbc.PostgresProfile.api._
+import slick.jdbc.PostgresProfile.api.Database
 import slick.lifted.TableQuery
 import utils.Ops.ensure
 
@@ -43,17 +41,15 @@ object ReportCardEntryDao {
        |) current_slot""".stripMargin
 }
 
-trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEntryDb, ReportCardEntry] {
+trait ReportCardEntryDao extends TableDao[ReportCardEntryTable, ReportCardEntryDb] {
 
   import ReportCardEntryDao._
 
   override val tableQuery = TableQuery[ReportCardEntryTable]
 
-  val entryTypeQuery: TableQuery[ReportCardEntryTypeTable] = TableQuery[ReportCardEntryTypeTable]
-
   def attendeeEmailAddressesOf(labwork: UUID) = {
     val query = for {
-      q <- rows.filter(e => TableFilter.labworkFilter(labwork).apply(e))
+      q <- rows.filter(_.labwork === labwork)
       u <- q.userFk
     } yield u.email
 
@@ -61,11 +57,7 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
   }
 
   def numberOfStudents(course: UUID, labwork: UUID) = {
-    val query = rows
-      .filter(t => t.memberOfCourse(course) && t.labwork === labwork)
-      .groupBy(_.user)
-      .map(_._1)
-      .length
+    val query = rows.filter(t => t.memberOfCourse(course) && t.labwork === labwork).map(_.user).distinct.length
 
     db.run(query.result)
   }
@@ -75,9 +67,6 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
    * the latest reschedule of a card with the slot.
    */
   def participantsOf(course: UUID, scheduleEntry: UUID): Future[RawJson] = {
-    import database.LwmPostgresProfile.api._
-    import JsonSql._
-
     db.run(sql"""
       with slot as materialized (
         select s.* from "SCHEDULE_ENTRY" s
@@ -125,9 +114,6 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
 
   /** The report card of a student, with the moves and annotations of every entry. */
   def ofStudent(student: UUID, labwork: UUID): Future[RawJson] = {
-    import database.LwmPostgresProfile.api._
-    import JsonSql._
-
     db.run(sql"""
       select coalesce(json_agg(json_build_object(
         'entry', json_build_object(
@@ -139,17 +125,7 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
           'labwork', json_build_object('label', l."LABEL", 'course', l."COURSE"),
           'entryTypes', #${entryTypes("r")}
         ),
-        'reschedules', (
-          select coalesce(json_agg(json_build_object(
-            'id', m."ID",
-            #${slot("m")},
-            'room', #${roomLabel("mo")},
-            'reason', m."REASON",
-            'lastModified', #${lastModified("m")}
-          ) order by m."LAST_MODIFIED"), '[]')
-          from "REPORT_CARD_RESCHEDULED" m join "ROOMS" mo on mo."ID" = m."ROOM"
-          where m."REPORT_CARD_ENTRY" = r."ID"
-        ),
+        'reschedules', #${ReportCardRescheduledDao.moves("r")},
         'annotations', #${AnnotationDao.annotations("r")}
       ) order by r."ASSIGNMENT_INDEX"), '[]')
       from "REPORT_CARD_ENTRY" r
@@ -161,13 +137,10 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
 
   /** Ids of everyone with a report card, to resolve the CampusIDs of a batch update. */
   def studentsOf(course: UUID, labwork: UUID): Future[RawJson] = {
-    import database.LwmPostgresProfile.api._
-    import JsonSql._
-
     db.run(sql"""
       select coalesce(json_agg(json_build_object('id', u."ID", 'campusId', u."CAMPUS_ID")), '[]')
       from "USERS" u
-      where u."DISABLED_AT" is null and u."CAMPUS_ID" not in ('', '???') and u."ID" in (
+      where u."DISABLED_AT" is null and u."CAMPUS_ID" is not null and u."ID" in (
         select r."STUDENT" from "REPORT_CARD_ENTRY" r
         join "LABWORK" l on l."ID" = r."LABWORK"
         where r."LABWORK" = $labwork and l."COURSE" = $course
@@ -180,9 +153,6 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
    * ordinary or rescheduled into it. Those who were rescheduled out still count.
    */
   def rescheduleCandidates(course: UUID, semester: UUID): Future[RawJson] = {
-    import database.LwmPostgresProfile.api._
-    import JsonSql._
-
     db.run(sql"""
       with cards as materialized (
         select r.* from "REPORT_CARD_ENTRY" r
@@ -208,17 +178,14 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
 
   /** The label of the labwork next to what each student has achieved in it, sorted by name. */
   def summaries(course: UUID, labwork: UUID): Future[Seq[(String, ReportCardSummary)]] = {
-    import database.LwmPostgresProfile.api._
-    import JsonSql._
-
     implicit val getSummary: GetResult[(String, ReportCardSummary)] =
       GetResult(using r => (r.<<, ReportCardSummary(r.<<, r.<<, r.<<, r.<<, r.<<, r.<<, r.<<)))
 
     db.run(sql"""
       select l."LABEL", coalesce(u."CAMPUS_ID", ''), u."LASTNAME", u."FIRSTNAME", coalesce(u."REGISTRATION_ID", ''),
-        count(*) filter (where ${ReportCardEntryType.Attendance.entryType} = any(passed)),
-        count(*) filter (where ${ReportCardEntryType.Certificate.entryType} = any(passed)),
-        coalesce(sum(points) filter (where ${ReportCardEntryType.Bonus.entryType} = any(types)), 0)
+        count(*) filter (where ${AssignmentEntryType.Attendance.entryType} = any(passed)),
+        count(*) filter (where ${AssignmentEntryType.Certificate.entryType} = any(passed)),
+        coalesce(sum(points) filter (where ${AssignmentEntryType.Bonus.entryType} = any(types)), 0)
       from "REPORT_CARD_ENTRY" r
       join "LABWORK" l on l."ID" = r."LABWORK"
       join "USERS" u on u."ID" = r."STUDENT"
@@ -237,7 +204,7 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
     // A spreadsheet must not run a text as a formula.
     def text(column: String) = s"""regexp_replace($column, '^[=+@\\t\\r-]', '''\\&')"""
 
-    def mark(entryType: ReportCardEntryType) =
+    def mark(entryType: AssignmentEntryType) =
       s"""max(case "BOOL" when true then 'ja' when false then 'nein' else 'offen' end)
          |  filter (where "ENTRY_TYPE" = '${entryType.entryType}')""".stripMargin
 
@@ -257,10 +224,10 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
         ${currentSlot("r")}
         join "ROOMS" o on o."ID" = current_slot."ROOM"
         cross join lateral (
-          select ${mark(ReportCardEntryType.Attendance)} as attendance,
-            ${mark(ReportCardEntryType.Certificate)} as certificate,
-            ${mark(ReportCardEntryType.Supplement)} as supplement,
-            sum("INT") filter (where "ENTRY_TYPE" = '${ReportCardEntryType.Bonus.entryType}') as bonus
+          select ${mark(AssignmentEntryType.Attendance)} as attendance,
+            ${mark(AssignmentEntryType.Certificate)} as certificate,
+            ${mark(AssignmentEntryType.Supplement)} as supplement,
+            sum("INT") filter (where "ENTRY_TYPE" = '${AssignmentEntryType.Bonus.entryType}') as bonus
           from "REPORT_CARD_ENTRY_TYPE" where "REPORT_CARD_ENTRY" = r."ID"
         ) marks
         left join (
@@ -288,9 +255,6 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
    * are assigned to the assignments in chronological order. Nothing is written if the labwork has report cards already.
    */
   def createFromSchedule(course: UUID, labwork: UUID): Future[Int] = {
-    import database.LwmPostgresProfile.api._
-    import JsonSql._
-
     val preconditions = sql"""
       select
         (select count(*) from "SCHEDULE_ENTRY" where "LABWORK" = $labwork),
@@ -339,9 +303,6 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
 
   /** Appends the entries to every report card of the labwork, in the given order. Returns the number of new cards. */
   def extend(course: UUID, labwork: UUID, entries: List[ReportCardEntryDescription]): Future[Int] = {
-    import database.LwmPostgresProfile.api._
-    import JsonSql._
-
     def append(e: ReportCardEntryDescription) =
       sql"""
       with cards as (
@@ -362,47 +323,6 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
 
     transaction(LabworkScope.lock(course, labwork).andThen(DBIO.sequence(entries.map(append))).map(_.sum))
   }
-
-  def withEntryTypes(
-      query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq]
-  ): DBIOAction[Seq[ReportCardEntryDb], NoStream, Effect.Read] =
-    query
-      .joinLeft(entryTypeQuery)
-      .on(_.id === _.reportCardEntry)
-      .result
-      .map(_.groupMap(_._1)(_._2).map { case (e, types) => e.copy(entryTypes = types.flatten.toSet) }.toSeq)
-
-  protected override def toUniqueEntity(
-      query: Query[ReportCardEntryTable, ReportCardEntryDb, Seq]
-  ): Future[Seq[ReportCardEntry]] =
-    db.run(withEntryTypes(query)).map(_.map(_.toUniqueEntity))
-
-  protected override def existsQuery(entity: ReportCardEntryDb): Query[ReportCardEntryTable, ReportCardEntryDb, Seq] = {
-    filterBy(
-      List(
-        TableFilter.labworkFilter(entity.labwork),
-        TableFilter.userFilter(entity.student),
-        (e: ReportCardEntryTable) => e.assignmentIndex === entity.assignmentIndex
-      )
-    )
-  }
-
-  protected override def shouldUpdate(existing: ReportCardEntryDb, toUpdate: ReportCardEntryDb): Boolean = {
-    existing.assignmentIndex == toUpdate.assignmentIndex &&
-    existing.labwork == toUpdate.labwork &&
-    existing.student == toUpdate.student
-  }
-
-  protected override val databaseExpander: Option[DatabaseExpander[ReportCardEntryDb]] = Some(
-    new DatabaseExpander[ReportCardEntryDb] {
-
-      override def expandCreationOf(entity: ReportCardEntryDb) =
-        entryTypeQuery ++= entity.entryTypes
-
-      override def expandUpdateOf(entity: ReportCardEntryDb) =
-        DBIO.successful(()) // entry only
-    }
-  )
 }
 
 final class ReportCardEntryDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext)

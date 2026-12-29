@@ -6,7 +6,6 @@ import java.sql.Timestamp
 import java.time.LocalDateTime
 import java.util.UUID
 
-import models._
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 
@@ -23,43 +22,7 @@ class ReportCardEntryTable(tag: Tag)
   def assignmentIndex = column[Int]("ASSIGNMENT_INDEX")
 
   override def * =
-    (user, labwork, label, date, start, end, room, assignmentIndex, lastModified, id) <> (mapRow, unmapRow)
-
-  def mapRow: ((UUID, UUID, String, Date, Time, Time, UUID, Int, Timestamp, UUID)) => ReportCardEntryDb = {
-    case (student, labwork, label, date, start, end, room, index, lastModified, id) =>
-      ReportCardEntryDb(
-        student,
-        labwork,
-        label,
-        date,
-        start,
-        end,
-        room,
-        Set.empty,
-        index,
-        lastModified,
-        id
-      )
-  }
-
-  def unmapRow: ReportCardEntryDb => Option[
-    (UUID, UUID, String, Date, Time, Time, UUID, Int, Timestamp, UUID)
-  ] = { entry =>
-    Option(
-      (
-        entry.student,
-        entry.labwork,
-        entry.label,
-        entry.date,
-        entry.start,
-        entry.end,
-        entry.room,
-        entry.assignmentIndex,
-        entry.lastModified,
-        entry.id
-      )
-    )
-  }
+    (user, labwork, label, date, start, end, room, assignmentIndex, lastModified, id).mapTo[ReportCardEntryDb]
 }
 
 case class ReportCardEntryDb(
@@ -70,39 +33,7 @@ case class ReportCardEntryDb(
     start: Time,
     end: Time,
     room: UUID,
-    entryTypes: Set[ReportCardEntryTypeDb],
     assignmentIndex: Int = -1,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
-
-  override def toUniqueEntity: ReportCardEntry =
-    ReportCardEntry(
-      student,
-      labwork,
-      label,
-      date.localDate,
-      start.localTime,
-      end.localTime,
-      room,
-      entryTypes.map(_.toUniqueEntity),
-      assignmentIndex,
-      id
-    )
-
-  override def equals(that: scala.Any) =
-    that match {
-      case ReportCardEntryDb(s, l, lb, dt, st, et, r, ts, idx, _, i) =>
-        s == student &&
-        l == labwork &&
-        lb == label &&
-        dt.localDate == date.localDate &&
-        st.localTime == start.localTime &&
-        et.localTime == end.localTime &&
-        r == room &&
-        idx == assignmentIndex &&
-        ts == entryTypes &&
-        i == id
-      case _ => false
-    }
-}
+)

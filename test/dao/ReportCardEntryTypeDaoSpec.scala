@@ -2,29 +2,26 @@ package dao
 
 import java.util.UUID
 
+import base.PostgresDbSpec
 import database._
-import models.ReportCardEntryType
-import slick.dbio.DBIO
-import slick.dbio.Effect
-import slick.jdbc.PostgresProfile.api._
-import slick.lifted.TableQuery
+import models.AssignmentEntryType
 
-final class ReportCardEntryTypeDaoSpec
-    extends AbstractDaoSpec[ReportCardEntryTypeTable, ReportCardEntryTypeDb, ReportCardEntryType] {
-
-  import scala.util.Random.nextBoolean
-  import scala.util.Random.nextInt
+final class ReportCardEntryTypeDaoSpec extends PostgresDbSpec {
 
   import AbstractDaoSpec._
+  import profile.api._
 
-  "A ReportCardEntryTypeDaoSpec also" should {
+  private val dao   = app.injector.instanceOf(classOf[ReportCardEntryTypeDao])
+  private val types = TableQuery[ReportCardEntryTypeTable]
+
+  "A ReportCardEntryTypeDao" should {
     val labwork  = labworks.head
     val other    = labworks.find(_.course != labwork.course).get
     val date     = java.sql.Date.valueOf("2026-10-01")
     val time     = java.sql.Time.valueOf("08:00:00")
-    val testat   = ReportCardEntryType.Certificate.entryType
-    val bonus    = ReportCardEntryType.Bonus.entryType
-    val exercise = AssignmentEntryDb(labwork.id, 0, "Aufgabe 1", Set.empty, 1)
+    val testat   = AssignmentEntryType.Certificate.entryType
+    val bonus    = AssignmentEntryType.Bonus.entryType
+    val exercise = AssignmentEntryDb(labwork.id, 0, "Aufgabe 1", 1)
 
     def card(student: UserDb, labwork: LabworkDb, index: Int) =
       ReportCardEntryDb(
@@ -35,24 +32,23 @@ final class ReportCardEntryTypeDaoSpec
         time,
         time,
         rooms.head.id,
-        Set.empty,
         index
       )
 
-    def reset(cards: List[ReportCardEntryDb], types: List[ReportCardEntryTypeDb]) =
+    def reset(cards: List[ReportCardEntryDb], entryTypes: List[ReportCardEntryTypeDb]) =
       runAsyncSequence(
-        dao.tableQuery.delete,
+        types.delete,
         TableQuery[ReportCardEntryTable].delete,
         TableQuery[AssignmentEntryTable].delete,
         TableQuery[AssignmentEntryTable].forceInsert(exercise),
         TableQuery[ReportCardEntryTable].forceInsertAll(cards),
-        dao.tableQuery.forceInsertAll(types)
+        types.forceInsertAll(entryTypes)
       )
 
-    def values(types: ReportCardEntryTypeDb*)(expected: (Option[Boolean], Int)*) =
-      async(dao.filter(_.id.inSet(types.map(_.id)))) { updated =>
+    def values(entryTypes: ReportCardEntryTypeDb*)(expected: (Option[Boolean], Int)*) =
+      runAsync(types.result) { updated =>
         val byId = updated.map(t => t.id -> (t.bool, t.int)).toMap
-        types.map(t => byId(t.id)) shouldBe expected
+        entryTypes.map(t => byId(t.id)) shouldBe expected
       }
 
     "grade an entry type of the course, including a reset" in {
@@ -95,35 +91,13 @@ final class ReportCardEntryTypeDaoSpec
     }
   }
 
-  private val cards = populateReportCardEntries(5, 5)(labworks, students)
-
-  protected override def name: String = "reportCardEntryType"
-
-  protected override val dbEntity: ReportCardEntryTypeDb =
-    ReportCardEntryTypeDb(cards.head.id, "entryType", Some(true), 10)
-
-  protected override val invalidDuplicateOfDbEntity: ReportCardEntryTypeDb = dbEntity.copy(id = UUID.randomUUID)
-
-  protected override val invalidUpdateOfDbEntity: ReportCardEntryTypeDb =
-    dbEntity.copy(entryType = "new type", reportCardEntry = UUID.randomUUID())
-
-  protected override val validUpdateOnDbEntity: ReportCardEntryTypeDb = dbEntity.copy(bool = Some(false), int = 3)
-
-  protected override val dbEntities: List[ReportCardEntryTypeDb] = cards.tail.flatMap { card =>
-    (0 until 5).map(i =>
-      ReportCardEntryTypeDb(card.id, i.toString, if (nextBoolean()) Some(nextBoolean()) else None, nextInt(10))
+  protected override def dependencies =
+    DBIO.seq(
+      TableQuery[DegreeTable].forceInsertAll(degrees),
+      TableQuery[UserTable].forceInsertAll(employees ++ students),
+      TableQuery[SemesterTable].forceInsertAll(semesters),
+      TableQuery[CourseTable].forceInsertAll(courses),
+      TableQuery[LabworkTable].forceInsertAll(labworks),
+      TableQuery[RoomTable].forceInsertAll(rooms)
     )
-  }
-
-  protected override val dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq(
-    TableQuery[DegreeTable].forceInsertAll(degrees),
-    TableQuery[UserTable].forceInsertAll(employees ++ students),
-    TableQuery[SemesterTable].forceInsertAll(semesters),
-    TableQuery[CourseTable].forceInsertAll(courses),
-    TableQuery[LabworkTable].forceInsertAll(labworks),
-    TableQuery[RoomTable].forceInsertAll(rooms),
-    TableQuery[ReportCardEntryTable].forceInsertAll(cards)
-  )
-
-  protected override val dao: ReportCardEntryTypeDao = app.injector.instanceOf(classOf[ReportCardEntryTypeDao])
 }

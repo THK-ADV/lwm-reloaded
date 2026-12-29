@@ -4,8 +4,6 @@ import java.sql.Timestamp
 import java.time.LocalDateTime
 import java.util.UUID
 
-import models.ReportCardEntryType
-import models.UniqueDbEntity
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps.LocalDateTimeConverter
 
@@ -19,8 +17,6 @@ class ReportCardEntryTypeTable(tag: Tag)
 
   def reportCardEntry = column[UUID]("REPORT_CARD_ENTRY")
 
-  def reportCardEntryFk = foreignKey("REPORT_CARD_ENTRY_fkey", reportCardEntry, TableQuery[ReportCardEntryTable])(_.id)
-
   override def * = (reportCardEntry, entryType, bool, int, lastModified, id).mapTo[ReportCardEntryTypeDb]
 }
 
@@ -31,18 +27,4 @@ case class ReportCardEntryTypeDb(
     int: Int = 0,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
-
-  override def toUniqueEntity: ReportCardEntryType = ReportCardEntryType(entryType, bool, int, id)
-
-  override def equals(obj: Any) =
-    obj match {
-      case ReportCardEntryTypeDb(e, t, _bool, _int, _, i) =>
-        e == reportCardEntry &&
-        t == entryType &&
-        _bool == bool &&
-        _int == int &&
-        i == id
-      case _ => false
-    }
-}
+)

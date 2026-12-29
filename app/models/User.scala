@@ -1,6 +1,5 @@
 package models
 
-import database.helper.UserStatus
 import play.api.libs.json.Json
 import play.api.libs.json.Writes
 
@@ -13,8 +12,6 @@ trait User extends UniqueEntity {
   def firstname: String
 
   def email: String
-
-  def status: UserStatus
 }
 
 object User {

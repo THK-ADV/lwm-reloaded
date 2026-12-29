@@ -5,23 +5,18 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 import models.Group
-import models.UniqueDbEntity
+import models.UniqueDbModel
 import models.UniqueEntity
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps.LocalDateTimeConverter
 
 class GroupTable(tag: Tag) extends Table[GroupDb](tag, "GROUP") with UniqueTable with LabworkIdTable with LabelTable {
 
-  override def * = (label, labwork, lastModified, id) <> (mapRow, unmapRow)
-
-  def mapRow: ((String, UUID, Timestamp, UUID)) => GroupDb = {
-    case (label, labwork, lastModified, id) =>
-      GroupDb(label, labwork, Set.empty, lastModified, id)
-  }
-
-  def unmapRow: GroupDb => Option[(String, UUID, Timestamp, UUID)] = { group =>
-    Option((group.label, group.labwork, group.lastModified, group.id))
-  }
+  override def * =
+    (label, labwork, lastModified, id) <> (
+      { case (label, labwork, lastModified, id) => GroupDb(label, labwork, Set.empty, lastModified, id) },
+      g => Some((g.label, g.labwork, g.lastModified, g.id))
+    )
 }
 
 class GroupMembershipTable(tag: Tag)
@@ -41,7 +36,7 @@ case class GroupDb(
     members: Set[UUID],
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
+) extends UniqueDbModel[Group] {
   override def toUniqueEntity: Group = Group(label, labwork, members, id)
 }
 

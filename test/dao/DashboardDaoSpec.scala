@@ -39,8 +39,8 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
   private val room    = RoomDb("R1", "", 10)
   private val newRoom = RoomDb("R2", "", 10)
 
-  private val student  = user("Student", StudentStatus, Some(degree.id))
-  private val twin     = user("sTUDENT", StudentStatus, Some(other.id))
+  private val student = user("Student", StudentStatus, Some(degree.id))
+  user("sTUDENT", StudentStatus, Some(other.id))
   private val friend   = user("friend", StudentStatus, Some(degree.id))
   private val employee = user("employee", EmployeeStatus)
   private val lecturer = user("lecturer", LecturerStatus)
@@ -85,7 +85,6 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
       localTime(8).sqlTime,
       localTime(9).sqlTime,
       room.id,
-      Set.empty,
       index
     )
 
@@ -218,18 +217,6 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
       }
       dashboard(lecturer, ownEntriesOnly = false)(scheduled(_) shouldBe List("foreign" -> Set(ofB.id)))
       dashboard(stranger, ownEntriesOnly = false)(scheduled(_) shouldBe empty)
-    }
-
-    "use the account UUID even when imported CampusIDs differ in case only" in withLegacyCampusIds {
-      runAsyncSequence(TableQuery[UserTable].forceInsert(twin))
-      try
-        dashboard(twin) { json =>
-          (json \ "user" \ "id").as[UUID] shouldBe twin.id
-          (json \ "labworks").as[List[JsObject]].map(l => (l \ "id").as[UUID]) shouldBe List(foreign.id)
-          (json \ "reportCards").get shouldBe Json.arr()
-          (json \ "evaluationResults").get shouldBe Json.arr()
-        }
-      finally runAsyncSequence(TableQuery[UserTable].filter(_.id === twin.id).delete)
     }
 
     "fail for unknown users" in

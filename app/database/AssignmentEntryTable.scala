@@ -4,8 +4,6 @@ import java.sql.Timestamp
 import java.time.LocalDateTime
 import java.util.UUID
 
-import models.AssignmentEntry
-import models.AssignmentEntryType
 import models.UniqueDbEntity
 import models.UniqueEntity
 import slick.jdbc.PostgresProfile.api._
@@ -21,16 +19,7 @@ class AssignmentEntryTable(tag: Tag)
 
   def duration = column[Int]("DURATION")
 
-  override def * = (labwork, index, label, duration, lastModified, id) <> (mapRow, unmapRow)
-
-  def mapRow: ((UUID, Int, String, Int, Timestamp, UUID)) => AssignmentEntryDb = {
-    case (labwork, index, label, duration, lastModified, id) =>
-      AssignmentEntryDb(labwork, index, label, Set.empty, duration, lastModified, id)
-  }
-
-  def unmapRow: AssignmentEntryDb => Option[(UUID, Int, String, Int, Timestamp, UUID)] = { entry =>
-    Option((entry.labwork, entry.index, entry.label, entry.duration, entry.lastModified, entry.id))
-  }
+  override def * = (labwork, index, label, duration, lastModified, id).mapTo[AssignmentEntryDb]
 }
 
 class AssignmentEntryTypeTable(tag: Tag)
@@ -46,14 +35,10 @@ case class AssignmentEntryDb(
     labwork: UUID,
     index: Int,
     label: String,
-    types: Set[AssignmentEntryTypeDb],
     duration: Int,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
-  override def toUniqueEntity: AssignmentEntry =
-    AssignmentEntry(labwork, index, label, types.map(t => AssignmentEntryType(t.entryType)), duration, id)
-}
+) extends UniqueDbEntity
 
 case class AssignmentEntryTypeDb(assignmentEntry: UUID, entryType: String, id: UUID = UUID.randomUUID)
     extends UniqueEntity

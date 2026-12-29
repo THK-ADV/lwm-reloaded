@@ -6,7 +6,6 @@ import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
 import dao.helper.TableFilter
 import database._
@@ -78,16 +77,10 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, Group] {
   protected override def shouldUpdate(existing: GroupDb, toUpdate: GroupDb): Boolean =
     existing.labwork == toUpdate.labwork && existing.label == toUpdate.label
 
-  protected override val databaseExpander: Option[DatabaseExpander[GroupDb]] = Some(
-    new DatabaseExpander[GroupDb] {
+  protected override def insertRelated(entity: GroupDb): DBIO[Any] =
+    groupMembershipQuery ++= entity.members.map(GroupMembership(entity.id, _))
 
-      override def expandCreationOf(entity: GroupDb) =
-        groupMembershipQuery ++= entity.members.map(GroupMembership(entity.id, _))
-
-      override def expandUpdateOf(entity: GroupDb) =
-        groupMembershipQuery.filter(_.group === entity.id).delete >> expandCreationOf(entity)
-    }
-  )
+  protected override def deleteRelated(id: UUID): DBIO[Any] = groupMembershipQuery.filter(_.group === id).delete
 }
 
 final class GroupDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext) extends GroupDao
