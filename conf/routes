@@ -121,8 +121,6 @@ DELETE        /courses/:c/assignmentEntries/:id                                c
 
 # Users
 POST          /users                                                           controllers.UserController.createFromToken()
-POST          /users/resolveByName                                             controllers.UserController.resolveStudentsByName()
-POST          /users/byCampusIds                                               controllers.UserController.getByCampusIds(map: Option[String])
 GET           /users                                                           controllers.UserController.overview()
 GET           /users/people                                                    controllers.UserController.people(status: List[String])
 GET           /users/buddies/:degree                                           controllers.UserController.buddies(degree: java.util.UUID)

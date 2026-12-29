@@ -83,7 +83,6 @@ class UserSyncServiceSpec extends PostgresDbSpec {
       val fresh = old.copy(campusId = "new-cid", id = UUID.randomUUID)
       runAsyncSequence(TableQuery[UserTable].forceInsert(fresh))
       userDao.syncAccounts().futureValue shouldBe Seq(fresh.id -> fresh.campusId)
-      async(userDao.getByCampusIds(Seq("???", "NEW-CID")))(_ shouldBe Seq(fresh.toUniqueEntity))
     }
 
     "reject an unconfigured batch before accepting the job" in {

@@ -29,7 +29,6 @@ import org.postgresql.ds.PGSimpleDataSource
 import play.api.inject.bind
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.JsObject
-import play.api.libs.json.JsString
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
 import play.api.mvc.Request
@@ -194,11 +193,7 @@ object EndpointBenchmark {
     implicit val mat: Materializer = app.materializer
     val (method, uri, body)        = r
     val fake                       = FakeRequest(method, uri).withHeaders("X-Bench-User" -> user)
-    val result                     = body match {
-      case None                 => Helpers.route(app, fake).get
-      case Some(JsString(text)) => Helpers.route(app, fake.withTextBody(text)).get
-      case Some(json)           => Helpers.route(app, fake.withJsonBody(json)).get
-    }
+    val result                     = body.fold(Helpers.route(app, fake))(json => Helpers.route(app, fake.withJsonBody(json))).get
     result.flatMap { res =>
       res.body.consumeData.map { data =>
         if (res.header.status >= 300) sys.error(s"$method ${uri.take(60)} answered ${res.header.status}")
@@ -344,9 +339,6 @@ object EndpointBenchmark {
                          where r."LABWORK" = $bigLabwork order by 1 limit 1"""
         .as[(UUID, String, UUID)]
         .head
-      people <- sql"""select "LASTNAME" || ',' || "FIRSTNAME", "CAMPUS_ID" from "USERS" where "STATUS" = 'student'
-                      and "CAMPUS_ID" not in ('', '???') and "DISABLED_AT" is null
-                      order by "ID" limit 500""".as[(String, String)]
       (plannedLabwork, plannedCourse) <-
         sql"""select l."ID", l."COURSE" from "LABWORK" l join "SCHEDULE_ENTRY" s on s."LABWORK" = l."ID"
               where l."ID" <> $labwork and l."ID" <> $bigLabwork
@@ -523,21 +515,6 @@ object EndpointBenchmark {
           "lecturers of course form",
           admin,
           get("/users/people?status=employee&status=lecturer")
-        ),
-        Scenario(
-          "duplicate students",
-          admin,
-          get("/service/duplicateUsers", "/service/usersWithoutRegistrationId")
-        ),
-        Scenario(
-          "resolve 500 students by name",
-          admin,
-          Seq((POST, "/users/resolveByName", Some(JsString(people.map(_._1).mkString("\n")))))
-        ),
-        Scenario(
-          "find 500 users by campus id",
-          admin,
-          Seq((POST, "/users/byCampusIds", Some(JsString(people.map(_._2).mkString("\n")))))
         ),
         Scenario(
           "annotations of a card",

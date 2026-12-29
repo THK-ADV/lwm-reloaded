@@ -92,8 +92,6 @@ class RouteRolesSpec extends AccessSpec with MockitoSugar {
         |PUT /blacklists/:id
         |GET /blacklists/year/:year
         |DELETE /blacklists/:id
-        |POST /users/resolveByName
-        |POST /users/byCampusIds
         |GET /users
         |GET /users/people
         |GET /labworks/:labwork/users/:user/buddies/:buddy

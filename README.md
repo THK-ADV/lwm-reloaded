@@ -44,8 +44,6 @@ matriculation number for past results.
 lwm-ui register the user once. `PUT /usersSync/:id` refreshes one account from Keycloak, `?preview=true` only shows
 the change, and `PUT /usersSync` refreshes all linked accounts.
 
-`POST /users/resolveByName` returns CampusIDs, `POST /users/byCampusIds` accounts.
-
 ## Benchmarks
 
 Compare both revisions on the same hardware with the same realistic data. Run `ANALYZE` after seeding, warm up the JVM,

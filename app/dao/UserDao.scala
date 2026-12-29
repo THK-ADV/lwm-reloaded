@@ -22,8 +22,6 @@ object UserDao extends TableFilter[UserTable] {
   def campusIdFilter(campusId: String): TableFilterPredicate =
     _.campusId.map(_.toLowerCase === campusId.trim.toLowerCase(java.util.Locale.ROOT)).getOrElse(false)
 
-  def statusFilter(status: UserStatus): TableFilterPredicate = _.status === status
-
   /** `json_agg` over rows is notably cheaper than `json_build_object` for lists of thousands of people. */
   private[dao] val validPeople =
     """select coalesce(json_agg(p), '[]') from (
@@ -46,10 +44,6 @@ trait UserDao extends AbstractDao[UserTable, UserDb, User] {
 
   def createOrUpdateWithBasicAuthority(user: UserDb, expectedId: Option[UUID] = None): Future[UserDb]
 
-  def getByCampusIds(campusIds: Seq[String]): Future[Seq[User]]
-
-  def studentsByLastname(lastnames: Seq[String]): Future[Seq[User]]
-
   /** Every user with all attributes lwm-ui displays or filters by. `enrollment` is the label of the degree. */
   def overview(): Future[RawJson]
 
@@ -71,16 +65,7 @@ final class UserDaoImpl @Inject() (
     implicit val executionContext: ExecutionContext
 ) extends UserDao {
 
-  import UserDao.statusFilter
   import UserDao.validPeople
-
-  def getByCampusIds(campusIds: Seq[String]): Future[Seq[User]] = {
-    val ids = campusIds.iterator.map(_.trim.toLowerCase(java.util.Locale.ROOT)).toSet
-    toUniqueEntity(rows.filter(_.campusId.map(_.toLowerCase.inSet(ids))))
-  }
-
-  def studentsByLastname(lastnames: Seq[String]): Future[Seq[User]] =
-    toUniqueEntity(filterBy(List(statusFilter(StudentStatus), _.lastname.inSet(lastnames.toSet))))
 
   def overview(): Future[RawJson] = {
     import JsonSql._
