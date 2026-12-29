@@ -144,8 +144,6 @@ class RouteRolesSpec extends AccessSpec with MockitoSugar {
         |PUT /courses/:c/assignmentEntries/:id
         |DELETE /courses/:c/assignmentEntries/:id
         |GET /courses/:c/users
-        |POST /courses/:c/mails
-        |POST /courses/:c/labworks/:l/mails
         |PUT /courses/:c/insertIntoGroup
         |PUT /courses/:c/removeFromGroup
         |PUT /courses/:c/evaluateExplicit""".stripMargin,

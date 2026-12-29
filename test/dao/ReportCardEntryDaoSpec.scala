@@ -428,21 +428,6 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec {
       }
     }
 
-    "return email addresses of attendees in given labwork" in {
-      val entries = for {
-        l <- labs
-        s <- shuffle(students).take(20)
-      } yield cardOf(s, l)
-      val labwork = labs(2).id
-
-      insertCards(entries*)()
-      async(dao.attendeeEmailAddressesOf(labwork)) { emails =>
-        val s = entries.filter(_.labwork == labwork).map(_.student)
-        emails should contain theSameElementsAs students.filter(u => s.contains(u.id)).map(_.email)
-      }
-      async(dao.attendeeEmailAddressesOf(UUID.randomUUID))(_ shouldBe empty)
-    }
-
     "count each student once, but only within the course" in {
       insertCards(
         cardOn(day, 8)(students.head),

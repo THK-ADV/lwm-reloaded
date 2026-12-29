@@ -143,10 +143,6 @@ DELETE        /courses/:c/annotations/:id                                      c
 # Student Search
 GET           /studentSearch/:s                                                controllers.StudentSearchController.dashboard(s: java.util.UUID)
 
-# Mail
-POST          /courses/:c/mails                                                controllers.MailController.sendMailWithBody(c: java.util.UUID)
-POST          /courses/:c/labworks/:l/mails                                    controllers.MailController.sendMailToAttendeesOf(c: java.util.UUID, l: java.util.UUID)
-
 # Dashboard
 GET           /dashboard                                                       controllers.DashboardController.dashboard(ownEntriesOnly: Boolean ?= true)
 

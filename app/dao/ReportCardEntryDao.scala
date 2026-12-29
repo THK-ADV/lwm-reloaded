@@ -44,15 +44,6 @@ trait ReportCardEntryDao extends TableDao[ReportCardEntryTable, ReportCardEntryD
 
   override val tableQuery = TableQuery[ReportCardEntryTable]
 
-  def attendeeEmailAddressesOf(labwork: UUID) = {
-    val query = for {
-      q <- rows.filter(_.labwork === labwork)
-      u <- q.userFk
-    } yield u.email
-
-    db.run(query.distinct.result)
-  }
-
   def numberOfStudents(course: UUID, labwork: UUID) = {
     val query = rows.filter(t => t.memberOfCourse(course) && t.labwork === labwork).map(_.user).distinct.length
 

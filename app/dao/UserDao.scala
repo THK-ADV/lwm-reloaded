@@ -19,12 +19,6 @@ import slick.jdbc.PostgresProfile.api._
 object UserDao extends TableFilter[UserTable] {
   private[dao] val staffStatuses = s"('${EmployeeStatus.label}', '${LecturerStatus.label}')"
 
-  def enrollmentFilter(enrollment: UUID): TableFilterPredicate =
-    _.enrollment.map(_ === enrollment).getOrElse(false)
-
-  def lastnameFilter(lastname: String): TableFilterPredicate =
-    _.lastname.toLowerCase.like(s"%${lastname.toLowerCase}%")
-
   def campusIdFilter(campusId: String): TableFilterPredicate =
     _.campusId.map(_.toLowerCase === campusId.trim.toLowerCase(java.util.Locale.ROOT)).getOrElse(false)
 
