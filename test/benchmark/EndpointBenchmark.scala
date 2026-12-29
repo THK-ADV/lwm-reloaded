@@ -63,8 +63,8 @@ object EndpointBenchmark {
       rows: Long
   )
 
-  private[benchmark] val statements = new AtomicLong
-  private val rows                  = new AtomicLong
+  private val statements = new AtomicLong
+  private val rows       = new AtomicLong
 
   def main(args: Array[String]): Unit = {
     val url = sys.env.getOrElse("BENCH_DB_URL", sys.error("set BENCH_DB_URL to a disposable database"))
@@ -82,31 +82,27 @@ object EndpointBenchmark {
         statements.set(0)
         rows.set(0)
         val bytes = call(app, s)
-        val count = (bytes, statements.get, rows.get)
-        sys.env.get("BENCH_CAPTURE").foreach(capture(app, s, _))
-        count
+        (bytes, statements.get, rows.get)
       }
     )
 
     val results =
-      if (sys.env.contains("BENCH_CAPTURE")) Nil
-      else
-        run(application(url, plain)) { app =>
-          def time(selected: Seq[(Scenario, (Long, Long, Long))]) =
-            selected.map {
-              case (s, (bytes, sql, read)) =>
-                val sample = measure(app, s, bytes, sql, read)
-                println(format(sample))
-                sample
-            }
+      run(application(url, plain)) { app =>
+        def time(selected: Seq[(Scenario, (Long, Long, Long))]) =
+          selected.map {
+            case (s, (bytes, sql, read)) =>
+              val sample = measure(app, s, bytes, sql, read)
+              println(format(sample))
+              sample
+          }
 
-          val (reads, writes) = scenarios.zip(counted).partition(_._1.readsOnly)
-          val timedReads      = time(reads)
-          // The writes leave other data behind, e.g. ungraded report cards.
-          if (only.forall(_.matches("mixed load")))
-            println(f"mixed load, 16 clients: ${throughput(app, all)}%.1f requests/s")
-          timedReads ++ time(writes)
-        }
+        val (reads, writes) = scenarios.zip(counted).partition(_._1.readsOnly)
+        val timedReads      = time(reads)
+        // The writes leave other data behind, e.g. ungraded report cards.
+        if (only.forall(_.matches("mixed load")))
+          println(f"mixed load, 16 clients: ${throughput(app, all)}%.1f requests/s")
+        timedReads ++ time(writes)
+      }
     plain.close()
     counting.close()
 
@@ -117,19 +113,9 @@ object EndpointBenchmark {
     sys.exit(0)
   }
 
-  private[benchmark] def run[A](app: Application)(f: Application => A): A =
+  private def run[A](app: Application)(f: Application => A): A =
     try f(app)
     finally Await.ready(app.stop(), 1.minute): Unit
-
-  /** Saves the bodies of a read for comparison with another revision. They contain the data as is, so keep them local. */
-  private def capture(app: Application, s: Scenario, directory: String): Unit =
-    s.requests.zipWithIndex.foreach {
-      case ((method, uri, None), i) if method == GET =>
-        val fake = FakeRequest(method, uri).withHeaders("X-Bench-User" -> s.user)
-        val body = contentAsBytes(Helpers.route(app, fake).get)(using 2.minutes, app.materializer)
-        Files.write(Path.of(directory, s"${s.name.replaceAll("\\W+", "-")}-$i.json"), body.toArray)
-      case _ =>
-    }
 
   private def measure(app: Application, s: Scenario, bytes: Long, sql: Long, read: Long): Sample = {
     val warmUp = 4.seconds.fromNow
@@ -202,7 +188,7 @@ object EndpointBenchmark {
     }
   }
 
-  private[benchmark] def dataSource(url: String) = {
+  private def dataSource(url: String) = {
     val pg = new PGSimpleDataSource
     pg.setUrl(url)
     sys.env.get("BENCH_DB_USER").foreach(pg.setUser)
@@ -213,11 +199,10 @@ object EndpointBenchmark {
     new HikariDataSource(config)
   }
 
-  private[benchmark] def application(url: String, source: DataSource): Application =
+  private def application(url: String, source: DataSource): Application =
     new GuiceApplicationBuilder()
       .loadConfig(ApplicationConfig.withDatabase(evolutionsConfig(url)))
       .configure(
-        "lwm.backup.localTime"    -> "",
         "lwm.blacklist.localTime" -> "",
         "lwm.semester.localTime"  -> "",
         "keycloak.authUrl"        -> "https://auth.example.invalid",
@@ -239,7 +224,7 @@ object EndpointBenchmark {
     ConfigFactory.parseMap(settings.toMap.asJava)
   }
 
-  private[benchmark] def countingProxy(source: DataSource): DataSource = {
+  private def countingProxy(source: DataSource): DataSource = {
     def wrap[A](target: A, api: Class[A])(after: (String, Any) => Any): A = {
       val handler: InvocationHandler = (_, method, args) =>
         try after(method.getName, method.invoke(target, args*)).asInstanceOf[AnyRef]
