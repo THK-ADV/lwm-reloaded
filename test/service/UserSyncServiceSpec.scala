@@ -26,9 +26,6 @@ import models.Employee
 import models.Lecturer
 import models.Student
 import org.apache.pekko.pattern.after as delayed
-import play.api.libs.json.JsError
-import play.api.libs.json.JsResult
-import play.api.libs.json.JsSuccess
 import play.api.libs.ws.WSClient
 
 class UserSyncServiceSpec extends PostgresDbSpec {
@@ -45,7 +42,7 @@ class UserSyncServiceSpec extends PostgresDbSpec {
     DBIO.seq(TableQuery[DegreeTable] += degree)
 
   /** Stands in for Keycloak and records how many users are fetched at the same time. */
-  private class FakeKeycloak(respond: String => Future[JsResult[KeycloakUser]])
+  private class FakeKeycloak(respond: String => Future[KeycloakUser])
       extends KeycloakApiService(
         KeycloakApiConfig(KeycloakRealm("", "", ""), "", ""),
         app.injector.instanceOf(classOf[WSClient]),
@@ -54,7 +51,7 @@ class UserSyncServiceSpec extends PostgresDbSpec {
     private val running = new AtomicInteger
     val mostAtOnce      = new AtomicInteger
 
-    override def fetchUser(campusId: String): Future[JsResult[KeycloakUser]] = {
+    override def fetchUser(campusId: String): Future[KeycloakUser] = {
       mostAtOnce.accumulateAndGet(running.incrementAndGet(), math.max)
       delayed(20.millis)(respond(campusId))(using app.actorSystem)
         .andThen(_ => running.decrementAndGet())
@@ -96,7 +93,7 @@ class UserSyncServiceSpec extends PostgresDbSpec {
     "update a student by CampusID and keep the original CampusID and UUID" in {
       val stu    = Student("Cid1", "last", "first", "mail", "1", UUID.randomUUID())
       val latest = KeycloakUser("kf1", "kl1", "ke1", "cid1", StudentStatus, List("MIB"), Some("002"))
-      val user   = service.update(stu.id, stu.campusId, JsSuccess(latest))(Map("mi" -> degree.id)).toUniqueEntity
+      val user   = service.update(stu.id, stu.campusId, latest)(Map("mi" -> degree.id)).toUniqueEntity
       user shouldBe stu.copy(
         firstname = "kf1",
         lastname = "kl1",
@@ -109,21 +106,18 @@ class UserSyncServiceSpec extends PostgresDbSpec {
     "apply both employee and professor profiles and ignore student attributes for staff" in {
       val employee = Employee("cid1", "last", "first", "mail", UUID.randomUUID())
       val latest   = KeycloakUser("new", "name", "email", "cid1", EmployeeStatus, Nil, None)
-      service.update(employee.id, employee.campusId, JsSuccess(latest))(Map.empty).toUniqueEntity shouldBe
+      service.update(employee.id, employee.campusId, latest)(Map.empty).toUniqueEntity shouldBe
         employee.copy(firstname = "new", lastname = "name", email = "email")
       service
-        .update(employee.id, employee.campusId, JsSuccess(latest.copy(status = LecturerStatus)))(Map.empty)
+        .update(employee.id, employee.campusId, latest.copy(status = LecturerStatus))(Map.empty)
         .toUniqueEntity shouldBe
         Lecturer("cid1", "name", "new", "email", employee.id)
     }
 
-    "reject mismatched CampusIDs and invalid responses" in {
+    "reject mismatched CampusIDs" in {
       val user  = Employee("cid1", "last", "first", "mail", UUID.randomUUID())
       val other = KeycloakUser("first", "last", "mail", "gm", EmployeeStatus, Nil, None)
-      an[IllegalArgumentException] should be thrownBy service.update(user.id, user.campusId, JsSuccess(other))(
-        Map.empty
-      )
-      an[IllegalArgumentException] should be thrownBy service.update(user.id, user.campusId, JsError("parsing error"))(
+      an[IllegalArgumentException] should be thrownBy service.update(user.id, user.campusId, other)(
         Map.empty
       )
     }
@@ -132,11 +126,11 @@ class UserSyncServiceSpec extends PostgresDbSpec {
       val student = Student("cid", "last", "first", "mail", "1", UUID.randomUUID())
       val latest  = KeycloakUser("first", "last", "mail", "cid", StudentStatus, List("D1"), Some("2"))
       val ids     = Map("sonstiges" -> degree.id)
-      service.update(student.id, student.campusId, JsSuccess(latest))(ids).enrollment shouldBe Some(degree.id)
+      service.update(student.id, student.campusId, latest)(ids).enrollment shouldBe Some(degree.id)
       an[IllegalArgumentException] should be thrownBy service.update(
         student.id,
         student.campusId,
-        JsSuccess(latest.copy(registrationId = None))
+        latest.copy(registrationId = None)
       )(ids)
     }
 
@@ -147,7 +141,7 @@ class UserSyncServiceSpec extends PostgresDbSpec {
       val id                       = UUID.randomUUID()
       def enrollment(code: String) = {
         val profile = KeycloakUser("First", "Last", "mail", "cid", StudentStatus, List(code), Some("001"))
-        service.update(id, "cid", JsSuccess(profile))(catalog).enrollment
+        service.update(id, "cid", profile)(catalog).enrollment
       }
 
       for (
@@ -174,10 +168,10 @@ class UserSyncServiceSpec extends PostgresDbSpec {
       }
       val keycloak = new FakeKeycloak({
         case "cid3" => Future.failed(new Throwable("timeout"))
-        case "cid4" => Future.successful(JsError("no user"))
+        case "cid4" => Future.failed(new IllegalArgumentException("no user"))
         case id     =>
           Future.successful(
-            JsSuccess(KeycloakUser("new first", "new last", "new mail", id, StudentStatus, List("MIB"), Some("2")))
+            KeycloakUser("new first", "new last", "new mail", id, StudentStatus, List("MIB"), Some("2"))
           )
       })
       runAsyncSequence(TableQuery[UserTable] ++= students)
@@ -197,7 +191,7 @@ class UserSyncServiceSpec extends PostgresDbSpec {
     "only preview the changes of a single user" in {
       val employee = UserDb("cid", "last", "first", "mail", EmployeeStatus, None, None)
       val keycloak = new FakeKeycloak(id =>
-        Future.successful(JsSuccess(KeycloakUser("first", "new last", "mail", id, EmployeeStatus, Nil, None)))
+        Future.successful(KeycloakUser("first", "new last", "mail", id, EmployeeStatus, Nil, None))
       )
       runAsyncSequence(TableQuery[UserTable] += employee)
 

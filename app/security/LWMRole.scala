@@ -1,56 +1,23 @@
 package security
 
-sealed trait LWMRole {
-  def label: String
-}
+sealed abstract class LWMRole(val label: String)
 
 object LWMRole {
 
-  sealed trait CourseRelatedRole extends LWMRole
+  sealed abstract class BasicRole(label: String) extends LWMRole(label)
 
-  sealed trait BasicRole extends LWMRole
+  sealed abstract class CourseRelatedRole(label: String) extends LWMRole(label)
 
-  case object God extends BasicRole {
-    override val label = "God"
-  }
+  case object God          extends BasicRole("God")
+  case object Admin        extends BasicRole("Administrator")
+  case object EmployeeRole extends BasicRole("Mitarbeiter")
+  case object StudentRole  extends BasicRole("Student")
 
-  case object Admin extends BasicRole {
-    override val label = "Administrator"
-  }
+  case object CourseEmployee  extends CourseRelatedRole("Modulmitarbeiter")
+  case object CourseAssistant extends CourseRelatedRole("Hilfskraft")
+  case object CourseManager   extends CourseRelatedRole("Modulverantwortlicher")
 
-  case object EmployeeRole extends BasicRole {
-    override val label = "Mitarbeiter"
-  }
+  val courseRelated: List[CourseRelatedRole] = List(CourseEmployee, CourseAssistant, CourseManager)
 
-  case object StudentRole extends BasicRole {
-    override val label = "Student"
-  }
-
-  case object CourseEmployee extends CourseRelatedRole {
-    override val label = "Modulmitarbeiter"
-  }
-
-  case object CourseAssistant extends CourseRelatedRole {
-    override val label = "Hilfskraft"
-  }
-
-  case object CourseManager extends CourseRelatedRole {
-    override val label = "Modulverantwortlicher"
-  }
-
-  def courseRelated: List[CourseRelatedRole] =
-    List(
-      CourseEmployee,
-      CourseAssistant,
-      CourseManager
-    )
-
-  lazy val all: List[LWMRole] = List(
-    Admin,
-    EmployeeRole,
-    StudentRole,
-    CourseEmployee,
-    CourseAssistant,
-    CourseManager
-  )
+  val all: List[LWMRole] = List(Admin, EmployeeRole, StudentRole) ++ courseRelated
 }

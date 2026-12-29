@@ -10,28 +10,15 @@ import play.api.libs.json.Json
 import play.api.mvc._
 import play.api.mvc.Results.Forbidden
 
-trait SecurityActionChain {
-  def authorizationAction: AuthorizationAction
-
-  protected def authorityAction: AuthorityAction
-
-  def securedAsync[R <: LWMRole](restricted: Option[UUID], required: List[R])(
-      block: Request[AnyContent] => Future[Result]
-  ): Action[AnyContent]
-}
-
-final class SecurityActionChainImpl @Inject() (
+final class SecurityActionChain @Inject() (
     val authorizationAction: AuthorizationAction,
-    val authorityAction: AuthorityAction,
+    authorityAction: AuthorityAction,
     ctx: ExecutionContext
-) extends SecurityActionChain {
+) {
 
-  def securedAsync[R <: LWMRole](restricted: Option[UUID], required: List[R])(
+  def securedAsync(course: Option[UUID], required: List[LWMRole])(
       block: Request[AnyContent] => Future[Result]
   ): Action[AnyContent] =
-    allowed(restricted, required).async(block)
-
-  private def allowed(course: Option[UUID], required: List[LWMRole]) =
     authorizationAction
       .andThen(authorityAction)
       .andThen(new ActionFilter[AuthRequest] {
@@ -40,6 +27,7 @@ final class SecurityActionChainImpl @Inject() (
 
         protected override def executionContext: ExecutionContext = ctx
       })
+      .async(block)
 
   private val insufficientPermissions =
     Forbidden(

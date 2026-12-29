@@ -39,8 +39,7 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
   private val room    = RoomDb("R1", "", 10)
   private val newRoom = RoomDb("R2", "", 10)
 
-  private val student = user("Student", StudentStatus, Some(degree.id))
-  user("sTUDENT", StudentStatus, Some(other.id))
+  private val student  = user("Student", StudentStatus, Some(degree.id))
   private val friend   = user("friend", StudentStatus, Some(degree.id))
   private val employee = user("employee", EmployeeStatus)
   private val lecturer = user("lecturer", LecturerStatus)

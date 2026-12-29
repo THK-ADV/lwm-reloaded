@@ -103,6 +103,9 @@ object KeycloakUser {
   def fromClaims(json: JsValue): JsResult[KeycloakUser] =
     read(json, json, "given_name", "family_name", "preferred_username")
 
+  def orFail[A](result: JsResult[A]): A =
+    result.fold(e => throw new IllegalArgumentException(e.flatMap(_._2).map(_.message).mkString(", ")), identity)
+
   implicit val reads: Reads[KeycloakUser] = Reads { json =>
     if (!(json \ "enabled").asOpt[Boolean].contains(true) || (json \ "federationLink").asOpt[String].isDefined)
       JsError("expected an active broker account")

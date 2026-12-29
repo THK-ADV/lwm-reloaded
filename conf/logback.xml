@@ -35,11 +35,6 @@
         </encoder>
     </appender>
 
-    <logger name="play" level="INFO"/>
-    <logger name="application" level="INFO"/>
-    <logger name="slick" level="INFO"/>
-    <logger name="httpResponse" level="ERROR"/>
-
     <root level="INFO">
         <appender-ref ref="FILE"/>
         <appender-ref ref="STDOUT"/>

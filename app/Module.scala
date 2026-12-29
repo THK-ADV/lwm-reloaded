@@ -10,8 +10,6 @@ import keycloakapi.KeycloakApiConfig
 import play.api.db.slick.DatabaseConfigProvider
 import play.api.Configuration
 import play.api.Environment
-import security.SecurityActionChain
-import security.SecurityActionChainImpl
 import service._
 import service.backup.BackupService
 import service.backup.PSQLBackupService
@@ -32,8 +30,6 @@ class Module extends AbstractModule {
     bind(classOf[DailyTasks]).asEagerSingleton()
     bindSingleton(classOf[OAuthAuthorization], classOf[KeycloakAuthorization])
     bindSingleton(classOf[BackupService], classOf[PSQLBackupService])
-
-    bindSingleton(classOf[SecurityActionChain], classOf[SecurityActionChainImpl])
   }
 
   private def bindDaos(): Unit = {

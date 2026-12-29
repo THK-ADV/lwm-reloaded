@@ -6,7 +6,6 @@ ThisBuild / semanticdbEnabled := true
 ThisBuild / scalacOptions += "-Wunused:imports"
 
 lazy val slickVersion = "3.6.1"
-lazy val mailVersion  = "10.1.0"
 
 lazy val root = (project in file("."))
   .enablePlugins(PlayScala)
@@ -21,8 +20,7 @@ lazy val root = (project in file("."))
     // The default below /tmp breaks as soon as a cleanup removes its marker file.
     Test / javaOptions += s"-Dot.epg.working-dir=${target.value / "embedded-pg"}",
     libraryDependencies ++= testDependencies,
-    libraryDependencies ++= postgresDependencies,
-    libraryDependencies ++= mailDependencies
+    libraryDependencies ++= postgresDependencies
   )
 
 lazy val testDependencies = Seq(
@@ -47,22 +45,16 @@ lazy val postgresPlatform = {
 }
 
 lazy val lwmDependencies = Seq(
-  "org.playframework"    %% "play-json"     % "3.0.6",
-  "commons-io"            % "commons-io"    % "2.22.0",
-  "org.apache.poi"        % "poi"           % "6.0.0",
-  "com.github.jwt-scala" %% "jwt-play-json" % "12.0.0"
+  "commons-io"            % "commons-io"        % "2.22.0",
+  "org.apache.poi"        % "poi"               % "6.0.0",
+  "com.github.jwt-scala" %% "jwt-play-json"     % "12.0.0",
+  "org.playframework"    %% "play-mailer-guice" % "10.1.0"
 )
 
 lazy val postgresDependencies = Seq(
   "com.typesafe.slick"  %% "slick"                 % slickVersion,
   "com.typesafe.slick"  %% "slick-hikaricp"        % slickVersion,
   "com.github.tminglei" %% "slick-pg"              % "0.23.1",
-  "org.playframework"   %% "play-slick"            % "6.2.0",
   "org.playframework"   %% "play-slick-evolutions" % "6.2.0",
   "org.postgresql"       % "postgresql"            % "42.7.15"
-)
-
-lazy val mailDependencies = Seq(
-  "org.playframework" %% "play-mailer"       % mailVersion,
-  "org.playframework" %% "play-mailer-guice" % mailVersion
 )
