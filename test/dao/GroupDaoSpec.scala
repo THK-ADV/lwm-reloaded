@@ -9,7 +9,7 @@ import slick.dbio.Effect
 import slick.dbio.NoStream
 import slick.jdbc.PostgresProfile.api._
 
-final class GroupDaoSpec extends AbstractExpandableDaoSpec[GroupTable, GroupDb, Group] {
+final class GroupDaoSpec extends AbstractExpandableDaoSpec[GroupTable, GroupDb] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
   import scala.util.Random.nextBoolean

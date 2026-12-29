@@ -64,7 +64,7 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       populateScheduleEntry(labwork2.id)
 
       val result = for {
-        _     <- labworkDao.delete(labwork2)
+        _     <- labworkDao.delete(labwork2.id)
         comps <- dao.rivalsOf(labwork1.id, sameSemesterIndex = true)
       } yield comps
 
@@ -78,7 +78,7 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       val scheduleEntries = populateScheduleEntry(labwork2.id)
 
       val result = for {
-        _     <- dao.delete(scheduleEntries.id)
+        _     <- dao.transaction(dao.rows.filter(_.id === scheduleEntries.id).delete)
         comps <- dao.rivalsOf(labwork1.id, sameSemesterIndex = true)
       } yield comps
 
@@ -109,7 +109,7 @@ final class ScheduleEntryDaoSpec extends PostgresDbSpec with TestBaseDefinition 
       val comp2 = List(populateScheduleEntry(labwork3.id))
 
       val result = for {
-        _     <- labworkDao.delete(labwork2)
+        _     <- labworkDao.delete(labwork2.id)
         comps <- dao.rivalsOf(labwork1.id, sameSemesterIndex = true)
       } yield comps
 

@@ -5,7 +5,7 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 import models.ReportCardEntryType
-import models.UniqueDbEntity
+import models.UniqueDbModel
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps.LocalDateTimeConverter
 
@@ -31,7 +31,7 @@ case class ReportCardEntryTypeDb(
     int: Int = 0,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
+) extends UniqueDbModel[ReportCardEntryType] {
 
   override def toUniqueEntity: ReportCardEntryType = ReportCardEntryType(entryType, bool, int, id)
 

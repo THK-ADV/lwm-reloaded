@@ -34,12 +34,12 @@ class CourseDaoSpec extends AbstractDaoSpec[CourseTable, CourseDb, CourseLike] {
   )
 
   protected override val lwmAtom: CourseLike = CourseAtom(
-    dbEntity.label,
-    dbEntity.description,
-    dbEntity.abbreviation,
+    validUpdateOnDbEntity.label,
+    validUpdateOnDbEntity.description,
+    validUpdateOnDbEntity.abbreviation,
     privateEmployees.head.toUniqueEntity,
-    dbEntity.semesterIndex,
-    dbEntity.id
+    validUpdateOnDbEntity.semesterIndex,
+    validUpdateOnDbEntity.id
   )
 
   protected override def name: String = "course"

@@ -10,7 +10,7 @@ import models._
 import slick.dbio.Effect.Write
 
 final class AbstractReportCardEntryDaoSpec
-    extends AbstractExpandableDaoSpec[ReportCardEntryTable, ReportCardEntryDb, ReportCardEntry] {
+    extends AbstractExpandableDaoSpec[ReportCardEntryTable, ReportCardEntryDb] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 

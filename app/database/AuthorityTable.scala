@@ -5,7 +5,7 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 import models.Authority
-import models.UniqueDbEntity
+import models.UniqueDbModel
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps.LocalDateTimeConverter
 
@@ -27,6 +27,6 @@ case class AuthorityDb(
     course: Option[UUID] = None,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
+) extends UniqueDbModel[Authority] {
   override def toUniqueEntity: Authority = Authority(user, role, course, id)
 }

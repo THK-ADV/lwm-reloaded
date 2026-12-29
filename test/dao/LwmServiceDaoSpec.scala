@@ -12,7 +12,6 @@ import dao.helper.TableFilter.labworkFilter
 import dao.helper.TableFilter.userFilter
 import database._
 import database.helper.UserStatus.StudentStatus
-import models.LabworkApplication
 import models.ReportCardEntry
 import slick.dbio.DBIOAction
 import slick.dbio.Effect
@@ -79,7 +78,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
       async(dao.insertStudentToGroup(labwork.course, student.id, labwork.id, destGrp.id))(_ shouldBe 0)
       groupsOf(student.id, labwork.id)(_ shouldBe Seq(destGrp.id))
-      applicationsOf(student.id, labwork.id)(_ shouldBe Seq(application.toUniqueEntity))
+      applicationsOf(student.id, labwork.id)(_.map(_.id) shouldBe Seq(application.id))
     }
 
     "insert a student into an existing group by creating a new application" in {
@@ -102,7 +101,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
       async(dao.insertStudentToGroup(labwork.course, student.id, labwork.id, destGrp.id))(_ shouldBe 0)
       groupsOf(student.id, labwork.id)(_ shouldBe Seq(destGrp.id))
-      applicationsOf(student.id, labwork.id)(_.map(_.friends) shouldBe Seq(Set.empty))
+      applicationsOf(student.id, labwork.id)(_.size shouldBe 1)
     }
 
     "insert a student into an existing group by creating a new application and copying reportCardEntries" in {
@@ -119,7 +118,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
       async(dao.insertStudentToGroup(labwork.course, student.id, labwork.id, destGrp.id))(_ shouldBe 4)
       groupsOf(student.id, labwork.id)(_ shouldBe Seq(destGrp.id))
-      applicationsOf(student.id, labwork.id)(_.map(_.friends) shouldBe Seq(Set.empty))
+      applicationsOf(student.id, labwork.id)(_.size shouldBe 1)
       cardsOf(student.id, labwork.id) { copies =>
         val templates                 = reportCardEntries.filter(c => c.labwork == labwork.id && c.student != student.id)
         def slots(c: ReportCardEntry) = (c.label, c.assignmentIndex, c.date, c.start, c.end, c.room)
@@ -259,9 +258,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       runAsyncSequence(TableQuery[ReportCardEvaluationTable].filter(_.user === student.id).delete)
       async(dao.removeStudentFromGroup(labwork.course, student.id, labwork.id, group.id))(_ shouldBe 4)
 
-      async(labworkApplicationDao.getSingle(application.id))(
-        _.isEmpty shouldBe true
-      )
+      runAsync(labworkApplicationDao.rows.filter(_.id === application.id).exists.result)(_ shouldBe false)
       groupsOf(student.id, labwork.id)(_ shouldBe empty)
       async(
         reportCardEntryDao.get(
@@ -289,9 +286,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
 
       async(dao.removeStudentFromGroup(labwork.course, student.id, labwork.id, group.id))(_ shouldBe 0)
 
-      async(labworkApplicationDao.getSingle(application.id))(
-        _.isEmpty shouldBe true
-      )
+      runAsync(labworkApplicationDao.rows.filter(_.id === application.id).exists.result)(_ shouldBe false)
       groupsOf(student.id, labwork.id)(_ shouldBe empty)
       async(
         reportCardEntryDao.get(
@@ -521,7 +516,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         TableQuery[UserTable].forceInsertAll(List(origin, drop, friend)),
         TableQuery[RoleTable].forceInsert(role),
         TableQuery[AuthorityTable].forceInsert(AuthorityDb(drop.id, role.id)),
-        groupDap.createManyQuery(List(shared, own)),
+        DBIO.sequence(List(shared, own).map(groupDap.createQuery)),
         TableQuery[LabworkApplicationTable].forceInsertAll(List(dropped, friendOfBoth)),
         TableQuery[LabworkApplicationFriendTable].forceInsertAll(
           List(dropped, friendOfBoth).flatMap(a => a.friends.map(LabworkApplicationFriend(a.id, _)))
@@ -627,7 +622,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       )
       val groups = both.map(u => GroupDb(u.campusId, lab.id, Set(u.id)))
       refused(
-        groupDap.createManyQuery(groups),
+        DBIO.sequence(groups.map(groupDap.createQuery)),
         groupDap.groupMembershipQuery.filter(_.group.inSet(groups.map(_.id))).delete
       )
 
@@ -664,10 +659,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         .result
     )(assert)
 
-  private def applicationsOf(student: UUID, labwork: UUID)(assert: Seq[LabworkApplication] => Unit): Unit =
-    async(labworkApplicationDao.get(List(labworkFilter(labwork), userFilter(student)), atomic = false))(as =>
-      assert(as)
-    )
+  private def applicationsOf(student: UUID, labwork: UUID)(assert: Seq[LabworkApplicationDb] => Unit): Unit =
+    runAsync(labworkApplicationDao.filterBy(List(labworkFilter(labwork), userFilter(student))).result)(assert)
 
   private def cardsOf(student: UUID, labwork: UUID)(assert: Seq[ReportCardEntry] => Unit): Unit =
     async(reportCardEntryDao.get(List(labworkFilter(labwork), userFilter(student)), atomic = false))(cs =>

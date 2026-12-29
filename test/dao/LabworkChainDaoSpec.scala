@@ -101,7 +101,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       reject(plan.copy(groups = Vector.empty, entries = Vector.empty), "a schedule needs at least one appointment")
       reject(plan.copy(entries = Vector.empty), "a schedule needs at least one appointment")
       reject(plan.copy(groups = Vector(a, b, a)), "group ids must be unique")
-      reject(plan.copy(entries = Vector(one)), "every group needs an appointment")
+      reject(plan.copy(entries = Vector(one)), "groups and appointments do not match")
     }
 
     "be created with its groups and returned without the labwork" in {
@@ -155,7 +155,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       async(scheduleDao.createSchedule(course.id, other))(_ => ())
 
       val foreign = plan.copy(entries = plan.entries :+ one.copy(group = c.id))
-      failing("every entry needs a group of the plan")(scheduleDao.createSchedule(course.id, foreign))
+      failing("groups and appointments do not match")(scheduleDao.createSchedule(course.id, foreign))
     }
 
     "protect assignments and reset the confirmed plan with all card details in one transaction" in {
@@ -190,7 +190,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
           card.room
         )
       )
-      failing("Bitte das Löschen der Notenhefte bestätigen.")(scheduleDao.deleteSchedule(course.id, lab.id))
+      failing("Bitte das Löschen der Notenhefte bestätigen.")(scheduleDao.deleteSchedule(course.id, lab.id, false))
       val results = TableQuery[ReportCardEvaluationTable]
       for (explicit <- List(false, true)) {
         runAsyncSequence(results += ReportCardEvaluationDb(card.student, lab.id, passed = false, explicit))
@@ -230,15 +230,15 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       async(db.run(TableQuery[RoomTable].filter(_.id === one.room).delete).failed)(e =>
         e.asInstanceOf[java.sql.SQLException].getSQLState shouldBe "23503"
       )
-      unknown(scheduleDao.deleteSchedule(otherCourse.id, lab.id))
-      async(scheduleDao.deleteSchedule(course.id, lab.id))(_ shouldBe 2)
+      unknown(scheduleDao.deleteSchedule(otherCourse.id, lab.id, false))
+      async(scheduleDao.deleteSchedule(course.id, lab.id, false))(_ shouldBe 2)
 
       async(scheduleDao.ofLabwork(course.id, lab.id))(_.value shouldBe "[]")
       async(groupDao.get())(_.map(_.id) shouldBe Seq(c.id))
       runAsync(scheduleDao.tableQuery.filter(_.labwork === lab.id).result)(_ shouldBe empty)
       runAsync(groupDao.groupMembershipQuery.map(_.group).distinct.result)(_ shouldBe Seq(c.id))
       runAsync(scheduleDao.scheduleEntrySupervisorQuery.length.result)(_ shouldBe 2)
-      async(scheduleDao.deleteSchedule(course.id, lab.id))(_ shouldBe 0)
+      async(scheduleDao.deleteSchedule(course.id, lab.id, false))(_ shouldBe 0)
     }
   }
 

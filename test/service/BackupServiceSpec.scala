@@ -17,13 +17,11 @@ final class BackupServiceSpec extends PostgresDbSpec {
   import AbstractDaoSpec._
   import profile.api._
   import utils.date.DateTimeJsonFormatter._
+  import utils.date.DateTimeOps._
 
-  private implicit val applicationWrites: Writes[LabworkApplication] = Json.writes[LabworkApplication]
   private implicit val cardWrites: Writes[ReportCardEntry]           = Json.writes[ReportCardEntry]
-  private implicit val scheduleWrites: Writes[ScheduleEntry]         = Json.writes[ScheduleEntry]
   private implicit val groupWrites: Writes[Group]                    = Json.writes[Group]
   private implicit val slotWrites: Writes[TimetableEntry]            = Json.writes[TimetableEntry]
-  private implicit val timetableWrites: Writes[Timetable]            = Json.writes[Timetable]
 
   private val service    = app.injector.instanceOf(classOf[BackupService])
   private val destFolder = Files.createTempDirectory("lwm-backup-test-").toFile
@@ -79,8 +77,6 @@ final class BackupServiceSpec extends PostgresDbSpec {
     finally super.afterAll()
 
   private def insertTimetableEntries() = {
-    import utils.date.DateTimeOps.LocalTimeConverter
-
     val entries = timetables.flatMap(t =>
       t.entries.map(e => TimetableEntryDb(t.id, e.room, e.supervisor, e.dayIndex, e.start.sqlTime, e.end.sqlTime))
     )
@@ -117,18 +113,63 @@ final class BackupServiceSpec extends PostgresDbSpec {
           "User.json"               -> json((lecturer :: employees ++ students).map(_.toUniqueEntity)),
           "Course.json"             -> json(courses.map(_.toUniqueEntity: CourseLike)),
           "Degree.json"             -> json(fallback :: degrees.map(_.toUniqueEntity)),
-          "LabworkApplication.json" -> json(labworkApplications.map(_.toUniqueEntity)),
+          "LabworkApplication.json" -> json(
+            labworkApplications.map(a =>
+              Json.obj(
+                "labwork"      -> a.labwork,
+                "applicant"    -> a.applicant,
+                "friends"      -> a.friends,
+                "lastModified" -> a.lastModified.dateTime,
+                "id"           -> a.id
+              )
+            )
+          ),
           "Labwork.json"            -> json(
-            labworks.map(l => Json.toJson(l.toUniqueEntity).as[JsObject] + ("evaluationRules" -> Json.arr()))
+            labworks.map(l =>
+              Json.obj(
+                "label"           -> l.label,
+                "description"     -> l.description,
+                "semester"        -> l.semester,
+                "course"          -> l.course,
+                "degree"          -> l.degree,
+                "subscribable"    -> l.subscribable,
+                "published"       -> l.published,
+                "evaluationRules" -> Json.arr(),
+                "id"              -> l.id
+              )
+            )
           ),
           "Role.json"                 -> json(roles.map(_.toUniqueEntity)),
           "Room.json"                 -> json((special :: rooms).map(_.toUniqueEntity)),
           "Semester.json"             -> json(semesters.map(_.toUniqueEntity)),
-          "Timetable.json"            -> json(timetables.map(_.toUniqueEntity)),
+          "Timetable.json"            -> json(
+            timetables.map(t =>
+              Json.obj(
+                "labwork"        -> t.labwork,
+                "entries"        -> t.entries,
+                "start"          -> t.start.localDate,
+                "localBlacklist" -> t.localBlacklist,
+                "id"             -> t.id
+              )
+            )
+          ),
           "Blacklist.json"            -> json(blacklists.map(_.toUniqueEntity)),
           "ReportCardEntry.json"      -> json(cards.map(_.toUniqueEntity)),
           "Authority.json"            -> json((courseAuthority :: authorities).map(_.toUniqueEntity)),
-          "ScheduleEntry.json"        -> json(scheduleEntries.map(_.toUniqueEntity)),
+          "ScheduleEntry.json"        -> json(
+            scheduleEntries.map(s =>
+              Json.obj(
+                "labwork"    -> s.labwork,
+                "start"      -> s.start.localTime,
+                "end"        -> s.end.localTime,
+                "date"       -> s.date.localDate,
+                "room"       -> s.room,
+                "supervisor" -> s.supervisor,
+                "group"      -> s.group,
+                "id"         -> s.id
+              )
+            )
+          ),
           "Group.json"                -> json(groups.map(_.toUniqueEntity)),
           "ReportCardEvaluation.json" -> Json.arr(
             Json.obj(

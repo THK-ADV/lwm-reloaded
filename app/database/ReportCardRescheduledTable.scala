@@ -7,7 +7,7 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 import models.ReportCardRescheduled
-import models.UniqueDbEntity
+import models.UniqueDbModel
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 
@@ -32,7 +32,7 @@ case class ReportCardRescheduledDb(
     reason: Option[String] = None,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
+) extends UniqueDbModel[ReportCardRescheduled] {
   override def toUniqueEntity: ReportCardRescheduled =
     ReportCardRescheduled(
       date.localDate,

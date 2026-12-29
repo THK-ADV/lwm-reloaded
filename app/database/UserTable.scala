@@ -130,7 +130,7 @@ case class UserDb(
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     disabledAt: Option[Timestamp] = None,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
+) extends UniqueDbModel[User] {
 
   override def toUniqueEntity: User =
     status match {

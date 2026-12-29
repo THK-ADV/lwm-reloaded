@@ -256,7 +256,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
         TableQuery[UserTable].forceInsertAll(
           List(lecturer1, lecturer2, lecturer3)
         ),
-        dao.createManyQuery(auths)
+        DBIO.sequence(auths.map(dao.createQuery))
       )
 
       async(dao.currentUser(lecturer1.campusId.toUpperCase)) { user =>
@@ -280,9 +280,8 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       runAsyncSequence(
         TableQuery[UserTable].forceInsertAll(List(lecturer, assistant)),
         TableQuery[CourseTable].forceInsert(course),
-        dao.createManyQuery(
-          List(AuthorityDb(assistant.id, employeeRole.id), AuthorityDb(assistant.id, role.id, Some(course.id)))
-        )
+        dao.createQuery(AuthorityDb(assistant.id, employeeRole.id)),
+        dao.createQuery(AuthorityDb(assistant.id, role.id, Some(course.id)))
       )
 
       val ownCourse =
@@ -302,7 +301,8 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       runAsyncSequence(
         TableQuery[UserTable].forceInsertAll(List(second, first)),
         sqlu"""update "USERS" set "SYSTEM_ID" = 'twice' where "CAMPUS_ID" in ('cid-first', 'cid-second')""",
-        dao.createManyQuery(List(AuthorityDb(second.id, adminRole.id), AuthorityDb(first.id, employeeRole.id)))
+        dao.createQuery(AuthorityDb(second.id, adminRole.id)),
+        dao.createQuery(AuthorityDb(first.id, employeeRole.id))
       )
 
       async(dao.currentUser(first.campusId))(

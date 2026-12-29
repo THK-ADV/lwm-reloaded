@@ -5,7 +5,7 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 import models.Room
-import models.UniqueDbEntity
+import models.UniqueDbModel
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps.LocalDateTimeConverter
 
@@ -21,6 +21,6 @@ case class RoomDb(
     capacity: Int,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
+) extends UniqueDbModel[Room] {
   override def toUniqueEntity: Room = Room(label, description, capacity, id)
 }

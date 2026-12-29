@@ -7,21 +7,18 @@ import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
 import dao.helper.NoEntityFound
 import dao.helper.TableFilter
 import database._
 import models._
 import models.helper.TimetablePlan
-import slick.jdbc
 import slick.jdbc.GetResult
-import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 import utils.Ops.ensure
 
-trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
+trait TimetableDao extends WriteDao[TimetableTable, TimetableDb] {
 
   import TableFilter.courseFilter
   import TableFilter.idFilter
@@ -77,7 +74,7 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
       _      <- ensureLocalAndUnique(timetable, blacklist)
       _      <- blacklistQuery += blacklist
       _      <- timetableBlacklistQuery += TimetableBlacklist(timetable, blacklist.id)
-      _      <- touch(course, timetable)
+      _      <- touch(timetable)
       result <- json(timetable)
     } yield result)
 
@@ -102,22 +99,20 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
         .map(b => (b.label, b.date, b.start, b.end, b.lastModified))
         .update((blacklist.label, blacklist.date, blacklist.start, blacklist.end, blacklist.lastModified))
       _      <- ensure(updated == 1, "blacklist is not a local blacklist of the timetable")
-      _      <- touch(course, timetable)
+      _      <- touch(timetable)
       result <- json(timetable)
     } yield result)
   }
 
   /** Takes a blacklist off the timetable. Only delete local blacklists after their last use. */
   def removeBlacklist(course: UUID, timetable: UUID, blacklist: UUID): Future[RawJson] = {
-    val now = LocalDateTime.now.timestamp
-
     transaction(for {
       _ <- lock(course, timetable)
       // Different labworks may concurrently unlink the same local blacklist.
       _       <- blacklistQuery.filter(_.id === blacklist).map(_.id).forUpdate.result
       removed <- timetableBlacklistQuery.filter(b => b.timetable === timetable && b.blacklist === blacklist).delete
       _       <- ensure(removed > 0, "blacklist is not a local blacklist of the timetable")
-      _       <- touch(course, timetable, now)
+      _       <- touch(timetable)
       _       <- blacklistQuery
         .filter(b => b.id === blacklist && !b.global)
         .filterNot(b => timetableBlacklistQuery.filter(_.blacklist === b.id).exists)
@@ -126,17 +121,15 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
     } yield result)
   }
 
-  private def ofCourse(course: UUID, timetable: UUID) = filterBy(List(idFilter(timetable), courseFilter(course)))
-
   /** Fails unless the timetable belongs to the course and serializes changes to its labwork. */
   private def lock(course: UUID, timetable: UUID): DBIO[Unit] =
-    ofCourse(course, timetable).map(_.labwork).result.headOption.flatMap {
+    filterBy(List(idFilter(timetable), courseFilter(course))).map(_.labwork).result.headOption.flatMap {
       case Some(labwork) => LabworkScope.lock(course, labwork)
       case None          => DBIO.failed(NoEntityFound)
     }
 
-  private def touch(course: UUID, timetable: UUID, now: java.sql.Timestamp = LocalDateTime.now.timestamp) =
-    ofCourse(course, timetable).map(_.lastModified).update(now)
+  private def touch(timetable: UUID) =
+    rows.filter(_.id === timetable).map(_.lastModified).update(LocalDateTime.now.timestamp)
 
   /** Another blacklist of the timetable on the same day must neither share the label nor the time slot. */
   private def ensureLocalAndUnique(timetable: UUID, blacklist: BlacklistDb): DBIO[Unit] = {
@@ -227,29 +220,6 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
     } yield TimetablePlan(start.localDate, entries, blocked))
   }
 
-  protected override def toUniqueEntity(query: Query[TimetableTable, TimetableDb, Seq]): Future[Seq[Timetable]] = {
-    val entries = timetableEntryQuery.joinLeft(timetableEntrySupervisorQuery).on(_.id === _.timetableEntry)
-
-    db.run(for {
-      timetables <- query.result
-      blacklists <- timetableBlacklistQuery.filter(_.timetable in query.map(_.id)).result
-      entries    <- entries.filter(_._1.timetable in query.map(_.id)).result
-    } yield {
-      val blacklistsOf = blacklists.groupMap(_.timetable)(_.blacklist)
-      val entriesOf    = entries.groupBy(_._1.timetable)
-      timetables.map { t =>
-        val rows = entriesOf.getOrElse(t.id, Seq.empty).groupMap(_._1)(_._2.map(_.supervisor))
-        t.copy(
-          entries = rows.map {
-            case (e, supervisors) =>
-              TimetableEntry(supervisors.flatten.toSet, e.room, e.dayIndex, e.start.localTime, e.end.localTime)
-          }.toSet,
-          localBlacklist = blacklistsOf.getOrElse(t.id, Seq.empty).toSet
-        ).toUniqueEntity
-      }
-    })
-  }
-
   protected override def existsQuery(entity: TimetableDb): Query[TimetableTable, TimetableDb, Seq] = {
     filterBy(List(labworkFilter(entity.labwork)))
   }
@@ -258,41 +228,29 @@ trait TimetableDao extends AbstractDao[TimetableTable, TimetableDb, Timetable] {
     existing.labwork == toUpdate.labwork
   }
 
-  protected override val databaseExpander: Option[DatabaseExpander[TimetableDb]] = Some(
-    new DatabaseExpander[TimetableDb] {
-
-      override def expandCreationOf(entity: TimetableDb) = {
-        val timetableEntries = entity.entries.map { entry =>
-          TimetableEntryDb(
-            entity.id,
-            entry.room,
-            entry.supervisor,
-            entry.dayIndex,
-            entry.start.sqlTime,
-            entry.end.sqlTime
-          )
-        }
-
-        DBIO.seq(
-          timetableEntryQuery ++= timetableEntries,
-          timetableEntrySupervisorQuery ++= timetableEntries.flatMap { entry =>
-            entry.supervisor.map(supervisor => TimetableEntrySupervisor(entry.id, supervisor))
-          },
-          timetableBlacklistQuery ++= entity.localBlacklist.map(TimetableBlacklist(entity.id, _))
-        )
-      }
-
-      override def expandUpdateOf(entity: TimetableDb) = {
-        val timetableEntries = timetableEntryQuery.filter(_.timetable === entity.id)
-
-        DBIO.seq(
-          timetableEntries.delete,
-          timetableBlacklistQuery.filter(_.timetable === entity.id).delete,
-          expandCreationOf(entity)
-        )
-      }
+  protected override def insertRelated(entity: TimetableDb): DBIO[Any] = {
+    val timetableEntries = entity.entries.map { entry =>
+      TimetableEntryDb(
+        entity.id,
+        entry.room,
+        entry.supervisor,
+        entry.dayIndex,
+        entry.start.sqlTime,
+        entry.end.sqlTime
+      )
     }
-  )
+
+    DBIO.seq(
+      timetableEntryQuery ++= timetableEntries,
+      timetableEntrySupervisorQuery ++= timetableEntries.flatMap { entry =>
+        entry.supervisor.map(supervisor => TimetableEntrySupervisor(entry.id, supervisor))
+      },
+      timetableBlacklistQuery ++= entity.localBlacklist.map(TimetableBlacklist(entity.id, _))
+    )
+  }
+
+  protected override def deleteRelated(id: UUID): DBIO[Any] =
+    timetableEntryQuery.filter(_.timetable === id).delete >> timetableBlacklistQuery.filter(_.timetable === id).delete
 }
 
 final class TimetableDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext) extends TimetableDao

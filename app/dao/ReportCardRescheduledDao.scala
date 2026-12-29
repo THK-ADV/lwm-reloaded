@@ -45,12 +45,6 @@ trait ReportCardRescheduledDao
     }))
   }
 
-  protected override def toUniqueEntity(
-      query: Query[ReportCardRescheduledTable, ReportCardRescheduledDb, Seq]
-  ): Future[Seq[ReportCardRescheduledLike]] = {
-    db.run(query.result.map(_.map(_.toUniqueEntity)))
-  }
-
   protected override def existsQuery(
       entity: ReportCardRescheduledDb
   ): Query[ReportCardRescheduledTable, ReportCardRescheduledDb, Seq] = {

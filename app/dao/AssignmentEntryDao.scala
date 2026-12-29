@@ -6,14 +6,11 @@ import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
 import dao.helper.NoEntityFound
 import database._
 import models._
-import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
-import slick.lifted.TableQuery
 import utils.Ops.ensure
 
 object AssignmentEntryDao {
@@ -24,7 +21,7 @@ object AssignmentEntryDao {
       |))""".stripMargin
 }
 
-trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEntryDb, AssignmentEntry] {
+trait AssignmentEntryDao extends WriteDao[AssignmentEntryTable, AssignmentEntryDb] {
 
   override val tableQuery = TableQuery[AssignmentEntryTable]
 
@@ -139,23 +136,6 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
       id = id
     )
 
-  protected override def toUniqueEntity(
-      query: Query[AssignmentEntryTable, AssignmentEntryDb, Seq]
-  ): Future[Seq[AssignmentEntry]] =
-    db.run(
-      query
-        .joinLeft(assignmentEntryTypeQuery)
-        .on(_.id === _.assignmentEntry)
-        .result
-        .map(
-          _.groupMap(_._1)(_._2)
-            .map {
-              case (entry, types) => entry.copy(types = types.flatten.toSet).toUniqueEntity
-            }
-            .toSeq
-        )
-    )
-
   protected override def existsQuery(entity: AssignmentEntryDb): Query[AssignmentEntryTable, AssignmentEntryDb, Seq] = {
     rows.filter(e => e.labwork === entity.labwork && e.index === entity.index)
   }
@@ -164,16 +144,10 @@ trait AssignmentEntryDao extends AbstractDao[AssignmentEntryTable, AssignmentEnt
     existing.labwork == toUpdate.labwork && existing.index == toUpdate.index
   }
 
-  protected override val databaseExpander: Option[DatabaseExpander[AssignmentEntryDb]] = Some(
-    new DatabaseExpander[AssignmentEntryDb] {
+  protected override def insertRelated(entity: AssignmentEntryDb): DBIO[Any] = assignmentEntryTypeQuery ++= entity.types
 
-      override def expandCreationOf(entity: AssignmentEntryDb) =
-        assignmentEntryTypeQuery ++= entity.types
-
-      override def expandUpdateOf(entity: AssignmentEntryDb) =
-        assignmentEntryTypeQuery.filter(_.assignmentEntry === entity.id).delete >> expandCreationOf(entity)
-    }
-  )
+  protected override def deleteRelated(id: UUID): DBIO[Any] =
+    assignmentEntryTypeQuery.filter(_.assignmentEntry === id).delete
 }
 
 final class AssignmentEntryDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext)

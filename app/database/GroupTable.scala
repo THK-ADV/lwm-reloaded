@@ -5,7 +5,7 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 import models.Group
-import models.UniqueDbEntity
+import models.UniqueDbModel
 import models.UniqueEntity
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps.LocalDateTimeConverter
@@ -41,7 +41,7 @@ case class GroupDb(
     members: Set[UUID],
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
+) extends UniqueDbModel[Group] {
   override def toUniqueEntity: Group = Group(label, labwork, members, id)
 }
 

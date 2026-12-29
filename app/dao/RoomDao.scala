@@ -3,7 +3,6 @@ package dao
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import database.RoomDb
 import database.RoomTable
@@ -22,10 +21,6 @@ trait RoomDao extends AbstractDao[RoomTable, RoomDb, Room] {
 
   protected override def shouldUpdate(existing: RoomDb, toUpdate: RoomDb): Boolean = {
     existing.label == toUpdate.label
-  }
-
-  protected override def toUniqueEntity(query: Query[RoomTable, RoomDb, Seq]): Future[Seq[Room]] = {
-    db.run(query.result.map(_.map(_.toUniqueEntity)))
   }
 }
 

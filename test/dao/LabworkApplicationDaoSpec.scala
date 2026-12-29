@@ -8,7 +8,7 @@ import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
 
 class LabworkApplicationDaoSpec
-    extends AbstractExpandableDaoSpec[LabworkApplicationTable, LabworkApplicationDb, LabworkApplication] {
+    extends AbstractExpandableDaoSpec[LabworkApplicationTable, LabworkApplicationDb] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
   import scala.util.Random.nextInt

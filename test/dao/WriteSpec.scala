@@ -190,7 +190,7 @@ final class WriteSpec extends PostgresDbSpec {
           .createMany(List(application(students.head, students(1)), application(students(1), students(1))))
           .failed
       )(_.getMessage should include("can't be an applicant and friend"))
-      async(lappDao.get())(_ shouldBe empty)
+      runAsync(lappDao.rows.length.result)(_ shouldBe 0)
     }
   }
 
@@ -239,16 +239,16 @@ final class WriteSpec extends PostgresDbSpec {
   "Updating an entity" should {
 
     "replace its related rows and set the time of modification" in {
-      val g       = group("a", students.head).copy(lastModified = longAgo)
-      val updated = g.copy(members = Set(students(1).id, students(2).id))
+      val g       = group("a", students.head)
+      val updated = g.copy(lastModified = longAgo, members = Set(students(1).id, students(2).id))
 
       async(for {
         _       <- groupDao.create(g)
         result  <- groupDao.update(updated)
         members <- memberships
-        stale   <- groupDao.db.run(groupDao.tableQuery.filter(_.lastModified === longAgo).exists.result)
-      } yield (result, members, stale))(
-        _ shouldBe (updated, updated.members.toSeq.map((g.id, _)).sortBy(_.toString), false)
+        stored  <- groupDao.db.run(groupDao.tableQuery.filter(_.lastModified === longAgo).exists.result)
+      } yield (result, members, stored))(
+        _ shouldBe (updated, updated.members.toSeq.map((g.id, _)).sortBy(_.toString), true)
       )
     }
 
@@ -293,8 +293,8 @@ final class WriteSpec extends PostgresDbSpec {
       async(for {
         _      <- degreeDao.db.run(degreeDao.tableQuery ++= List(old, current))
         _      <- degreeDao.delete(old.id)
-        degree <- degreeDao.getSingleWhere(_.abbreviation === "unique")
-      } yield degree)(_.value shouldBe current.toUniqueEntity)
+        degree <- degreeDao.filter(_.abbreviation === "unique")
+      } yield degree)(_ shouldBe Seq(current.toUniqueEntity))
     }
   }
 }

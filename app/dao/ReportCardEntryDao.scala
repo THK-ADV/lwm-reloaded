@@ -7,7 +7,6 @@ import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
 import dao.helper.TableFilter
 import database._
@@ -393,16 +392,9 @@ trait ReportCardEntryDao extends AbstractDao[ReportCardEntryTable, ReportCardEnt
     existing.student == toUpdate.student
   }
 
-  protected override val databaseExpander: Option[DatabaseExpander[ReportCardEntryDb]] = Some(
-    new DatabaseExpander[ReportCardEntryDb] {
+  protected override def insertRelated(entity: ReportCardEntryDb): DBIO[Any] = entryTypeQuery ++= entity.entryTypes
 
-      override def expandCreationOf(entity: ReportCardEntryDb) =
-        entryTypeQuery ++= entity.entryTypes
-
-      override def expandUpdateOf(entity: ReportCardEntryDb) =
-        DBIO.successful(()) // entry only
-    }
-  )
+  protected override def deleteRelated(id: UUID): DBIO[Any] = entryTypeQuery.filter(_.reportCardEntry === id).delete
 }
 
 final class ReportCardEntryDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext)

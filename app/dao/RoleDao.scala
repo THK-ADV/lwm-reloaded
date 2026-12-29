@@ -3,7 +3,6 @@ package dao
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
 
 import dao.helper.TableFilter
 import database.helper.UserStatus
@@ -30,10 +29,6 @@ trait RoleDao extends AbstractDao[RoleTable, RoleDb, Role] {
 
   protected override def existsQuery(entity: RoleDb): Query[RoleTable, RoleDb, Seq] = {
     filterBy(List(labelFilterEquals(entity.label)))
-  }
-
-  protected override def toUniqueEntity(query: Query[RoleTable, RoleDb, Seq]): Future[Seq[Role]] = {
-    db.run(query.result.map(_.map(_.toUniqueEntity)))
   }
 
   def byRoleLabelQuery(label: String): DBIOAction[Option[RoleDb], NoStream, Effect.Read] = {

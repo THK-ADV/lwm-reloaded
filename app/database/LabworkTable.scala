@@ -4,7 +4,6 @@ import java.sql.Timestamp
 import java.time.LocalDateTime
 import java.util.UUID
 
-import models.Labwork
 import models.UniqueDbEntity
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps.LocalDateTimeConverter
@@ -39,7 +38,4 @@ case class LabworkDb(
     published: Boolean = false,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
-  override def toUniqueEntity: Labwork =
-    Labwork(label, description, semester, course, degree, subscribable, published, id)
-}
+) extends UniqueDbEntity

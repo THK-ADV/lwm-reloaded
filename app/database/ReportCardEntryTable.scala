@@ -74,7 +74,7 @@ case class ReportCardEntryDb(
     assignmentIndex: Int = -1,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
+) extends UniqueDbModel[ReportCardEntry] {
 
   override def toUniqueEntity: ReportCardEntry =
     ReportCardEntry(

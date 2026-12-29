@@ -52,12 +52,11 @@ final class CourseController @Inject() (
     restrictedContext(id)(Update).asyncAction { request =>
       save(request, id)(course =>
         for {
-          previous <- courseDao.replaceLecturerQuery(course.id, course.lecturer)
-          _        <- previous.fold(DBIO.successful(()))(
-            authorityDao.transferCourseManagerQuery(course.id, _, course.lecturer)
-          )
-          updated <- courseDao.updateQuery(course)
-        } yield updated
+          previous <- courseDao.replace(course)
+          _        <-
+            if (previous == course.lecturer) DBIO.unit
+            else authorityDao.transferCourseManagerQuery(course.id, previous, course.lecturer)
+        } yield ()
       ).jsonResult
     }
 

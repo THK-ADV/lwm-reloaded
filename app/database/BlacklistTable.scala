@@ -8,7 +8,7 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 import models.Blacklist
-import models.UniqueDbEntity
+import models.UniqueDbModel
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 
@@ -30,20 +30,8 @@ case class BlacklistDb(
     global: Boolean,
     lastModified: Timestamp = LocalDateTime.now.timestamp,
     id: UUID = UUID.randomUUID
-) extends UniqueDbEntity {
+) extends UniqueDbModel[Blacklist] {
   override def toUniqueEntity: Blacklist = Blacklist(label, date.localDate, start.localTime, end.localTime, global, id)
-
-  override def equals(that: scala.Any) =
-    that match {
-      case BlacklistDb(l, d, s, e, g, _, i) =>
-        l == label &&
-        d.localDate.isEqual(date.localDate) &&
-        s.localTime == start.localTime &&
-        e.localTime == end.localTime &&
-        g == global &&
-        i == id
-      case _ => false
-    }
 }
 
 object BlacklistDb {

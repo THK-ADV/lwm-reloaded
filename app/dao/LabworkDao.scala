@@ -36,7 +36,7 @@ object LabworkDao extends TableFilter[LabworkTable] {
       |join "DEGREES" d on d."ID" = l."DEGREE"""".stripMargin
 }
 
-trait LabworkDao extends AbstractDao[LabworkTable, LabworkDb, Labwork] {
+trait LabworkDao extends WriteDao[LabworkTable, LabworkDb] {
 
   import LabworkDao.attributes
   import LabworkDao.courseFilter
@@ -83,10 +83,6 @@ trait LabworkDao extends AbstractDao[LabworkTable, LabworkDb, Labwork] {
         labelFilterEquals(entity.label)
       )
     )
-  }
-
-  protected override def toUniqueEntity(query: Query[LabworkTable, LabworkDb, Seq]): Future[Seq[Labwork]] = {
-    db.run(query.result.map(_.map(_.toUniqueEntity)))
   }
 }
 

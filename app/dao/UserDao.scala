@@ -39,7 +39,7 @@ object UserDao extends TableFilter[UserTable] {
       |  from "USERS" u where u."DISABLED_AT" is null""".stripMargin
 }
 
-trait UserDao extends EntityDao[UserTable, UserDb, User] {
+trait UserDao extends AbstractDao[UserTable, UserDb, User] {
 
   override val tableQuery: TableQuery[UserTable] = TableQuery[UserTable]
 
@@ -276,12 +276,6 @@ final class UserDaoImpl @Inject() (
       entity: UserDb
   ): Query[UserTable, UserDb, Seq] = {
     filterBy(List(UserDao.campusIdFilter(entity.campusId)))
-  }
-
-  protected override def toUniqueEntity(
-      query: Query[UserTable, UserDb, Seq]
-  ): Future[Seq[User]] = {
-    db.run(query.result.map(_.map(_.toUniqueEntity)))
   }
 
   protected override def toAtomic(

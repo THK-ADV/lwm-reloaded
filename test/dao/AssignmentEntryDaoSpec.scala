@@ -9,7 +9,7 @@ import models._
 import slick.jdbc.PostgresProfile.api._
 
 final class AssignmentEntryDaoSpec
-    extends AbstractExpandableDaoSpec[AssignmentEntryTable, AssignmentEntryDb, AssignmentEntry] {
+    extends AbstractExpandableDaoSpec[AssignmentEntryTable, AssignmentEntryDb] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 

@@ -237,10 +237,6 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     val sufficient    = entity.course.fold(approximately)(c => approximately.+:(courseFilter(c)))
     filterBy(sufficient)
   }
-
-  protected override def toUniqueEntity(query: Query[AuthorityTable, AuthorityDb, Seq]): Future[Seq[Authority]] = {
-    db.run(query.result.map(_.map(_.toUniqueEntity)))
-  }
 }
 
 final class AuthorityDaoImpl @Inject() (val db: Database, val roleDao: RoleDao, val executionContext: ExecutionContext)

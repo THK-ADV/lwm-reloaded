@@ -17,7 +17,7 @@ import models.helper.Denied
 import models.helper.NotExisting
 import slick.dbio.Effect.Write
 
-final class UserDaoSpec extends EntityDaoSpec[UserTable, UserDb, User] {
+final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
 
   import scala.concurrent.ExecutionContext.Implicits.global
   import scala.util.Random.nextInt
@@ -168,11 +168,11 @@ final class UserDaoSpec extends EntityDaoSpec[UserTable, UserDb, User] {
         user.registrationId shouldBe Some("001")
         user.enrollment shouldBe Some(bachelorPrograms("MIB").id)
       }
-      val fallback = degreeDao.getSingleWhere(_.label === "Sonstiges").futureValue.value
+      val fallback = degreeDao.filter(_.label === "Sonstiges").futureValue.head
       for (programs <- List(Nil, List("unknown"), List("DSS"))) {
         async(dao.makeUserModel(student.copy(studyPrograms = programs)))(_.enrollment shouldBe Some(fallback.id))
       }
-      degreeDao.getSingleWhere(_.abbreviation === "unknown").futureValue shouldBe None
+      degreeDao.filter(_.abbreviation === "unknown").futureValue shouldBe empty
       async(dao.makeUserModel(student.copy(registrationId = None)).failed)(_ shouldBe an[IllegalArgumentException])
     }
 
@@ -529,13 +529,13 @@ final class UserDaoSpec extends EntityDaoSpec[UserTable, UserDb, User] {
   protected override val dbEntities: List[UserDb] = dbUser
 
   protected override val lwmAtom: User = StudentAtom(
-    dbEntity.campusId,
-    dbEntity.lastname,
-    dbEntity.firstname,
-    dbEntity.email,
-    dbEntity.registrationId.get,
-    degrees.find(_.id == dbEntity.enrollment.get).get.toUniqueEntity,
-    dbEntity.id
+    validUpdateOnDbEntity.campusId,
+    validUpdateOnDbEntity.lastname,
+    validUpdateOnDbEntity.firstname,
+    validUpdateOnDbEntity.email,
+    validUpdateOnDbEntity.registrationId.get,
+    degrees.find(_.id == validUpdateOnDbEntity.enrollment.get).get.toUniqueEntity,
+    validUpdateOnDbEntity.id
   )
 
   protected override val dao: UserDao =

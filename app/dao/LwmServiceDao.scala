@@ -7,7 +7,6 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import controllers.serviceResource.ExplicitEvaluationType
-import dao.helper.Core
 import dao.helper.JsonSql
 import dao.helper.TableFilter
 import database._
@@ -15,7 +14,7 @@ import database.helper.UserStatus
 import models._
 import slick.jdbc.PostgresProfile.api._
 
-trait LwmServiceDao extends Core {
+trait LwmServiceDao {
 
   /**
    * Adds a student to a group of a schedule. The student gets an application if there is none and copies of the report

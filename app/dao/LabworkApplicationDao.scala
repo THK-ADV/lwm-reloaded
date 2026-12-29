@@ -6,7 +6,6 @@ import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import dao.helper.DatabaseExpander
 import dao.helper.JsonSql
 import database._
 import models._
@@ -16,6 +15,7 @@ import slick.jdbc.GetResult
 import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
+import utils.Ops.ensure
 
 object LabworkApplicationDao {
   private val fields =
@@ -26,7 +26,7 @@ object LabworkApplicationDao {
        |)""".stripMargin
 }
 
-trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, LabworkApplicationDb, LabworkApplication] {
+trait LabworkApplicationDao extends WriteDao[LabworkApplicationTable, LabworkApplicationDb] {
 
   import dao.helper.TableFilter.labworkFilter
   import dao.helper.TableFilter.userFilter
@@ -62,7 +62,7 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
 
   /** The applicant and the labwork of the stored application have to match. */
   def revise(application: LabworkApplicationDb, course: Option[UUID]): Future[RawJson] =
-    rejection(application).fold(write(application, course)(updateQuery))(Future.failed)
+    write(application, course)(updateQuery)
 
   private def write(application: LabworkApplicationDb, course: Option[UUID])(
       action: LabworkApplicationDb => DBIO[LabworkApplicationDb]
@@ -122,37 +122,14 @@ trait LabworkApplicationDao extends AbstractDao[LabworkApplicationTable, Labwork
     filterBy(List(userFilter(entity.applicant), labworkFilter(entity.labwork)))
   }
 
-  protected override def toUniqueEntity(
-      query: Query[LabworkApplicationTable, LabworkApplicationDb, Seq]
-  ): Future[Seq[LabworkApplication]] =
-    db.run(
-      query
-        .joinLeft(lappFriendQuery)
-        .on(_.id === _.labworkApplication)
-        .map { case (a, f) => (a, f.map(_.user)) }
-        .result
-        .map(
-          _.groupMap(_._1)(_._2)
-            .map { case (a, friends) => a.copy(friends = friends.flatten.toSet).toUniqueEntity }
-            .toSeq
-        )
-    )
+  protected override def insertRelated(entity: LabworkApplicationDb): DBIO[Any] =
+    ensure(
+      !entity.friends.contains(entity.applicant),
+      s"user with id ${entity.applicant} can't be an applicant and friend for this own application"
+    ) >> (lappFriendQuery ++= entity.friends.map(LabworkApplicationFriend(entity.id, _)))
 
-  protected override val databaseExpander: Option[DatabaseExpander[LabworkApplicationDb]] = Some(
-    new DatabaseExpander[LabworkApplicationDb] {
-
-      override def expandCreationOf(entity: LabworkApplicationDb) =
-        lappFriendQuery ++= entity.friends.map(LabworkApplicationFriend(entity.id, _))
-
-      override def expandUpdateOf(entity: LabworkApplicationDb) =
-        lappFriendQuery.filter(_.labworkApplication === entity.id).delete >> expandCreationOf(entity)
-    }
-  )
-
-  protected override def rejection(entity: LabworkApplicationDb): Option[Throwable] =
-    Option.when(entity.friends.contains(entity.applicant))(
-      new Throwable(s"user with id ${entity.applicant} can't be an applicant and friend for this own application")
-    )
+  protected override def deleteRelated(id: UUID): DBIO[Any] =
+    lappFriendQuery.filter(_.labworkApplication === id).delete
 }
 
 final class LabworkApplicationDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext)
