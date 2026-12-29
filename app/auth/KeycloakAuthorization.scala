@@ -77,7 +77,6 @@ class KeycloakAuthorization @Inject() (
 
   @volatile private var signingKeys = SigningKeys(Map.empty, Deadline.now)
 
-  /** Every request needs the key, so it isn't fetched from Keycloak each time. */
   private def getPublicKey(keyId: Option[String]): Future[PublicKey] = {
     val current = signingKeys
     val cached  = keyId.flatMap(current.byId.get).filter(_ => current.expires.hasTimeLeft())

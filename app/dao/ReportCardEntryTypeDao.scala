@@ -10,7 +10,7 @@ import database.LwmPostgresProfile.api._
 
 trait ReportCardEntryTypeDao {
 
-  /** Returns the number of updated rows, which is 0 if the entry type is not part of the course. */
+  /** Returns the number of updated rows: 0 if the entry type is of another course or on the grader's own card. */
   def updateFields(course: UUID, id: UUID, grader: UUID, bool: Option[Boolean], int: Int): Future[Int]
 
   /** Sets the given values on the cards the students have for the assignment. Returns the number of updated rows. */

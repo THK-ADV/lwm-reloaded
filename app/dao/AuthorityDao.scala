@@ -34,9 +34,9 @@ object AuthorityDao extends TableFilter[AuthorityTable] {
   case object DisabledUser                             extends AccountDenied("user account is inactive")
   case object AmbiguousUser                            extends AccountDenied("ambiguous CampusID")
 
-  case object MissingAccess extends AccountDenied("no active basic role")
+  case object MissingAccess extends AccountDenied("no basic role")
 
-  // Older installations can contain basic roles assigned through a course. Ignore them on every read.
+  // Old databases contain basic roles bound to a course. They grant nothing.
   private val courseLabels = courseRelated.map(_.label).mkString("'", "', '", "'")
   private val validScope   =
     s"""((a."COURSE" is null and r."LABEL" in ('${Admin.label}', '${EmployeeRole.label}', '${StudentRole.label}'))
@@ -103,11 +103,14 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     """ >> createCourseManager(course, to)
   }
 
-  /** Only replace an existing active basic grant. Never restore revoked access or touch admin and course roles. */
+  /**
+   * Switches the basic role to the one of the current status. Adds none if the user has none and never touches admin or
+   * course roles.
+   */
   def syncBasicAuthority(user: UserDb): DBIO[Int] = {
     import JsonSql._
     val label = roleDao.roleOf(user.status).label
-    // Keep an already matching grant first. Retire extra legacy grants without reactivating revoked ones.
+    // The matching grant comes first, so that it survives when duplicates are deleted.
     sqlu"""
       with basic as (
         select a."ID", r."LABEL", row_number() over (order by (r."LABEL" = $label) desc, a."ID") as pos
@@ -123,7 +126,7 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     """
   }
 
-  /** validScope permits only student, employee or admin without a course, just like GET /authorities. */
+  /** Fails without admin access or a basic role, the only roles validScope allows without a course. */
   private[dao] def loginAuthorities(user: UUID): DBIO[RawJson] = {
     import JsonSql._
     import database.LwmPostgresProfile.api._
@@ -172,7 +175,6 @@ trait AuthorityDao extends AbstractDao[AuthorityTable, AuthorityDb, Authority] {
     """.as[RawJson].head)
   }
 
-  /** Only course related roles can be assigned within a course. */
   def createInCourse(course: UUID, user: UUID, role: UUID): Future[RawJson] = {
     import JsonSql._
 

@@ -32,7 +32,6 @@ object EvaluationRule {
   implicit val writes: Writes[EvaluationRule] = Json.writes[EvaluationRule]
 }
 
-/** Rules which are meant for several labworks. */
 case class SharedRules(labworks: Set[UUID], rules: List[EvaluationRule])
 
 object SharedRules {

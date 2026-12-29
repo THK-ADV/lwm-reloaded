@@ -84,8 +84,6 @@ final class LabworkApplicationController @Inject() (
 
   private def userId(request: Request[AnyContent]): Future[UUID] = request.currentUser.toFuture.map(_.id)
 
-  // Course members
-
   def allFrom(course: UUID, labwork: UUID) =
     restrictedContext(course)(GetAll).asyncAction { _ =>
       applicationDao.ofLabwork(course, labwork).rawResult

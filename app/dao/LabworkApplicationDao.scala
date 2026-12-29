@@ -34,7 +34,6 @@ trait LabworkApplicationDao extends WriteDao[LabworkApplicationTable, LabworkApp
   override val tableQuery: TableQuery[LabworkApplicationTable]   = TableQuery[LabworkApplicationTable]
   val lappFriendQuery: TableQuery[LabworkApplicationFriendTable] = TableQuery[LabworkApplicationFriendTable]
 
-  /** The applications of a labwork, without the labwork itself. */
   def ofLabwork(course: UUID, labwork: UUID): Future[RawJson] = {
     import database.LwmPostgresProfile.api._
     import JsonSql._
@@ -90,7 +89,6 @@ trait LabworkApplicationDao extends WriteDao[LabworkApplicationTable, LabworkApp
     """.as[(UUID, Set[UUID])])
   }
 
-  /** Rows of the applicant sheet. */
   def applicants(labwork: UUID): DBIO[Seq[Applicant]] =
     (for {
       a <- filterBy(List(labworkFilter(labwork)))

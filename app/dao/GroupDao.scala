@@ -24,7 +24,6 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, Group] {
 
   val groupMembershipQuery: TableQuery[GroupMembershipTable] = TableQuery[GroupMembershipTable]
 
-  /** The groups of a labwork with their members. */
   def ofLabwork(course: UUID, labwork: UUID): Future[RawJson] = {
     import database.LwmPostgresProfile.api._
     import JsonSql._
@@ -45,7 +44,6 @@ trait GroupDao extends AbstractDao[GroupTable, GroupDb, Group] {
     """.as[RawJson].head)
   }
 
-  /** Rows of the group sheet. */
   def members(labwork: UUID): DBIO[Seq[GroupMember]] =
     (for {
       g <- filterBy(List(labworkFilter(labwork)))

@@ -65,7 +65,6 @@ trait TimetableDao extends WriteDao[TimetableTable, TimetableDb] {
         )
       )
 
-  /** Adds a new local blacklist to the timetable. Its label and time slot must be unique on that day. */
   def addBlacklist(course: UUID, timetable: UUID, blacklist: BlacklistDb): Future[RawJson] =
     transaction(for {
       _      <- lock(course, timetable)
@@ -75,7 +74,6 @@ trait TimetableDao extends WriteDao[TimetableTable, TimetableDb] {
       result <- json(timetable)
     } yield result)
 
-  /** Changes a local blacklist of the timetable unless another course uses it as well. */
   def updateBlacklist(course: UUID, timetable: UUID, blacklist: BlacklistDb): Future[RawJson] = {
     val ofTimetable = timetableBlacklistQuery.filter(b => b.timetable === timetable && b.blacklist === blacklist.id)
     val elsewhere   = timetableBlacklistQuery
@@ -175,7 +173,6 @@ trait TimetableDao extends WriteDao[TimetableTable, TimetableDb] {
     """.as[RawJson].head
   }
 
-  /** What a schedule is generated from. */
   def planOf(labwork: UUID): Future[TimetablePlan] = {
     import database.LwmPostgresProfile.api._
     import JsonSql._

@@ -10,13 +10,9 @@ trait OAuthAuthorization {
   def authorized[R](request: Request[R]): Future[UserToken]
 
   def bearerToken(request: Request[?]): Option[String] =
-    request.headers
-      .get(AuthorizationHeader)
-      .map(_.split(" "))
-      .filter(_.length == 2)
-      .filter(_.head.equalsIgnoreCase(BearerPrefix))
-      .map(_.last)
-      .filter(_.nonEmpty)
+    request.headers.get(AuthorizationHeader).map(_.split(" ")).collect {
+      case Array(scheme, token) if scheme.equalsIgnoreCase(BearerPrefix) => token
+    }
 }
 
 object OAuthAuthorization {

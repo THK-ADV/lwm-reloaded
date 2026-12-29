@@ -46,7 +46,6 @@ class UserSyncController @Inject() (
       }
     }
 
-  /** Answers as soon as the sync has started, because it takes a while for all users. */
   def syncAll =
     contextFrom(Update).asyncAction { _ =>
       syncService.startSync().map { _ =>

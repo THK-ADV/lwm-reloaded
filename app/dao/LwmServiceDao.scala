@@ -159,10 +159,7 @@ final class LwmServiceDaoImpl @Inject() (
       .result
       .flatMap(size => ensure(size > 1, s"there must be at least one member left after $change"))
 
-  /**
-   * Copies from the member whose report cards stand for the group. An empty group has nothing to copy, which is fine as
-   * long as the labwork has no report cards.
-   */
+  /** Any other member serves as template. An empty group only works while the labwork has no report cards. */
   private def withMemberOf(group: UUID, labwork: UUID, except: UUID)(copy: UUID => DBIO[Int]): DBIO[Int] =
     groupDao.groupMembershipQuery
       .filter(m => m.group === group && m.user =!= except)
@@ -223,9 +220,9 @@ final class LwmServiceDaoImpl @Inject() (
   }
 
   /**
-   * Moves everything the dropped student has to the origin and removes the dropped account, or changes nothing at all.
-   * Users with a role in a course can't be dropped, nor can those who took part in the same labwork with both accounts,
-   * because nobody can tell which record counts. Other references, such as written annotations, fail the deletion.
+   * Moves everything of the dropped student to the origin and deletes the dropped account, or changes nothing. Fails if
+   * the account has a course role or more than a basic role, if both took part in the same labwork, or if another
+   * reference such as a written annotation remains.
    */
   def mergeUser(origin: UUID, drop: UUID): Future[List[String]] = {
     import dao.helper.JsonSql._

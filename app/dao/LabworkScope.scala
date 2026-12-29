@@ -12,7 +12,6 @@ import slick.jdbc.GetResult
 import slick.jdbc.SQLActionBuilder
 import utils.Ops.ensure
 
-/** What sheets and mails say about a labwork. */
 case class LabworkHeader(label: String, semester: String, course: String, lecturer: String, degree: String)
 
 /** Ties the labwork of a request to the course the user is authorized for. */
@@ -22,7 +21,6 @@ object LabworkScope {
     using r => LabworkHeader(r.<<, r.<<, r.<<, r.<<, r.<<)
   )
 
-  /** Fails unless the labwork belongs to the course. */
   def check(course: UUID, labwork: UUID)(implicit ctx: ExecutionContext): DBIO[Unit] = check(course, Set(labwork))
 
   /** Fails unless all labworks belong to the course. */

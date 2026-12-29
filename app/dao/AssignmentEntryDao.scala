@@ -29,7 +29,6 @@ trait AssignmentEntryDao extends TableDao[AssignmentEntryTable, AssignmentEntryD
 
   val assignmentEntryTypeQuery: TableQuery[AssignmentEntryTypeTable] = TableQuery[AssignmentEntryTypeTable]
 
-  /** The assignments of a labwork in their order, without the labwork itself. */
   def ofLabwork(course: UUID, labwork: UUID): Future[RawJson] = {
     import database.LwmPostgresProfile.api._
     import JsonSql._
@@ -124,7 +123,6 @@ trait AssignmentEntryDao extends TableDao[AssignmentEntryTable, AssignmentEntryD
     } yield ()).flatMap(_ => ofLabwork(course, target))
   }
 
-  /** The weeks each assignment takes, in order. */
   def durations(labwork: UUID): Future[Vector[Int]] =
     db.run(rows.filter(_.labwork === labwork).sortBy(_.index).map(_.duration).result).map(_.toVector)
 

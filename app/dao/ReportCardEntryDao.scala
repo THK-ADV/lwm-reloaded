@@ -19,10 +19,7 @@ import utils.Ops.ensure
 
 object ReportCardEntryDao {
 
-  /**
-   * What each card `r` has achieved as `marks`: its entry types, the passed ones and the points of all its types. Equal
-   * integer values on different types each contribute to the total.
-   */
+  /** What each card r has achieved as marks: its entry types, the passed ones and the points of all types. */
   val marks: String =
     """cross join lateral (
       |  select array_agg("ENTRY_TYPE") as types, array_agg("ENTRY_TYPE") filter (where "BOOL") as passed,
@@ -62,10 +59,7 @@ trait ReportCardEntryDao extends TableDao[ReportCardEntryTable, ReportCardEntryD
     db.run(query.result)
   }
 
-  /**
-   * Participants of an appointment: cards of the group at this slot and cards that were moved into it. `moved` compares
-   * the latest reschedule of a card with the slot.
-   */
+  /** Cards planned in this slot or ever moved into it. moved tells whether the latest move led in or out. */
   def participantsOf(course: UUID, scheduleEntry: UUID): Future[RawJson] = {
     db.run(sql"""
       with slot as (
@@ -112,7 +106,6 @@ trait ReportCardEntryDao extends TableDao[ReportCardEntryTable, ReportCardEntryD
     """.as[RawJson].head)
   }
 
-  /** The report card of a student, with the moves and annotations of every entry. */
   def ofStudent(student: UUID, labwork: UUID): Future[RawJson] = {
     db.run(sql"""
       select coalesce(json_agg(json_build_object(
@@ -148,10 +141,7 @@ trait ReportCardEntryDao extends TableDao[ReportCardEntryTable, ReportCardEntryD
     """.as[RawJson].head)
   }
 
-  /**
-   * Upcoming slots of a course in a semester. The members of a slot are the cards which take place there, either
-   * ordinary or rescheduled into it. Those who were rescheduled out still count.
-   */
+  /** Upcoming slots. members counts every card planned there or moved into it, even if moved away later. */
   def rescheduleCandidates(course: UUID, semester: UUID): Future[RawJson] = {
     db.run(sql"""
       with cards as (
@@ -196,10 +186,7 @@ trait ReportCardEntryDao extends TableDao[ReportCardEntryTable, ReportCardEntryD
     """.as[(String, ReportCardSummary)])
   }
 
-  /**
-   * The report cards of a labwork as CSV with a line per student and appointment. PostgreSQL writes the lines. The byte
-   * order mark and the semicolons let a German Excel open them directly.
-   */
+  /** One line per student and appointment. Byte order mark and semicolons let a German Excel open it directly. */
   def csv(course: UUID, labwork: UUID): Future[Array[Byte]] = {
     // A spreadsheet must not run a text as a formula.
     def text(column: String) = s"""regexp_replace($column, '^[=+@\\t\\r-]', '''\\&')"""
@@ -251,8 +238,8 @@ trait ReportCardEntryDao extends TableDao[ReportCardEntryTable, ReportCardEntryD
   }
 
   /**
-   * Creates the report cards of a labwork and returns the number of students who got one. The appointments of a student
-   * are assigned to the assignments in chronological order. Nothing is written if the labwork has report cards already.
+   * Creates the report cards of a labwork, pairing the appointments of each student with the assignments in
+   * chronological order. Fails if there are report cards already. Returns the number of students who got one.
    */
   def createFromSchedule(course: UUID, labwork: UUID): Future[Int] = {
     val preconditions = sql"""

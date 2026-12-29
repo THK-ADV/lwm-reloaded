@@ -43,7 +43,7 @@ case class KeycloakUser(
 }
 
 object KeycloakUser {
-  // Only listed codes can enrol a student. Prefer the exact code, then the legacy LWM abbreviation.
+  // Tried in order: the exact code, then the older LWM abbreviations. Any other code falls back to Sonstiges.
   private val lwmDegreesByProgram = Map(
     "ifb" -> List("ifb", "inf", "ai"),
     "inf" -> List("inf", "ai"),

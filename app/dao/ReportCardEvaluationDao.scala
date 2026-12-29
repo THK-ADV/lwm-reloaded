@@ -28,20 +28,16 @@ trait ReportCardEvaluationDao {
   /** Replaces the rules of all given labworks. Existing results do not change before the next evaluation. */
   def updateRules(course: UUID, labworks: Set[UUID], rules: List[EvaluationRule]): Future[Int]
 
-  /**
-   * How many students of each labwork meet the rules, one by one and in total, and what an evaluation by them would
-   * change.
-   */
+  /** How many students of each labwork meet each rule and all of them, and what an evaluation would change. */
   def preview(course: UUID, labworks: Set[UUID], rules: List[EvaluationRule], evaluator: UUID): Future[RawJson]
 
   /** Everyone with a report card or a result. `passed` is null as long as there is no result. */
   def results(course: UUID, labwork: UUID): Future[RawJson]
 
   /**
-   * Evaluates the report cards of all given labworks by their rules and returns how many results are passed and failed
-   * afterwards. The `rules` are those the evaluator agreed to, so nothing happens if any of the labworks has other ones
-   * by now. Those who already passed are skipped unless `overwrite` is set. Explicit decisions always stay and unchanged
-   * results are not written. An `evaluator` who takes part in a labwork is left to someone else.
+   * Evaluates the report cards by the rules and returns how many results are passed and failed afterwards. Fails if a
+   * labwork has other `rules` than those the evaluator has seen. Passed results only change with `overwrite`, explicit
+   * decisions never. The `evaluator` is skipped.
    */
   def evaluate(
       course: UUID,
@@ -51,7 +47,6 @@ trait ReportCardEvaluationDao {
       evaluator: UUID
   ): Future[RawJson]
 
-  /** Decides on a participant explicitly and returns the results. */
   def decide(course: UUID, labwork: UUID, student: UUID, passed: Boolean): Future[RawJson]
 
   /** Takes an explicit decision back, so that the next evaluation applies again. Returns the results. */
@@ -82,10 +77,8 @@ final class ReportCardEvaluationDaoImpl @Inject() (db: Database, private implici
   import ReportCardEvaluationDao._
 
   /**
-   * Which rules each student except for the evaluator meets as `achieved` and whether these are all of them as
-   * `outcome`. Needs a row `given` with the labwork, the evaluator and the rules. Joining it laterally keeps the planner
-   * on the indices, while a join with all labworks at once reads whole tables. The types of a card are read once,
-   * regardless of the number of rules.
+   * Which rules each student meets (`achieved`) and whether these are all of them (`outcome`), without the evaluator.
+   * Needs a lateral join with a row `given`: joining all labworks at once reads whole tables.
    */
   private val outcome =
     s"""rule as (
@@ -273,7 +266,6 @@ final class ReportCardEvaluationDaoImpl @Inject() (db: Database, private implici
       where exists (select from "LABWORK" where "ID" = $labwork and "COURSE" = $course)
     """.as[RawJson].head
 
-  /** Changes results while nobody else does and returns all of them. */
   private def change(course: UUID, labwork: UUID)(action: DBIO[Unit]): Future[RawJson] =
     db.run((LabworkScope.lock(course, labwork) >> action >> resultsQuery(course, labwork)).transactionally)
 
@@ -282,9 +274,8 @@ final class ReportCardEvaluationDaoImpl @Inject() (db: Database, private implici
       ensureSelectable(labworks, rules)
 
   /**
-   * Selected appointments which no report card of a labwork has would fail everyone there without telling why. An
-   * attendance next to a certificate would count the appointment twice. `materialized` and `offset 0` keep the planner
-   * from reading the entry types of all labworks.
+   * A rule for an appointment without that entry type would fail everyone. An attendance next to a certificate would
+   * count twice. `materialized` and `offset 0` keep the planner from reading the entry types of all labworks.
    */
   private def ensureSelectable(labworks: Set[UUID], rules: List[EvaluationRule]): DBIO[Unit] =
     sql"""

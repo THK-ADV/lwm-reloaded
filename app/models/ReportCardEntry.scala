@@ -17,7 +17,6 @@ case class ReportCardEntryDescription(
     entryTypes: Set[String]
 )
 
-/** What a student has achieved in a labwork. */
 case class ReportCardSummary(
     campusId: String,
     lastname: String,

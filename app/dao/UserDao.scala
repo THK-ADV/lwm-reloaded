@@ -54,7 +54,6 @@ trait UserDao extends AbstractDao[UserTable, UserDb, User] {
 
   def createOrUpdateWithBasicAuthority(user: UserDb, expectedId: Option[UUID] = None): Future[UserDb]
 
-  /** Campus ids are compared case-insensitively. */
   def getByCampusIds(campusIds: Seq[String]): Future[Seq[User]]
 
   def studentsByLastname(lastnames: Seq[String]): Future[Seq[User]]
@@ -65,7 +64,7 @@ trait UserDao extends AbstractDao[UserTable, UserDb, User] {
   /** Names and ids to choose from, limited to the given statuses and degree, if any. */
   def people(status: Seq[UserStatus], degree: Option[UUID]): Future[RawJson]
 
-  /** Names and ids of the students with active applications for a labwork of the courses. */
+  /** Students who applied for a labwork of the courses, optionally in the current semester only. */
   def studentsOf(courses: Seq[UUID], currentOnly: Boolean): Future[RawJson]
 
   /** Other students only see the UUID and CampusID of eligible partners. */

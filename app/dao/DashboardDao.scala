@@ -12,14 +12,10 @@ import security.CurrentUser
 
 trait DashboardDao {
 
-  /** The landing page of a user in the current semester. Its content depends on whether the user is a student. */
   def dashboard(user: CurrentUser, ownEntriesOnly: Boolean): Future[RawJson]
 }
 
-/**
- * Appointments and report cards are grouped by labwork, so that the labwork and its course are sent once instead of with
- * every calendar entry. All fragments refer to the single row of `viewer`.
- */
+/** Grouped by labwork, so that each is sent once. All fragments refer to the single row of viewer. */
 final class DashboardDaoImpl @Inject() (db: Database, private implicit val executionContext: ExecutionContext)
     extends DashboardDao {
 
@@ -28,7 +24,6 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
   private val labworkWithCourse =
     """'id', l."ID", 'label', l."LABEL", 'course', json_build_object('id', c."ID", 'abbreviation', c."ABBREVIATION")"""
 
-  /** Schedule entries of the courses the user has an authority for. */
   private val schedules =
     s"""(
       select coalesce(json_agg(x.labwork order by x.first), '[]') from (
@@ -85,7 +80,6 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
       where a."APPLICANT" = viewer."ID" and l."SEMESTER" = viewer."SEMESTER"
     )"""
 
-  /** Published report cards with the group of the student. */
   private val reportCards =
     s"""(
       select coalesce(json_agg(x.labwork order by x.first), '[]') from (
