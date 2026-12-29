@@ -70,11 +70,8 @@ class RouteRolesSpec extends AccessSpec with MockitoSugar {
   private val allowed: List[(Set[UserDb], String)] = List(
     everyone ->
       """GET /
-        |GET /degrees/:id
         |GET /courses/:id
-        |GET /rooms/:id
         |GET /semesters
-        |GET /semesters/:id
         |GET /authorities
         |POST /users
         |GET /studentSearch/:s
@@ -95,15 +92,13 @@ class RouteRolesSpec extends AccessSpec with MockitoSugar {
         |GET /users
         |GET /users/people
         |GET /labworks/:labwork/users/:user/buddies/:buddy
-        |GET /users/:id
         |PUT /usersSync/:id
         |PUT /usersSync""".stripMargin,
     employees ->
       """GET /degrees
         |GET /courses
         |GET /rooms
-        |GET /blacklists
-        |GET /blacklists/:id""".stripMargin,
+        |GET /blacklists""".stripMargin,
     managers ->
       """PUT /courses/:id
         |POST /courses/:course/labworks

@@ -234,28 +234,4 @@ final class UserDaoImpl @Inject() (
   ): Query[UserTable, UserDb, Seq] = {
     filterBy(List(UserDao.campusIdFilter(entity.campusId)))
   }
-
-  protected override def toAtomic(
-      query: Query[UserTable, UserDb, Seq]
-  ): Future[Seq[User]] = {
-    db.run(
-      query
-        .joinLeft(degreeDao.tableQuery)
-        .on(_.enrollment === _.id)
-        .result
-        .map(_.map {
-          case (s, Some(d)) if s.status == StudentStatus =>
-            StudentAtom(
-              s.campusId,
-              s.lastname,
-              s.firstname,
-              s.email,
-              s.registrationId.head,
-              d.toUniqueEntity,
-              s.id
-            )
-          case (dbUser, _) => dbUser.toUniqueEntity
-        })
-    )
-  }
 }

@@ -36,8 +36,6 @@ final class SemesterController @Inject() (
 
   def all() = contextFrom(GetAll).asyncAction(_ => semesterDao.get().jsonResult)
 
-  def get(id: UUID) = contextFrom(Get).asyncAction(_ => semesterDao.getSingle(id).jsonResult(id.toString))
-
   def create() =
     contextFrom(Create).asyncAction(
       semester(_, UUID.randomUUID).flatMap(semesterDao.create).map(_.toUniqueEntity).created
@@ -60,7 +58,7 @@ final class SemesterController @Inject() (
     }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
-    case Get | GetAll => PartialSecureBlock(List(StudentRole, EmployeeRole))
-    case _            => PartialSecureBlock(List(Admin))
+    case GetAll => PartialSecureBlock(List(StudentRole, EmployeeRole))
+    case _      => PartialSecureBlock(List(Admin))
   }
 }

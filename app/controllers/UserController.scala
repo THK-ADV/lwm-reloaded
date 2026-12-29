@@ -11,7 +11,6 @@ import scala.util.Try
 import controllers.helper._
 import dao.UserDao
 import database.helper.UserStatus
-import database.UserDb
 import models._
 import play.api.libs.json._
 import play.api.mvc.AbstractController
@@ -72,8 +71,6 @@ final class UserController @Inject() (
         userDao.buddies(degree, Option.unless(user.isAuthorized(None, List(Admin)))(user.id))
       }.rawResult
     }
-
-  def get(id: UUID) = contextFrom(Get).asyncAction(_ => userDao.getSingle(id).jsonResult(id.toString))
 
   def overview() =
     contextFrom(GetAll).asyncAction(_ => userDao.overview().rawResult)

@@ -3,7 +3,6 @@ GET           /                                                                c
 # Degree 
 PUT           /degrees/:id                                                     controllers.DegreeController.update(id: java.util.UUID)
 GET           /degrees                                                         controllers.DegreeController.all()
-GET           /degrees/:id                                                     controllers.DegreeController.get(id: java.util.UUID)
 
 # Course 
 POST          /courses                                                         controllers.CourseController.create()
@@ -25,13 +24,11 @@ GET           /courses/:course/labworks/:id                                    c
 POST          /rooms                                                           controllers.RoomController.create()
 PUT           /rooms/:id                                                       controllers.RoomController.update(id: java.util.UUID)
 GET           /rooms                                                           controllers.RoomController.all()
-GET           /rooms/:id                                                       controllers.RoomController.get(id: java.util.UUID)
 
 # Semester 
 POST          /semesters                                                       controllers.SemesterController.create()
 PUT           /semesters/:id                                                   controllers.SemesterController.update(id: java.util.UUID)
 GET           /semesters                                                       controllers.SemesterController.all()
-GET           /semesters/:id                                                   controllers.SemesterController.get(id: java.util.UUID)
 
 # Role restricted
 GET           /courses/:c/roles                                                controllers.RoleController.allFrom(c: java.util.UUID)
@@ -79,7 +76,6 @@ POST          /blacklists/year/:year                                           c
 PUT           /blacklists/:id                                                  controllers.BlacklistController.update(id: java.util.UUID)
 GET           /blacklists                                                      controllers.BlacklistController.all(since: Option[String], until: Option[String])
 GET           /blacklists/year/:year                                           controllers.BlacklistController.preview(year: Int)
-GET           /blacklists/:id                                                  controllers.BlacklistController.get(id: java.util.UUID)
 DELETE        /blacklists/:id                                                  controllers.BlacklistController.delete(id: java.util.UUID)
 
 # ReportCardEntry 
@@ -127,7 +123,6 @@ GET           /users/buddies/:degree                                           c
 GET           /courses/:c/users                                                controllers.UserController.peopleFrom(c: java.util.UUID, status: List[String], degree: Option[java.util.UUID])
 GET           /courses/:c/users/students                                       controllers.UserController.studentsFrom(c: java.util.UUID)
 GET           /labworks/:labwork/users/:user/buddies/:buddy                    controllers.UserController.buddy(labwork: java.util.UUID, user: java.util.UUID, buddy)
-GET           /users/:id                                                       controllers.UserController.get(id: java.util.UUID)
 
 PUT           /usersSync/:id                                                   controllers.UserSyncController.sync(id: java.util.UUID, preview: Boolean ?= false)
 PUT           /usersSync                                                       controllers.UserSyncController.syncAll()

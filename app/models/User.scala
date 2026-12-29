@@ -19,8 +19,6 @@ object User {
   implicit val writes: Writes[User] = {
     case postgresStudent: Student =>
       Json.toJson(postgresStudent)(using Student.writes)
-    case postgresStudentAtom: StudentAtom =>
-      Json.toJson(postgresStudentAtom)(using StudentAtom.writes)
     case postgresEmployee: Employee =>
       Json.toJson(postgresEmployee)(using Employee.writes)
     case postgresLecturer: Lecturer =>
