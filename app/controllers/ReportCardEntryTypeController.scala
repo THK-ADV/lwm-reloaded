@@ -66,7 +66,8 @@ class ReportCardEntryTypeController @Inject() (
           else Future.failed(new Throwable("either bool or int must be set"))
         grader <- request.currentUser.toFuture
         result <-
-          if (p.users.contains(grader.id)) Future.successful(Forbidden)
+          if (p.users.contains(grader.id))
+            Future.successful(Forbidden(Json.obj("message" -> "nobody decides on their own result")))
           else
             entryTypeDao
               .updateMany(course, labwork, p.users, p.assignmentEntry, p.entryType, p.bool, p.int)

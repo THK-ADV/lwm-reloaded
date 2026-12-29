@@ -64,7 +64,7 @@ final class LwmServiceController @Inject() (
           serviceDao
             .evaluateExplicit(course, r.student, r.labwork, r.group, r.kind)
             .map(n => ok(Json.obj("evaluations" -> n)))
-        else Future.successful(Forbidden)
+        else Future.successful(Forbidden(Json.obj("message" -> "nobody decides on their own result")))
       }
     }
 

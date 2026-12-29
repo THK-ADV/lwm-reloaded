@@ -39,6 +39,7 @@ class DateTimeJsonFormatterSpec extends AnyWordSpec with TestBaseDefinition {
 
     "fail parsing LocalDate and LocalTime" in {
       readLocalDate.reads(JsString("dadsads")).isError shouldBe true
+      readLocalDate.reads(JsString("2026-02-30")).isError shouldBe true
       readLocalTime.reads(JsString("dadsads")).isError shouldBe true
       readLocalDate.reads(JsObject.empty).isError shouldBe true
       readLocalTime.reads(JsObject.empty).isError shouldBe true

@@ -11,5 +11,5 @@ trait FileStreamResult {
   self: BaseController & ResultOps =>
 
   def toResult(stream: Try[ByteArrayOutputStream]): Result =
-    stream.fold(badRequest, s => Ok(s.toByteArray).as("application/vndd.ms-excel"))
+    stream.fold(badRequest, s => Ok(s.toByteArray).as("application/vnd.ms-excel"))
 }

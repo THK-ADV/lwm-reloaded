@@ -168,14 +168,22 @@ final class ReportCardAccessSpec extends AccessSpec {
       )
       try {
         status(send(owner, PUT, s"$root/reportCardEntryTypes/${myType.id}", Some(testat))) shouldBe NOT_FOUND
-        status(send(owner, PUT, batchPath, batch(mate.id, owner.id))) shouldBe FORBIDDEN
-        status(send(owner, PUT, s"$root/evaluateExplicit", explicit(owner.id))) shouldBe FORBIDDEN
-        status(send(owner, PUT, s"$decision/${owner.id}", Some(Json.obj("passed" -> true)))) shouldBe FORBIDDEN
-        status(send(owner, DELETE, s"$decision/${owner.id}")) shouldBe FORBIDDEN
+        List(
+          send(owner, PUT, batchPath, batch(mate.id, owner.id)),
+          send(owner, PUT, s"$root/evaluateExplicit", explicit(owner.id)),
+          send(owner, PUT, s"$decision/${owner.id}", Some(Json.obj("passed" -> true))),
+          send(owner, DELETE, s"$decision/${owner.id}")
+        ).foreach { denied =>
+          status(denied) shouldBe FORBIDDEN
+          contentAsJson(denied) shouldBe Json.obj("message" -> "nobody decides on their own result")
+        }
         status(send(owner, PUT, s"$root/evaluationRules", Some(rulesFor(mine.id)))) shouldBe OK
         contentAsJson(
           send(owner, POST, s"$root/reportCardEvaluations?overwrite=true", Some(rulesFor(mine.id)))
         ) shouldBe Json.obj("passed" -> 0, "failed" -> 1)
+        contentType(send(owner, GET, s"$root/labworks/${mine.id}/groups/sheet")) shouldBe Some(
+          "application/vnd.ms-excel"
+        )
         runAsync(types.result)(_ should contain theSameElementsAs List(myType, otherType))
         runAsync(TableQuery[ReportCardEvaluationTable].map(_.user).result)(_ shouldBe Seq(mate.id))
 
