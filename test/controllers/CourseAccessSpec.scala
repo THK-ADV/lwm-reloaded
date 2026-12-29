@@ -156,8 +156,8 @@ class CourseAccessSpec extends PostgresDbSpec {
     "limit student partner selection to their degree" in {
       read(applicant, s"/users/buddies/${otherDegree.id}") shouldBe JsArray.empty
       val hint = read(applicant, s"/labworks/${labwork.id}/users/${applicant.id}/buddies/${stranger.campusId}")
-      (hint \\ "id") shouldBe empty
-      (hint \\ "type").map(_.as[String]) shouldBe Seq("NotExisting")
+      hint.as[JsObject].keys shouldBe Set("message")
+      (hint \ "message").as[String] should include("existiert nicht")
       read(admin, s"/users/buddies/${otherDegree.id}").as[List[JsObject]] should have size 1
     }
 
@@ -362,15 +362,15 @@ class CourseAccessSpec extends PostgresDbSpec {
         read(manager, s"$courseUri/users/students") shouldBe Json.arr(person(applicant))
 
         // A change in the directory status need not have changed the basic role.
-        runAsyncSequence(assistantStatus.update(LecturerStatus.label), managerStatus.update(StudentStatus.label))
+        runAsyncSequence(assistantStatus.update(LecturerStatus), managerStatus.update(StudentStatus))
         status(send(manager, GET, s"$courseUri/users/students")) shouldBe CONFLICT
         status(send(assistant, GET, s"$courseUri/users/students")) shouldBe CONFLICT
         read(assistant.copy(status = LecturerStatus), s"$courseUri/users/students") shouldBe Json.arr(person(applicant))
         read(manager.copy(status = StudentStatus), s"$courseUri/users/students") shouldBe JsArray.empty
       } finally
         runAsyncSequence(
-          assistantStatus.update(assistant.status.label),
-          managerStatus.update(manager.status.label),
+          assistantStatus.update(assistant.status),
+          managerStatus.update(manager.status),
           term.update(semester),
         )
       read(admin, s"$courseUri/users/students") shouldBe JsArray.empty
@@ -426,6 +426,21 @@ class CourseAccessSpec extends PostgresDbSpec {
       status(update(admin, lecturer)) shouldBe OK
       status(send(manager, GET, s"$otherUri/authorities")) shouldBe FORBIDDEN
       status(send(lecturer, GET, s"$otherUri/authorities")) shouldBe OK
+    }
+
+    "create no course without a manager" in {
+      val label = TableQuery[RoleTable].filter(_.id === role(CourseManager)).map(_.label)
+      val body  = Json.obj(
+        "label"         -> "new",
+        "description"   -> "",
+        "abbreviation"  -> "new",
+        "lecturer"      -> lecturer.id,
+        "semesterIndex" -> 3
+      )
+      runAsyncSequence(label.update("unavailable"))
+      try status(send(admin, POST, "/courses", Some(body))) shouldBe BAD_REQUEST
+      finally runAsyncSequence(label.update(CourseManager.label))
+      runAsync(TableQuery[CourseTable].filter(_.label === "new").exists.result)(_ shouldBe false)
     }
 
     "resolve users by name and campus id" in {

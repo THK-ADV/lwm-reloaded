@@ -140,7 +140,7 @@ trait ReportCardEntryDao extends TableDao[ReportCardEntryTable, ReportCardEntryD
     db.run(sql"""
       select coalesce(json_agg(json_build_object('id', u."ID", 'campusId', u."CAMPUS_ID")), '[]')
       from "USERS" u
-      where u."DISABLED_AT" is null and u."CAMPUS_ID" not in ('', '???') and u."ID" in (
+      where u."DISABLED_AT" is null and u."CAMPUS_ID" is not null and u."ID" in (
         select r."STUDENT" from "REPORT_CARD_ENTRY" r
         join "LABWORK" l on l."ID" = r."LABWORK"
         where r."LABWORK" = $labwork and l."COURSE" = $course

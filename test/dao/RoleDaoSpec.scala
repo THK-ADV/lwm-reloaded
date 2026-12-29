@@ -10,8 +10,6 @@ import slick.jdbc.PostgresProfile.api._
 
 class RoleDaoSpec extends PostgresDbSpec {
 
-  import scala.concurrent.ExecutionContext.Implicits.global
-
   val dao   = app.injector.instanceOf(classOf[RoleDao])
   val roles = LWMRole.all.map(r => RoleDb(r.label))
 
@@ -24,26 +22,9 @@ class RoleDaoSpec extends PostgresDbSpec {
   "A RoleDaoSpec" should {
 
     "return role which matches user status" in {
-      runAsyncSequence(
-        dao.byRoleLabelQuery(dao.roleOf(StudentStatus).label).map(_.value shouldBe studentRole),
-        dao.byRoleLabelQuery(dao.roleOf(EmployeeStatus).label).map(_.value shouldBe employeeRole),
-        dao.byRoleLabelQuery(dao.roleOf(LecturerStatus).label).map(_.value shouldBe employeeRole)
-      )
-    }
-
-    "return role which matches role label" in {
-      runAsyncSequence(
-        dao.byRoleLabelQuery(StudentRole.label).map(_.value shouldBe studentRole),
-        dao.byRoleLabelQuery(EmployeeRole.label).map(_.value shouldBe employeeRole),
-        dao.byRoleLabelQuery(Admin.label).map(_.value shouldBe adminRole)
-      )
-    }
-
-    "not return role when not found" in {
-      runAsyncSequence(
-        dao.byRoleLabelQuery(God.label).map(_ shouldBe None),
-        dao.byRoleLabelQuery("other").map(_ shouldBe None)
-      )
+      dao.roleOf(StudentStatus) shouldBe StudentRole
+      dao.roleOf(EmployeeStatus) shouldBe EmployeeRole
+      dao.roleOf(LecturerStatus) shouldBe EmployeeRole
     }
   }
 

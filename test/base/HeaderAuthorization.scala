@@ -13,7 +13,7 @@ class HeaderAuthorization extends OAuthAuthorization {
   def authorized[R](request: Request[R]): Future[UserToken] =
     request.headers.get("X-User") match {
       case Some(id) =>
-        val status = UserStatus(request.headers.get("X-Status").getOrElse("employee")).get
+        val status = UserStatus(request.headers.get("X-Status").getOrElse("employee"))
         Future.successful(
           UserToken(
             "test",

@@ -34,14 +34,6 @@ trait LabworkApplicationDao extends WriteDao[LabworkApplicationTable, LabworkApp
   override val tableQuery: TableQuery[LabworkApplicationTable]   = TableQuery[LabworkApplicationTable]
   val lappFriendQuery: TableQuery[LabworkApplicationFriendTable] = TableQuery[LabworkApplicationFriendTable]
 
-  final def friendsOf(applicant: Rep[UUID], labwork: UUID): Query[UserTable, UserDb, Seq] = {
-    for {
-      app     <- rows.filter(l => l.user === applicant && l.labwork === labwork)
-      friends <- lappFriendQuery if friends.labworkApplication === app.id
-      friend  <- friends.userFk if friend.disabledAt.isEmpty && friend != applicant
-    } yield friend
-  }
-
   /** The applications of a labwork, without the labwork itself. */
   def ofLabwork(course: UUID, labwork: UUID): Future[RawJson] = {
     import database.LwmPostgresProfile.api._

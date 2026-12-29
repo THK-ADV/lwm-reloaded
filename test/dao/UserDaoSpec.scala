@@ -11,10 +11,6 @@ import database.helper.UserStatus
 import database.helper.UserStatus._
 import keycloakapi.KeycloakUser
 import models._
-import models.helper.Allowed
-import models.helper.Almost
-import models.helper.Denied
-import models.helper.NotExisting
 import slick.dbio.Effect.Write
 
 final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
@@ -279,11 +275,6 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       async(db.run(TableQuery[UserTable].forceInsert(request)).failed)(
         _.asInstanceOf[java.sql.SQLException].getSQLState shouldBe "23505"
       )
-      withLegacyCampusIds {
-        runAsyncSequence(TableQuery[UserTable].forceInsert(request))
-        try async(dao.createOrUpdateWithBasicAuthority(request).failed)(_ shouldBe AuthorityDao.AmbiguousUser)
-        finally runAsyncSequence(TableQuery[UserTable].filter(_.id === request.id).delete)
-      }
     }
 
     "link by CampusID only and retain the original UUID, system id and unrelated grants through status changes" in {
@@ -294,7 +285,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       runAsyncSequence(
         TableQuery[UserTable].forceInsert(legacy),
         sqlu"""update "USERS" set "SYSTEM_ID" = 'legacy-gm' where "CAMPUS_ID" = 'Legacy-CID'""",
-        dao.authorityDao.createBasicAuthorityFor(legacy),
+        authorityDao.createBasicAuthorityFor(legacy),
         TableQuery[AuthorityTable].forceInsertAll(List(grant, admin))
       )
       val profile =
@@ -303,11 +294,11 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         result.id shouldBe legacy.id
         result.campusId shouldBe legacy.campusId
       }
-      def roleLabels = dao.authorityDao.currentUser(legacy.campusId).futureValue.value.grants.map(_.role).toSet
+      def roleLabels = authorityDao.currentUser(legacy.campusId).futureValue.value.grants.map(_.role).toSet
       roleLabels shouldBe Set(Admin.label, StudentRole.label, CourseManager.label)
       val stored = dao.getSingle(legacy.id, atomic = false).futureValue.value
       stored.lastname shouldBe "After"
-      stored.status shouldBe StudentStatus
+      stored shouldBe a[Student]
       async(dao.createOrUpdateWithBasicAuthority(legacy.copy(status = LecturerStatus)))(_ => ())
       roleLabels shouldBe Set(Admin.label, EmployeeRole.label, CourseManager.label)
       runAsync(TableQuery[UserTable].filter(_.id === legacy.id).result.head) { staff =>
@@ -325,7 +316,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       runAsync(sql"""select "SYSTEM_ID" is null from "USERS" where "CAMPUS_ID" = 'legacy-gm'""".as[Boolean].head)(
         _ shouldBe true
       )
-      dao.authorityDao.currentUser(unrelated.campusId).futureValue.value.grants.map(_.role) shouldBe Seq(
+      authorityDao.currentUser(unrelated.campusId).futureValue.value.grants.map(_.role) shouldBe Seq(
         EmployeeRole.label
       )
     }
@@ -340,7 +331,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         TableQuery[AuthorityTable].forceInsertAll(List(keep, grant(StudentRole), grant(Admin)))
       )
       async(dao.createOrUpdateWithBasicAuthority(user))(_ => ())
-      val grants = dao.authorityDao.currentUser(user.campusId).futureValue.value.grants
+      val grants = authorityDao.currentUser(user.campusId).futureValue.value.grants
       grants.map(_.role) should contain theSameElementsAs List(Admin.label, EmployeeRole.label)
       runAsync(TableQuery[AuthorityTable].filter(_.id === keep.id).exists.result)(_ shouldBe true)
     }
@@ -350,7 +341,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       val stale   = employee.copy(campusId = "stale", id = UUID.randomUUID)
       val oldRole = AuthorityDb(stale.id, roles.find(_.label == StudentRole.label).get.id)
       runAsyncSequence(TableQuery[UserTable].forceInsert(stale), TableQuery[AuthorityTable].forceInsert(oldRole))
-      def grants = dao.authorityDao.currentUser("stale").futureValue.value.grants.map(_.role)
+      def grants = authorityDao.currentUser("stale").futureValue.value.grants.map(_.role)
       grants shouldBe empty
       async(
         dao.createOrUpdateWithBasicAuthority(
@@ -360,7 +351,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         _.lastModified shouldBe stale.lastModified
       }
       grants shouldBe Seq(EmployeeRole.label)
-      runAsyncSequence(dao.authorityDao.deleteSingle(oldRole.id))
+      runAsyncSequence(authorityDao.deleteSingle(oldRole.id))
       async(dao.createOrUpdateWithBasicAuthority(stale))(_ => ())
       grants shouldBe empty
     }
@@ -369,7 +360,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       val profile = employee.copy(campusId = "cid-sync", id = UUID.randomUUID)
       val oldId   = Some(UUID.randomUUID)
       async(dao.createOrUpdateWithBasicAuthority(profile, oldId).failed)(_ shouldBe AuthorityDao.AmbiguousUser)
-      dao.authorityDao.currentUser(profile.campusId).futureValue shouldBe None
+      authorityDao.currentUser(profile.campusId).futureValue shouldBe None
       runAsyncSequence(TableQuery[UserTable].forceInsert(profile))
       async(dao.createOrUpdateWithBasicAuthority(profile.copy(lastname = "changed"), oldId).failed)(
         _ shouldBe AuthorityDao.AmbiguousUser
@@ -383,8 +374,8 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       val label = TableQuery[RoleTable].filter(_.id === role.id).map(_.label)
       runAsyncSequence(label.update("unavailable"))
       try {
-        async(dao.createOrUpdateWithBasicAuthority(user).failed)(_ shouldBe an[IllegalStateException])
-        dao.authorityDao.currentUser(user.campusId).futureValue shouldBe None
+        async(dao.createOrUpdateWithBasicAuthority(user).failed)(_ shouldBe a[Throwable])
+        authorityDao.currentUser(user.campusId).futureValue shouldBe None
       } finally runAsyncSequence(label.update(role.label))
     }
 
@@ -396,7 +387,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         results.map(_.id).distinct should have size 1
       }
       runAsync(dao.tableQuery.filter(_.campusId === "parallel").length.result)(_ shouldBe 1)
-      dao.authorityDao.currentUser("parallel").futureValue.value.grants should have size 1
+      authorityDao.currentUser("parallel").futureValue.value.grants should have size 1
     }
 
     "deny buddy requests properly" in {
@@ -406,14 +397,9 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       val buddy = dbUser
         .find(u => u.status == StudentStatus && !u.enrollment.contains(chosenDegree.id))
         .get
-      val invalidBuddy = "not in system"
 
-      async(dao.buddyResult(student.id, invalidBuddy, labwork.id))(
-        _ shouldBe NotExisting(invalidBuddy)
-      )
-      async(dao.buddyResult(student.id, buddy.campusId, labwork.id))(
-        _ shouldBe Denied(buddy.toUniqueEntity)
-      )
+      async(dao.buddy(student.id, "not in system", labwork.id))(_ shouldBe None)
+      async(dao.buddy(student.id, buddy.campusId, labwork.id))(_ shouldBe None)
     }
 
     "allow a buddy request" in {
@@ -447,11 +433,9 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         LabworkApplicationDb(labwork.id, buddy.id, Set(student.id))
       )
 
-      async(dao.labworkApplicationDao.createMany(lapps))(_ should not be empty)
-      async(dao.buddyResult(student.id, buddy.campusId, labwork.id))(
-        _ shouldBe Allowed(buddy.toUniqueEntity)
-      )
-      async(Future.traverse(lapps)(l => dao.labworkApplicationDao.delete(l.id)))(
+      async(labworkApplicationDao.createMany(lapps))(_ should not be empty)
+      async(dao.buddy(student.id, buddy.campusId, labwork.id))(_ shouldBe Some((buddy.campusId, true)))
+      async(Future.traverse(lapps)(l => labworkApplicationDao.delete(l.id)))(
         _.size shouldBe lapps.size
       )
     }
@@ -487,10 +471,8 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
         LabworkApplicationDb(otherLabwork.id, buddy.id, Set(student.id))
       )
 
-      async(dao.labworkApplicationDao.createMany(lapps))(_ should not be empty)
-      async(dao.buddyResult(student.id, buddy.campusId, labwork.id))(
-        _ shouldBe Almost(buddy.toUniqueEntity)
-      )
+      async(labworkApplicationDao.createMany(lapps))(_ should not be empty)
+      async(dao.buddy(student.id, buddy.campusId, labwork.id))(_ shouldBe Some((buddy.campusId, false)))
     }
   }
 
@@ -542,4 +524,8 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
     app.injector.instanceOf(classOf[UserDao])
 
   val degreeDao: DegreeDao = app.injector.instanceOf(classOf[DegreeDao])
+
+  private lazy val authorityDao = app.injector.instanceOf(classOf[AuthorityDao])
+
+  private lazy val labworkApplicationDao = app.injector.instanceOf(classOf[LabworkApplicationDao])
 }

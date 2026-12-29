@@ -13,10 +13,6 @@ import dao.UserDao
 import database.helper.UserStatus
 import database.UserDb
 import models._
-import models.helper.Allowed
-import models.helper.Almost
-import models.helper.Denied
-import models.helper.NotExisting
 import play.api.libs.json._
 import play.api.mvc.AbstractController
 import play.api.mvc.ControllerComponents
@@ -59,35 +55,16 @@ final class UserController @Inject() (
     }
 
   private def buddyHint(labwork: UUID, student: UUID, buddy: String): Future[Result] =
-    userDao.buddyResult(student, buddy, labwork).map { result =>
-      def hint(status: String, partner: Option[User], message: String, kind: String = result.toString) =
-        ok(
-          Json.obj(
-            "status"  -> status,
-            "type"    -> kind,
-            "buddy"   -> partner.map(b => Json.obj("id" -> b.id, "campusId" -> b.campusId)),
-            "message" -> s"Dein Partner $message"
-          )
-        )
-
-      result match {
-        case Allowed(b) =>
-          hint("OK", Some(b), s"${b.campusId} hat Dich ebenfalls referenziert.")
-        case Almost(b) =>
-          hint(
-            "OK",
-            Some(b),
-            s"${b.campusId} muss Dich ebenfalls referenzieren, ansonsten wird dieser Partnerwunsch nicht berücksichtigt."
-          )
-        case Denied(_) | NotExisting(_) =>
-          hint(
-            "KO",
-            None,
-            s"$buddy existiert nicht oder hat sich noch nicht im Praktikumstool angemeldet.",
-            "NotExisting"
-          )
+    userDao
+      .buddy(student, buddy, labwork)
+      .map {
+        case Some((campusId, true))  => s"$campusId hat Dich ebenfalls referenziert."
+        case Some((campusId, false)) =>
+          s"$campusId muss Dich ebenfalls referenzieren, ansonsten wird dieser Partnerwunsch nicht berücksichtigt."
+        case None => s"$buddy existiert nicht oder hat sich noch nicht im Praktikumstool angemeldet."
       }
-    }
+      .map(hint => Json.obj("message" -> s"Dein Partner $hint"))
+      .jsonResult
 
   def getByCampusIds(map: Option[String]) =
     contextFrom(Update).asyncAction { request =>
@@ -157,7 +134,7 @@ final class UserController @Inject() (
 
   private def findPeople(status: List[String], degree: Option[UUID]): Future[Result] =
     (for {
-      status <- Future.fromTry(Try(status.map(UserStatus(_).get)))
+      status <- Future.fromTry(Try(status.map(UserStatus(_))))
       people <- userDao.people(status, degree)
     } yield people).rawResult
 

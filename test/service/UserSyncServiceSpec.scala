@@ -10,6 +10,7 @@ import scala.concurrent.Future
 import auth.KeycloakRealm
 import base.PostgresDbSpec
 import database.helper.UserStatus.LecturerStatus
+import dao.AuthorityDao
 import dao.DegreeDao
 import dao.UserDao
 import database.helper.UserStatus.EmployeeStatus
@@ -36,8 +37,9 @@ class UserSyncServiceSpec extends PostgresDbSpec {
 
   val service = app.injector.instanceOf(classOf[UserSyncService])
 
-  private val userDao = app.injector.instanceOf(classOf[UserDao])
-  private val degree  = DegreeDb("Media Computer Science", "MI")
+  private val userDao      = app.injector.instanceOf(classOf[UserDao])
+  private val authorityDao = app.injector.instanceOf(classOf[AuthorityDao])
+  private val degree       = DegreeDb("Media Computer Science", "MI")
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
     DBIO.seq(TableQuery[DegreeTable] += degree)
@@ -72,7 +74,7 @@ class UserSyncServiceSpec extends PostgresDbSpec {
       )
       runAsync(sql"""select count(*) from "USERS" where "CAMPUS_ID" is null""".as[Int].head)(_ shouldBe 2)
       async(userDao.getSingle(old.id, atomic = false))(_.value shouldBe old.toUniqueEntity)
-      async(userDao.authorityDao.currentUser("???"))(_ shouldBe None)
+      async(authorityDao.currentUser("???"))(_ shouldBe None)
       val incomplete = old.copy(id = UUID.randomUUID, status = StudentStatus)
       runAsyncSequence(TableQuery[UserTable].forceInsert(incomplete))
       val accounts = userDao.syncAccounts().futureValue

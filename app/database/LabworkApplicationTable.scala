@@ -14,18 +14,14 @@ class LabworkApplicationTable(tag: Tag)
     with LabworkIdTable
     with UserIdTable {
 
-  override def * = (labwork, user, lastModified, id) <> (mapRow, unmapRow)
-
-  def mapRow: ((UUID, UUID, Timestamp, UUID)) => LabworkApplicationDb = {
-    case (labwork, applicant, lastModified, id) =>
-      LabworkApplicationDb(labwork, applicant, Set.empty, lastModified, id)
-  }
-
-  def unmapRow: LabworkApplicationDb => Option[(UUID, UUID, Timestamp, UUID)] = { lapp =>
-    Option((lapp.labwork, lapp.applicant, lapp.lastModified, lapp.id))
-  }
-
-  def friends = TableQuery[LabworkApplicationFriendTable].filter(_.labworkApplication === id).flatMap(_.userFk)
+  override def * =
+    (labwork, user, lastModified, id) <> (
+      {
+        case (labwork, applicant, lastModified, id) =>
+          LabworkApplicationDb(labwork, applicant, Set.empty, lastModified, id)
+      },
+      a => Some((a.labwork, a.applicant, a.lastModified, a.id))
+    )
 
   protected override def userColumnName: String = "APPLICANT"
 }

@@ -48,11 +48,10 @@ trait LwmServiceDao {
 }
 
 final class LwmServiceDaoImpl @Inject() (
-    val db: Database,
-    val executionContext: ExecutionContext,
-    val labworkApplicationDao: LabworkApplicationDao,
-    val groupDao: GroupDao,
-    val userDao: UserDao,
+    db: Database,
+    labworkApplicationDao: LabworkApplicationDao,
+    groupDao: GroupDao,
+    userDao: UserDao,
     implicit val ctx: ExecutionContext
 ) extends LwmServiceDao {
 
@@ -254,7 +253,7 @@ final class LwmServiceDaoImpl @Inject() (
           order by "ID" for update""".as[(UUID, Option[String])]
         _ <- ensure(users.size == 2, "both accounts must still be active")
         _ <- ensure(
-          users.exists { case (id, campusId) => id == origin && campusId.exists(UserDb.hasCampusId) },
+          users.exists { case (id, campusId) => id == origin && campusId.isDefined },
           "the retained account must have a CampusID"
         )
         protectedGrants <- sql"""

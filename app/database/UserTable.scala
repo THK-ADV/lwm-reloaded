@@ -25,91 +25,18 @@ class UserTable(tag: Tag) extends Table[UserDb](tag, "USERS") with UniqueTable {
 
   def enrollment = column[Option[UUID]]("ENROLLMENT")
 
-  def status = column[String]("STATUS")
+  def status = column[UserStatus]("STATUS")
+
+  /** An unlinked account has NULL here and the marker in `UserDb`. */
+  private def campusIdOrMarker =
+    campusId <> (
+      _.getOrElse(UserDb.MissingCampusId),
+      (id: String) => Some(Option.unless(id == UserDb.MissingCampusId)(id))
+    )
 
   override def * =
-    (
-      campusId,
-      lastname,
-      firstname,
-      email,
-      status,
-      registrationId,
-      enrollment,
-      lastModified,
-      disabledAt,
-      id
-    ) <> (mapRow, unmapRow)
-
-  def mapRow: (
-      (
-          Option[String],
-          String,
-          String,
-          String,
-          String,
-          Option[String],
-          Option[UUID],
-          Timestamp,
-          Option[Timestamp],
-          UUID
-      )
-  ) => UserDb = {
-    case (
-          campusId,
-          lastname,
-          firstname,
-          email,
-          status,
-          registrationId,
-          enrollment,
-          lastModified,
-          disabledAt,
-          id
-        ) =>
-      UserDb(
-        campusId.getOrElse(UserDb.MissingCampusId),
-        lastname,
-        firstname,
-        email,
-        UserStatus(status).get,
-        registrationId,
-        enrollment,
-        lastModified,
-        disabledAt,
-        id
-      )
-  }
-
-  def unmapRow: UserDb => Option[
-    (
-        Option[String],
-        String,
-        String,
-        String,
-        String,
-        Option[String],
-        Option[UUID],
-        Timestamp,
-        Option[Timestamp],
-        UUID
-    )
-  ] = { user =>
-    Option(
-      (
-        Option.unless(user.campusId == UserDb.MissingCampusId)(user.campusId),
-        user.lastname,
-        user.firstname,
-        user.email,
-        user.status.label,
-        user.registrationId,
-        user.enrollment,
-        user.lastModified,
-        user.disabledAt,
-        user.id
-      )
-    )
-  }
+    (campusIdOrMarker, lastname, firstname, email, status, registrationId, enrollment, lastModified, disabledAt, id)
+      .mapTo[UserDb]
 }
 
 object UserDb {

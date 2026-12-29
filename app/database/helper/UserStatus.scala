@@ -1,39 +1,23 @@
 package database.helper
 
-import scala.util.Failure
-import scala.util.Success
-import scala.util.Try
+import slick.jdbc.PostgresProfile.api._
 
-sealed trait UserStatus {
-  def label: String
+enum UserStatus(val label: String) {
+  case EmployeeStatus extends UserStatus("employee")
+  case LecturerStatus extends UserStatus("lecturer")
+  case StudentStatus  extends UserStatus("student")
 
-  def isStaff: Boolean = this != UserStatus.StudentStatus
+  def isStaff: Boolean = this != StudentStatus
 }
 
 object UserStatus {
 
-  def apply(label: String): Try[UserStatus] =
-    label match {
-      case EmployeeStatus.label => Success(EmployeeStatus)
-      case LecturerStatus.label => Success(LecturerStatus)
-      case StudentStatus.label  => Success(StudentStatus)
-      case _                    =>
-        Failure(
-          new Throwable(
-            s"status must be either ${EmployeeStatus.label}, ${LecturerStatus.label} or ${StudentStatus.label}, but was $label"
-          )
-        )
-    }
+  def apply(label: String): UserStatus =
+    values
+      .find(_.label == label)
+      .getOrElse(
+        throw new IllegalArgumentException(s"status must be ${values.map(_.label).mkString(" or ")}, but was $label")
+      )
 
-  case object EmployeeStatus extends UserStatus {
-    override val label = "employee"
-  }
-
-  case object LecturerStatus extends UserStatus {
-    override val label = "lecturer"
-  }
-
-  case object StudentStatus extends UserStatus {
-    override val label = "student"
-  }
+  implicit val column: BaseColumnType[UserStatus] = MappedColumnType.base[UserStatus, String](_.label, apply)
 }

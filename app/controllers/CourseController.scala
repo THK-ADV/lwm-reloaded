@@ -22,6 +22,7 @@ import security.LWMRole._
 import security.SecurityActionChain
 import slick.dbio.DBIO
 import utils.date.DateTimeOps.LocalDateTimeConverter
+import utils.Ops.ensure
 import utils.Ops.OptionOps
 
 @Singleton
@@ -43,7 +44,9 @@ final class CourseController @Inject() (
   def create() =
     contextFrom(Create).asyncAction { request =>
       save(request, UUID.randomUUID)(course =>
-        courseDao.createQuery(course).zip(authorityDao.createAssociatedAuthorities(course))
+        courseDao.createQuery(course) >> authorityDao
+          .createCourseManager(course.id, course.lecturer)
+          .flatMap(created => ensure(created == 1, s"Missing role ${CourseManager.label}"))
       ).created
     }
 

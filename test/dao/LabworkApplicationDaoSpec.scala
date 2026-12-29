@@ -14,33 +14,6 @@ class LabworkApplicationDaoSpec extends AbstractExpandableDaoSpec[LabworkApplica
 
   import AbstractDaoSpec._
 
-  "A LabworkApplicationDaoSpec also" should {
-
-    "successfully return friends of applicant" in {
-      val withFriends = for {
-        withFriends <- db.run(dao.rows.filter(l => l.friends.exists).take(5).result)
-        res         <- db.run(DBIO.sequence(withFriends.map(f => dao.friendsOf(f.applicant, f.labwork).result)))
-      } yield res
-
-      async(withFriends) { nestedFriends =>
-        nestedFriends.foreach { friends =>
-          friends.map(_.toUniqueEntity) should contain theSameElementsAs expandedStudents
-            .filter(u => friends.exists(_.id == u.id))
-            .map(_.toUniqueEntity)
-        }
-      }
-
-      val withOutFriends = for {
-        withFriends <- db.run(dao.rows.filter(l => !l.friends.exists).take(5).result)
-        res         <- db.run(DBIO.sequence(withFriends.map(f => dao.friendsOf(f.applicant, f.labwork).result)))
-      } yield res
-
-      async(withOutFriends) { friends =>
-        friends.foreach(_ shouldBe empty)
-      }
-    }
-  }
-
   private val normalLabworks = labworks.take(5)
 
   private val expandedLabworks = labworks.drop(5)
