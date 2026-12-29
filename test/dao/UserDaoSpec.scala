@@ -6,7 +6,6 @@ import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
 import base.PostgresDbSpec
-import dao.helper.TableFilter.idFilter
 import database._
 import database.helper.UserStatus
 import database.helper.UserStatus._
@@ -51,20 +50,6 @@ final class UserDaoSpec extends PostgresDbSpec {
     )
 
   "A UserDao" should {
-
-    "embed the degree of a student in atomic reads" in {
-      val user = student("atomic")
-      runAsyncSequence(TableQuery[UserTable] += user)
-      def read(user: UserDb, atomic: Boolean) = dao.get(List(idFilter(user.id)), atomic)
-
-      async(read(user, atomic = false))(_ shouldBe Seq(user.toUniqueEntity))
-      async(read(user, atomic = true))(
-        _ shouldBe Seq(
-          StudentAtom("atomic", "Last-atomic", "First", "mail", "001", chosenDegree.toUniqueEntity, user.id)
-        )
-      )
-      async(read(employee, atomic = true))(_ shouldBe Seq(employee.toUniqueEntity))
-    }
 
     "enrol students in the four supported informatics bachelor programs on login" in {
       for ((code, degree) <- bachelorPrograms) {

@@ -70,11 +70,8 @@ class RouteRolesSpec extends AccessSpec with MockitoSugar {
   private val allowed: List[(Set[UserDb], String)] = List(
     everyone ->
       """GET /
-        |GET /degrees/:id
         |GET /courses/:id
-        |GET /rooms/:id
         |GET /semesters
-        |GET /semesters/:id
         |GET /authorities
         |POST /users
         |GET /studentSearch/:s
@@ -92,25 +89,15 @@ class RouteRolesSpec extends AccessSpec with MockitoSugar {
         |PUT /blacklists/:id
         |GET /blacklists/year/:year
         |DELETE /blacklists/:id
-        |POST /users/resolveByName
-        |POST /users/byCampusIds
         |GET /users
         |GET /users/people
         |GET /labworks/:labwork/users/:user/buddies/:buddy
-        |GET /users/:id
-        |PUT /usersSync/:id
-        |PUT /usersSync
-        |PUT /service/mergeUsers
-        |GET /service/duplicateUsers
-        |GET /service/usersWithoutRegistrationId
-        |PUT /query
-        |GET /query/options""".stripMargin,
+        |PUT /usersSync/:id""".stripMargin,
     employees ->
       """GET /degrees
         |GET /courses
         |GET /rooms
-        |GET /blacklists
-        |GET /blacklists/:id""".stripMargin,
+        |GET /blacklists""".stripMargin,
     managers ->
       """PUT /courses/:id
         |POST /courses/:course/labworks
@@ -131,7 +118,6 @@ class RouteRolesSpec extends AccessSpec with MockitoSugar {
         |PUT /courses/:c/timetables/:tid/blacklists/:bid
         |DELETE /courses/:c/timetables/:tid/blacklists/:bid
         |POST /courses/:c/labworks/:l/reportCardEntries
-        |POST /courses/:c/labworks/:l/reportCardEntries/extend
         |GET /courses/:c/labworks/:l/reportCardEntries/sheet
         |GET /courses/:c/labworks/:l/reportCardEntries/csv
         |GET /courses/:c/evaluationRules
@@ -146,8 +132,6 @@ class RouteRolesSpec extends AccessSpec with MockitoSugar {
         |PUT /courses/:c/assignmentEntries/:id
         |DELETE /courses/:c/assignmentEntries/:id
         |GET /courses/:c/users
-        |POST /courses/:c/mails
-        |POST /courses/:c/labworks/:l/mails
         |PUT /courses/:c/insertIntoGroup
         |PUT /courses/:c/removeFromGroup
         |PUT /courses/:c/evaluateExplicit""".stripMargin,

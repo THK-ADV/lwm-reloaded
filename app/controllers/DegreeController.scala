@@ -15,7 +15,6 @@ import play.api.mvc.AbstractController
 import play.api.mvc.ControllerComponents
 import security.LWMRole.Admin
 import security.LWMRole.EmployeeRole
-import security.LWMRole.StudentRole
 import security.SecurityActionChain
 import utils.date.DateTimeOps.LocalDateTimeConverter
 
@@ -32,8 +31,6 @@ final class DegreeController @Inject() (
 
   def all() = contextFrom(GetAll).asyncAction(_ => degreeDao.get().jsonResult)
 
-  def get(id: UUID) = contextFrom(Get).asyncAction(_ => degreeDao.getSingle(id).jsonResult(id.toString))
-
   def update(id: UUID) =
     contextFrom(Update).asyncAction { request =>
       parseJson[DegreeProtocol](request)
@@ -43,7 +40,6 @@ final class DegreeController @Inject() (
     }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
-    case Get    => PartialSecureBlock(List(EmployeeRole, StudentRole))
     case GetAll => PartialSecureBlock(List(EmployeeRole))
     case Update => PartialSecureBlock(List(Admin))
   }

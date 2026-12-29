@@ -19,16 +19,8 @@ import slick.jdbc.PostgresProfile.api._
 object UserDao extends TableFilter[UserTable] {
   private[dao] val staffStatuses = s"('${EmployeeStatus.label}', '${LecturerStatus.label}')"
 
-  def enrollmentFilter(enrollment: UUID): TableFilterPredicate =
-    _.enrollment.map(_ === enrollment).getOrElse(false)
-
-  def lastnameFilter(lastname: String): TableFilterPredicate =
-    _.lastname.toLowerCase.like(s"%${lastname.toLowerCase}%")
-
   def campusIdFilter(campusId: String): TableFilterPredicate =
     _.campusId.map(_.toLowerCase === campusId.trim.toLowerCase(java.util.Locale.ROOT)).getOrElse(false)
-
-  def statusFilter(status: UserStatus): TableFilterPredicate = _.status === status
 
   /** `json_agg` over rows is notably cheaper than `json_build_object` for lists of thousands of people. */
   private[dao] val validPeople =
@@ -48,13 +40,7 @@ trait UserDao extends AbstractDao[UserTable, UserDb, User] {
 
   def login(profile: KeycloakUser): Future[(User, RawJson)]
 
-  def syncAccounts(): Future[Seq[(UUID, String)]]
-
   def createOrUpdateWithBasicAuthority(user: UserDb, expectedId: Option[UUID] = None): Future[UserDb]
-
-  def getByCampusIds(campusIds: Seq[String]): Future[Seq[User]]
-
-  def studentsByLastname(lastnames: Seq[String]): Future[Seq[User]]
 
   /** Every user with all attributes lwm-ui displays or filters by. `enrollment` is the label of the degree. */
   def overview(): Future[RawJson]
@@ -77,16 +63,7 @@ final class UserDaoImpl @Inject() (
     implicit val executionContext: ExecutionContext
 ) extends UserDao {
 
-  import UserDao.statusFilter
   import UserDao.validPeople
-
-  def getByCampusIds(campusIds: Seq[String]): Future[Seq[User]] = {
-    val ids = campusIds.iterator.map(_.trim.toLowerCase(java.util.Locale.ROOT)).toSet
-    toUniqueEntity(rows.filter(_.campusId.map(_.toLowerCase.inSet(ids))))
-  }
-
-  def studentsByLastname(lastnames: Seq[String]): Future[Seq[User]] =
-    toUniqueEntity(filterBy(List(statusFilter(StudentStatus), _.lastname.inSet(lastnames.toSet))))
 
   def overview(): Future[RawJson] = {
     import JsonSql._
@@ -145,9 +122,6 @@ final class UserDaoImpl @Inject() (
       ) p
     """.as[RawJson].head)
   }
-
-  def syncAccounts(): Future[Seq[(UUID, String)]] =
-    db.run(rows.filter(_.campusId.isDefined).map(u => (u.id, u.campusId.get)).result)
 
   def login(profile: KeycloakUser): Future[(User, RawJson)] =
     makeUserModel(profile).flatMap { user =>
@@ -254,29 +228,5 @@ final class UserDaoImpl @Inject() (
       entity: UserDb
   ): Query[UserTable, UserDb, Seq] = {
     filterBy(List(UserDao.campusIdFilter(entity.campusId)))
-  }
-
-  protected override def toAtomic(
-      query: Query[UserTable, UserDb, Seq]
-  ): Future[Seq[User]] = {
-    db.run(
-      query
-        .joinLeft(degreeDao.tableQuery)
-        .on(_.enrollment === _.id)
-        .result
-        .map(_.map {
-          case (s, Some(d)) if s.status == StudentStatus =>
-            StudentAtom(
-              s.campusId,
-              s.lastname,
-              s.firstname,
-              s.email,
-              s.registrationId.head,
-              d.toUniqueEntity,
-              s.id
-            )
-          case (dbUser, _) => dbUser.toUniqueEntity
-        })
-    )
   }
 }

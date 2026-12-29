@@ -11,7 +11,6 @@ import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
 import dao.ReportCardEntryDao
-import models.ReportCardEntryDescription
 import play.api.mvc.AbstractController
 import play.api.mvc.ControllerComponents
 import security.LWMRole._
@@ -63,13 +62,6 @@ final class ReportCardEntryController @Inject() (
   def createFrom(course: UUID, labwork: UUID) =
     restrictedContext(course)(Create).asyncAction { _ =>
       reportCardEntryDao.createFromSchedule(course, labwork).jsonResult
-    }
-
-  def extend(course: UUID, labwork: UUID) =
-    restrictedContext(course)(Create).asyncAction { request =>
-      parseJson[List[ReportCardEntryDescription]](request)
-        .flatMap(reportCardEntryDao.extend(course, labwork, _))
-        .jsonResult
     }
 
   def renderStatSheet(course: UUID, labwork: UUID) =

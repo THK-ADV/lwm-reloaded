@@ -417,28 +417,5 @@ class CourseAccessSpec extends AccessSpec {
       finally runAsyncSequence(label.update(CourseManager.label))
       runAsync(TableQuery[CourseTable].filter(_.label === "new").exists.result)(_ shouldBe false)
     }
-
-    "resolve users by name and campus id" in {
-      def post(uri: String, text: String) =
-        contentAsJson(
-          route(app, FakeRequest(POST, uri).withHeaders("X-User" -> admin.campusId).withTextBody(text)).get
-        )
-
-      val namesake = applicant.copy(campusId = "namesake", id = UUID.randomUUID)
-      runAsyncSequence(TableQuery[UserTable].forceInsert(namesake))
-
-      val byName = post("/users/resolveByName", "l-assistant, f-assistant\r\nl-applicant,f-applicant\nl-admin,f-admin")
-      (byName \ "campusIds").as[String] shouldBe assistant.campusId
-      campusIds((byName \ "duplicates").get) should contain theSameElementsAs List(
-        applicant.campusId,
-        namesake.campusId
-      )
-      (byName \ "unknown").as[List[String]] shouldBe List("l-admin,f-admin")
-
-      val byId = post("/users/byCampusIds?map=campusId", "C-STRANGER\nc-admin\n\nnobody")
-      byId shouldBe Json.obj("found" -> Json.arr(stranger.campusId, admin.campusId), "notFound" -> Json.arr("nobody"))
-
-      runAsyncSequence(TableQuery[UserTable].filter(_.id === namesake.id).delete)
-    }
   }
 }

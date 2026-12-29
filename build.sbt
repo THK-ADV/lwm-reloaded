@@ -44,10 +44,9 @@ lazy val postgresPlatform = {
 }
 
 lazy val lwmDependencies = Seq(
-  "commons-io"            % "commons-io"        % "2.22.0",
-  "org.apache.poi"        % "poi"               % "6.0.0",
-  "com.github.jwt-scala" %% "jwt-play-json"     % "12.0.0",
-  "org.playframework"    %% "play-mailer-guice" % "10.1.0"
+  "commons-io"            % "commons-io"    % "2.22.0",
+  "org.apache.poi"        % "poi"           % "6.0.0",
+  "com.github.jwt-scala" %% "jwt-play-json" % "12.0.0"
 )
 
 lazy val postgresDependencies = Seq(

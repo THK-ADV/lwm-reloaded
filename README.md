@@ -41,11 +41,7 @@ programs to a degree, or to `Sonstiges` without a match. A move to staff clears 
 matriculation number for past results.
 
 `POST /users` creates or updates the account of the token. Other endpoints answer 409 if there is none yet, which makes
-lwm-ui register the user once. `PUT /usersSync/:id` refreshes one account from Keycloak, `?preview=true` only shows
-the change, and `PUT /usersSync` refreshes all linked accounts.
-
-`PUT /service/mergeUsers` takes the UUIDs of two accounts. The retained `origin` must have a CampusID, and `drop` must
-not have a role in a course. `POST /users/resolveByName` returns CampusIDs, `POST /users/byCampusIds` accounts.
+lwm-ui register the user once. `PUT /usersSync/:id` refreshes one account from Keycloak.
 
 ## Benchmarks
 

@@ -11,7 +11,6 @@ import scala.util.Try
 import controllers.helper._
 import dao.UserDao
 import database.helper.UserStatus
-import database.UserDb
 import models._
 import play.api.libs.json._
 import play.api.mvc.AbstractController
@@ -66,62 +65,12 @@ final class UserController @Inject() (
       .map(hint => Json.obj("message" -> s"Dein Partner $hint"))
       .jsonResult
 
-  def getByCampusIds(map: Option[String]) =
-    contextFrom(Update).asyncAction { request =>
-      for {
-        text <- request.body.asText.toFuture
-        campusIds = lines(text).map(_.toLowerCase(java.util.Locale.ROOT))
-        users <- userDao.getByCampusIds(campusIds)
-      } yield {
-        val byCampusId = users.groupBy(_.campusId.toLowerCase(java.util.Locale.ROOT)).collect {
-          case (id, Seq(user)) => id -> user
-        }
-        val (notFound, found) = campusIds.partitionMap(id => byCampusId.get(id).toRight(id))
-        val foundJs           =
-          if (map.contains("campusId")) Json.toJson(found.map(_.campusId))
-          else Json.toJson(found)
-
-        ok(Json.obj("found" -> foundJs, "notFound" -> notFound))
-      }
-    }
-
-  /** Expects one `lastname,firstname` per line. */
-  def resolveStudentsByName() =
-    contextFrom(Update).asyncAction { request =>
-      for {
-        text <- request.body.asText.toFuture
-        names = lines(text).map { line =>
-          val parts = line.split(",")
-          (parts.head.trim, parts.last.trim)
-        }
-        students <- userDao.studentsByLastname(names.map(_._1))
-      } yield {
-        val byName           = students.groupBy(s => (s.lastname, s.firstname))
-        val (unknown, known) = names.partitionMap(name =>
-          byName.get(name).filter(_.exists(u => UserDb.hasCampusId(u.campusId))).toRight(name)
-        )
-        val (unique, ambiguous) = known.partition(_.size == 1)
-
-        ok(
-          Json.obj(
-            "campusIds"  -> unique.flatten.map(_.campusId).mkString(","),
-            "duplicates" -> Json.toJson(ambiguous.flatten),
-            "unknown"    -> Json.toJson(unknown.map((lastname, firstname) => s"$lastname,$firstname"))
-          )
-        )
-      }
-    }
-
-  private def lines(text: String): List[String] = text.linesIterator.map(_.trim).filter(_.nonEmpty).toList
-
   def buddies(degree: UUID) =
     PartialSecureBlock(List(StudentRole)).asyncAction { request =>
       request.currentUser.toFuture.flatMap { user =>
         userDao.buddies(degree, Option.unless(user.isAuthorized(None, List(Admin)))(user.id))
       }.rawResult
     }
-
-  def get(id: UUID) = contextFrom(Get).asyncAction(_ => userDao.getSingle(id).jsonResult(id.toString))
 
   def overview() =
     contextFrom(GetAll).asyncAction(_ => userDao.overview().rawResult)

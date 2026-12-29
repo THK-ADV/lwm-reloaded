@@ -65,8 +65,6 @@ final class BlacklistController @Inject() (
         .jsonResult
     }
 
-  def get(id: UUID) = contextFrom(Get).asyncAction(_ => blacklistDao.getSingle(id).jsonResult(id.toString))
-
   def create() =
     contextFrom(Create).asyncAction(
       blacklist(_, UUID.randomUUID).flatMap(blacklistDao.create).map(_.toUniqueEntity).created
@@ -105,7 +103,7 @@ final class BlacklistController @Inject() (
       .map(p => BlacklistDb(p.label, p.date.sqlDate, p.start.sqlTime, p.end.sqlTime, global = true, id = id))
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
-    case Get | GetAll => PartialSecureBlock(List(EmployeeRole))
-    case _            => PartialSecureBlock(List(Admin))
+    case GetAll => PartialSecureBlock(List(EmployeeRole))
+    case _      => PartialSecureBlock(List(Admin))
   }
 }

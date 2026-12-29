@@ -18,7 +18,6 @@ import play.api.mvc.ControllerComponents
 import play.api.mvc.Request
 import security.LWMRole.Admin
 import security.LWMRole.EmployeeRole
-import security.LWMRole.StudentRole
 import security.SecurityActionChain
 import utils.date.DateTimeOps.LocalDateTimeConverter
 
@@ -35,8 +34,6 @@ final class RoomController @Inject() (
 
   def all() = contextFrom(GetAll).asyncAction(_ => roomDao.get().jsonResult)
 
-  def get(id: UUID) = contextFrom(Get).asyncAction(_ => roomDao.getSingle(id).jsonResult(id.toString))
-
   def create() =
     contextFrom(Create).asyncAction(room(_, UUID.randomUUID).flatMap(roomDao.create).map(_.toUniqueEntity).created)
 
@@ -48,7 +45,6 @@ final class RoomController @Inject() (
       .map(p => RoomDb(p.label, p.description, p.capacity, LocalDateTime.now.timestamp, id))
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
-    case Get    => PartialSecureBlock(List(StudentRole, EmployeeRole))
     case GetAll => PartialSecureBlock(List(EmployeeRole))
     case _      => PartialSecureBlock(List(Admin))
   }
