@@ -171,6 +171,12 @@ final class ReportCardAccessSpec extends AccessSpec {
         List(
           send(owner, PUT, batchPath, batch(mate.id, owner.id)),
           send(owner, PUT, s"$root/evaluateExplicit", explicit(owner.id)),
+          send(
+            owner,
+            PUT,
+            s"$root/removeFromGroup",
+            Some(Json.obj("student" -> owner.id, "labwork" -> mine.id, "group" -> team.id))
+          ),
           send(owner, PUT, s"$decision/${owner.id}", Some(Json.obj("passed" -> true))),
           send(owner, DELETE, s"$decision/${owner.id}")
         ).foreach { denied =>
