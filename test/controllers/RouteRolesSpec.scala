@@ -92,8 +92,7 @@ class RouteRolesSpec extends AccessSpec with MockitoSugar {
         |GET /users
         |GET /users/people
         |GET /labworks/:labwork/users/:user/buddies/:buddy
-        |PUT /usersSync/:id
-        |PUT /usersSync""".stripMargin,
+        |PUT /usersSync/:id""".stripMargin,
     employees ->
       """GET /degrees
         |GET /courses

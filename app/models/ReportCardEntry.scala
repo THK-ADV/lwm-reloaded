@@ -1,7 +1,5 @@
 package models
 
-
-
 case class ReportCardSummary(
     campusId: String,
     lastname: String,

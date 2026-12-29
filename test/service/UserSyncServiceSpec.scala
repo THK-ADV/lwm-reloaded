@@ -1,9 +1,7 @@
 package service
 
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.UUID
 
-import scala.concurrent.duration.DurationInt
 import scala.concurrent.ExecutionContext.Implicits.{ global => ec }
 import scala.concurrent.Future
 
@@ -25,7 +23,6 @@ import keycloakapi.KeycloakUser
 import models.Employee
 import models.Lecturer
 import models.Student
-import org.apache.pekko.pattern.after as delayed
 import play.api.libs.ws.WSClient
 
 class UserSyncServiceSpec extends PostgresDbSpec {
@@ -41,25 +38,17 @@ class UserSyncServiceSpec extends PostgresDbSpec {
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
     DBIO.seq(TableQuery[DegreeTable] += degree)
 
-  /** Stands in for Keycloak and records how many users are fetched at the same time. */
   private class FakeKeycloak(respond: String => Future[KeycloakUser])
       extends KeycloakApiService(
         KeycloakApiConfig(KeycloakRealm("", "", ""), "", ""),
         app.injector.instanceOf(classOf[WSClient]),
         ec
       ) {
-    private val running = new AtomicInteger
-    val mostAtOnce      = new AtomicInteger
-
-    override def fetchUser(campusId: String): Future[KeycloakUser] = {
-      mostAtOnce.accumulateAndGet(running.incrementAndGet(), math.max)
-      delayed(20.millis)(respond(campusId))(using app.actorSystem)
-        .andThen(_ => running.decrementAndGet())
-    }
+    override def fetchUser(campusId: String): Future[KeycloakUser] = respond(campusId)
   }
 
   private def syncWith(keycloak: KeycloakApiService) =
-    new UserSyncService(keycloak, userDao, app.injector.instanceOf(classOf[DegreeDao]), ec, materializer)
+    new UserSyncService(keycloak, userDao, app.injector.instanceOf(classOf[DegreeDao]), ec)
 
   "A UserSyncServiceSpec" should {
     "keep unlinked accounts readable but out of login, CampusID selection and Keycloak synchronization" in {
@@ -74,19 +63,13 @@ class UserSyncServiceSpec extends PostgresDbSpec {
       async(authorityDao.currentUser("???"))(_ shouldBe None)
       val incomplete = old.copy(id = UUID.randomUUID, status = StudentStatus)
       runAsyncSequence(TableQuery[UserTable].forceInsert(incomplete))
-      val accounts = userDao.syncAccounts().futureValue
-      accounts shouldBe empty
-      async(sync.fetchAndUpdateUsers(accounts))(_ shouldBe UserSyncService.Summary(0, 0))
-      async(sync.fetchUpdatedUser(old.toUniqueEntity).failed)(_ shouldBe an[IllegalArgumentException])
-      keycloak.mostAtOnce.get shouldBe 0
-
-      val fresh = old.copy(campusId = "new-cid", id = UUID.randomUUID)
-      runAsyncSequence(TableQuery[UserTable].forceInsert(fresh))
-      userDao.syncAccounts().futureValue shouldBe Seq(fresh.id -> fresh.campusId)
+      async(sync.fetchAndUpdateUser(old.toUniqueEntity).failed)(_ shouldBe an[IllegalArgumentException])
     }
 
-    "reject an unconfigured batch before accepting the job" in {
-      async(service.startSync().failed)(_ shouldBe an[IllegalStateException])
+    "reject a sync without a configured service account" in {
+      async(service.fetchAndUpdateUser(Employee("cid", "", "", "", UUID.randomUUID)).failed)(
+        _ shouldBe an[IllegalStateException]
+      )
     }
 
     "update a student by CampusID and keep the original CampusID and UUID" in {
@@ -121,44 +104,18 @@ class UserSyncServiceSpec extends PostgresDbSpec {
       )
     }
 
-    "update all users with few requests at once and continue after a failure" in {
-      val students = (0 until 20).toList.map { i =>
-        UserDb(s"cid$i", "last", "first", "mail", StudentStatus, Some("1"), Some(degree.id))
-      }
-      val keycloak = new FakeKeycloak({
-        case "cid3" => Future.failed(new Throwable("timeout"))
-        case "cid4" => Future.failed(new IllegalArgumentException("no user"))
-        case id     =>
-          Future.successful(
-            KeycloakUser("new first", "new last", "new mail", id, StudentStatus, List("MIB"), Some("2"))
-          )
-      })
-      runAsyncSequence(TableQuery[UserTable] ++= students)
-
-      val users = students.map(s => s.id -> s.campusId)
-      async(syncWith(keycloak).fetchAndUpdateUsers(users))(_ shouldBe UserSyncService.Summary(updated = 18, failed = 2))
-
-      keycloak.mostAtOnce.get should ((be > 1).and(be <= 4))
-      runAsync(TableQuery[UserTable].filter(_.id.inSet(students.map(_.id))).result) { stored =>
-        val (failed, updated) = stored.partition(u => Set("cid3", "cid4").contains(u.campusId))
-        failed.map(_.lastname).toSet shouldBe Set("last")
-        updated.map(u => (u.lastname, u.registrationId.value)).toSet shouldBe Set(("new last", "2"))
-        updated.flatMap(_.enrollment).toSet shouldBe Set(degree.id)
-      }
-    }
-
-    "only preview the changes of a single user" in {
+    "update a single user and return both states" in {
       val employee = UserDb("cid", "last", "first", "mail", EmployeeStatus, None, None)
       val keycloak = new FakeKeycloak(id =>
         Future.successful(KeycloakUser("first", "new last", "mail", id, EmployeeStatus, Nil, None))
       )
       runAsyncSequence(TableQuery[UserTable] += employee)
 
-      async(syncWith(keycloak).fetchUpdatedUser(employee.toUniqueEntity)) { result =>
+      async(syncWith(keycloak).fetchAndUpdateUser(employee.toUniqueEntity)) { result =>
         result.previous shouldBe employee.toUniqueEntity
         result.updated.lastname shouldBe "new last"
       }
-      async(userDao.getSingle(employee.id, atomic = false))(_.value.lastname shouldBe "last")
+      async(userDao.getSingle(employee.id, atomic = false))(_.value.lastname shouldBe "new last")
     }
   }
 }

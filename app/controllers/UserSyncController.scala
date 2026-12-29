@@ -5,6 +5,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
 
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
@@ -27,30 +28,15 @@ class UserSyncController @Inject() (
     with SecureControllerContext
     with ResultOps {
 
+  /** `preview` used to show the change without writing it. Refuse it, a caller must not write by accident. */
   def sync(id: UUID, preview: Boolean) =
     contextFrom(Update).asyncAction { _ =>
-      val user = for {
-        user <- userDao.getSingle(id, atomic = false) if user.isDefined
-        res  <-
-          if (preview) syncService.fetchUpdatedUser(user.get)
-          else syncService.fetchAndUpdateUser(user.get)
-      } yield res
-
-      user.map { user =>
-        Ok(
-          Json.obj(
-            "previous" -> user.previous,
-            "updated"  -> user.updated
-          )
-        )
-      }
-    }
-
-  def syncAll =
-    contextFrom(Update).asyncAction { _ =>
-      syncService.startSync().map { _ =>
-        Ok("sync started")
-      }
+      if (preview) Future.successful(BadRequest(Json.obj("message" -> "preview is not supported")))
+      else
+        for {
+          user <- userDao.getSingle(id, atomic = false) if user.isDefined
+          sync <- syncService.fetchAndUpdateUser(user.get)
+        } yield Ok(Json.obj("previous" -> sync.previous, "updated" -> sync.updated))
     }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {

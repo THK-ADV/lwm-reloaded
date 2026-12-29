@@ -40,8 +40,6 @@ trait UserDao extends AbstractDao[UserTable, UserDb, User] {
 
   def login(profile: KeycloakUser): Future[(User, RawJson)]
 
-  def syncAccounts(): Future[Seq[(UUID, String)]]
-
   def createOrUpdateWithBasicAuthority(user: UserDb, expectedId: Option[UUID] = None): Future[UserDb]
 
   /** Every user with all attributes lwm-ui displays or filters by. `enrollment` is the label of the degree. */
@@ -124,9 +122,6 @@ final class UserDaoImpl @Inject() (
       ) p
     """.as[RawJson].head)
   }
-
-  def syncAccounts(): Future[Seq[(UUID, String)]] =
-    db.run(rows.filter(_.campusId.isDefined).map(u => (u.id, u.campusId.get)).result)
 
   def login(profile: KeycloakUser): Future[(User, RawJson)] =
     makeUserModel(profile).flatMap { user =>

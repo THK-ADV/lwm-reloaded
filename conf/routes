@@ -124,7 +124,6 @@ GET           /courses/:c/users/students                                       c
 GET           /labworks/:labwork/users/:user/buddies/:buddy                    controllers.UserController.buddy(labwork: java.util.UUID, user: java.util.UUID, buddy)
 
 PUT           /usersSync/:id                                                   controllers.UserSyncController.sync(id: java.util.UUID, preview: Boolean ?= false)
-PUT           /usersSync                                                       controllers.UserSyncController.syncAll()
 
 # Annotations restricted
 GET           /courses/:c/reportCardEntries/:id/annotations                    controllers.AnnotationController.fromReportCardEntry(c: java.util.UUID, id: java.util.UUID)

@@ -144,6 +144,7 @@ final class UserAccessSpec extends AccessSpec with MockitoSugar {
       when(keycloak.fetchUser(employee.campusId)).thenReturn(Future.successful(latest))
 
       status(send(employee, PUT, s"/usersSync/${employee.id}")) shouldBe FORBIDDEN
+      status(send(admin, PUT, s"/usersSync/${employee.id}?preview=true")) shouldBe BAD_REQUEST
 
       val result = send(admin, PUT, s"/usersSync/${employee.id}")
       status(result) shouldBe OK

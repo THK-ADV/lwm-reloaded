@@ -11,14 +11,11 @@ import scala.util.Success
 
 import base.PostgresDbSpec
 import database._
-import models.ReportCardEntryDescription
 import models.ReportCardSummary
 import play.api.libs.json.JsObject
 import play.api.libs.json.Json
 
 class ReportCardEntryDaoSpec extends PostgresDbSpec {
-
-  import scala.util.Random.shuffle
 
   import AbstractDaoSpec._
   import profile.api._
