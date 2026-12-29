@@ -42,22 +42,17 @@ final class ScheduleService(pops: Int, gens: Int, elite: Int) {
       timetable: TimetablePlan,
       groups: Vector[PlannedGroup],
       durations: Vector[Int],
-      rivals: Vector[RivalEntry],
-      populationSize: Option[Int] = None,
-      generations: Option[Int] = None,
-      eliteSize: Option[Int] = None
+      rivals: Vector[RivalEntry]
   ): SchedulePreview = {
     val slots    = TimetableService.appointments(timetable, durations, groups.size)
     val students = groups.flatMap(_.members).distinct
     val numberOf = students.zipWithIndex.toMap
     val teams    = groups.indices.map(i => Team(i, BitSet.fromSpecific(groups(i).members.map(numberOf)))).toVector
-    val size     = populationSize.getOrElse(pops)
-    require(size > 0, "population size must be positive")
 
     val (best, fitness) = Genesis.evolve(
-      Vector.fill(size)(Random.shuffle(teams)),
-      generations.getOrElse(gens),
-      eliteSize.getOrElse(elite)
+      Vector.fill(pops)(Random.shuffle(teams)),
+      gens,
+      elite
     )(evaluator(slots, rivals, numberOf), mutate, crossover)
 
     val planned = best.value

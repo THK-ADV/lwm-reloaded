@@ -6,11 +6,11 @@ import database.BlacklistDb
 
 object BlacklistService {
 
-  import utils.date.DateTimeOps.mapTo
-
-  def blacklistDb(label: String)(date: LocalDate) =
-    BlacklistDb.entireDay(label, date, global = true)
-
+  /** Blocks every day from `start` to `end`, both included. */
   def fromRange(label: String, start: LocalDate, end: LocalDate): List[BlacklistDb] =
-    mapTo(start, end, blacklistDb(label)).toList
+    Iterator
+      .iterate(start)(_.plusDays(1))
+      .takeWhile(!_.isAfter(end))
+      .map(BlacklistDb.entireDay(label, _, global = true))
+      .toList
 }

@@ -20,7 +20,7 @@ object TimetableService {
         val date = timetable.start.plusDays(day - timetable.start.getDayOfWeek.getValue)
         TimetableDateEntry(date, entry.start, entry.end, entry.room, entry.supervisor)
       }
-      .sortBy(toLocalDateTime)
+      .sortBy(e => e.date.atTime(e.start))
     val blocked = timetable.blocked.groupBy(_.start.toLocalDate)
 
     // Repeat the sorted week only as far as the assignments require.

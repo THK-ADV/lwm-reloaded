@@ -101,7 +101,7 @@ object WriteBenchmark {
     }
 
     val directory = sys.env.get("BENCH_BACKUP").fold(Files.createTempDirectory("lwm-backup-bench-"))(Path.of(_))
-    def run()     = service.backup(directory.toFile, shouldOverride = true)
+    def run()     = service.backup(directory.toFile)
     try {
       await(run())
       Thread.sleep(1100) // the folder is named by second

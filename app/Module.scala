@@ -1,51 +1,37 @@
 import javax.inject.Singleton
 
-import org.apache.pekko.actor.ActorRef
 import auth.KeycloakAuthorization
 import auth.KeycloakRealm
 import auth.OAuthAuthorization
-import com.google.inject.name.Names
 import com.google.inject.AbstractModule
+import com.google.inject.Provides
 import dao._
-import di._
 import keycloakapi.KeycloakApiConfig
+import play.api.db.slick.DatabaseConfigProvider
 import play.api.Configuration
 import play.api.Environment
 import security.SecurityActionChain
 import security.SecurityActionChainImpl
 import service._
-import service.actor.ActorScheduler
-import service.actor.BackupServiceActor
-import service.actor.BlacklistApiServiceActor
-import service.actor.SemesterCreationActor
 import service.backup.BackupService
 import service.backup.PSQLBackupService
+import slick.jdbc.PostgresProfile
 import slick.jdbc.PostgresProfile.api._
 
-class Module(environment: Environment, implicit val config: Configuration) extends AbstractModule with ConfigReader {
+class Module extends AbstractModule {
 
   override def configure(): Unit = {
-    super.configure()
-
-    bindDatabase()
     bindDaos()
     bindServices()
-    bindActors()
   }
 
   private def bindSingleton[A](api: Class[A], implementation: Class[? <: A]): Unit =
     bind(api).to(implementation).in(classOf[Singleton])
 
   private def bindServices(): Unit = {
-    bind(classOf[Webservice]).in(classOf[Singleton])
-    bindSingleton(classOf[BlacklistApiService], classOf[BlacklistApiServiceImpl])
+    bind(classOf[DailyTasks]).asEagerSingleton()
     bindSingleton(classOf[OAuthAuthorization], classOf[KeycloakAuthorization])
     bindSingleton(classOf[BackupService], classOf[PSQLBackupService])
-
-    bind(classOf[ScheduleService]).toProvider(classOf[ScheduleServiceProvider])
-    bind(classOf[KeycloakRealm]).toProvider(classOf[KeycloakRealmProvider])
-    bind(classOf[MailerService]).toProvider(classOf[MailerServiceProvider])
-    bind(classOf[KeycloakApiConfig]).toProvider(classOf[KeycloakApiConfigProvider])
 
     bindSingleton(classOf[SecurityActionChain], classOf[SecurityActionChainImpl])
   }
@@ -75,41 +61,26 @@ class Module(environment: Environment, implicit val config: Configuration) exten
     bindSingleton(classOf[AnnotationDao], classOf[AnnotationDaoImpl])
   }
 
-  private def bindActors(): Unit = {
-    bind(classOf[ActorScheduler]).asEagerSingleton()
+  @Provides @Singleton
+  def database(config: DatabaseConfigProvider): Database =
+    // The same backend object at runtime. Its type depends on the path through the config.
+    config.get[PostgresProfile].db.asInstanceOf[Database]
 
-    bind(classOf[ActorRef])
-      .annotatedWith(classOf[BackupServiceActorAnnotation])
-      .toProvider(classOf[BackupServiceActorProvider])
-    bind(classOf[Any])
-      .annotatedWith(Names.named("backupMessage"))
-      .toInstance(BackupServiceActor.BackupRequestAsync)
-    bindConstant()
-      .annotatedWith(Names.named("backupFireTime"))
-      .to(config("lwm.backup.localTime").getOrElse(""))
+  @Provides @Singleton
+  def keycloakRealm(environment: Environment, config: Configuration): KeycloakRealm =
+    KeycloakRealm.from(environment, config)
 
-    bind(classOf[ActorRef])
-      .annotatedWith(classOf[SemesterCreationActorAnnotation])
-      .toProvider(classOf[SemesterCreationActorProvider])
-    bind(classOf[Any])
-      .annotatedWith(Names.named("semesterCreationMessage"))
-      .toInstance(SemesterCreationActor.CreationRequestAsync)
-    bindConstant()
-      .annotatedWith(Names.named("semesterCreationFireTime"))
-      .to(config("lwm.semester.localTime").getOrElse(""))
+  @Provides
+  def keycloakApi(realm: KeycloakRealm, config: Configuration): KeycloakApiConfig =
+    KeycloakApiConfig(
+      realm,
+      config.get[String]("keycloak.clientId"),
+      config.getOptional[String]("keycloak.clientSecret").getOrElse("")
+    )
 
-    bind(classOf[ActorRef])
-      .annotatedWith(classOf[BlacklistApiServiceActorAnnotation])
-      .toProvider(classOf[BlacklistApiServiceActorProvider])
-    bind(classOf[Any])
-      .annotatedWith(Names.named("blacklistDownloadMessage"))
-      .toInstance(BlacklistApiServiceActor.BlacklistDownloadRequestSync)
-    bindConstant()
-      .annotatedWith(Names.named("blacklistDownloadFireTime"))
-      .to(config("lwm.blacklist.localTime").getOrElse(""))
-  }
-
-  private def bindDatabase(): Unit = {
-    bind(classOf[Database]).toProvider(classOf[DatabaseProvider])
+  @Provides @Singleton
+  def scheduleService(config: Configuration): ScheduleService = {
+    def setting(name: String, default: Int) = config.getOptional[Int](s"lwm.schedule.$name").getOrElse(default)
+    new ScheduleService(setting("populations", 20), setting("generations", 100), setting("elites", 10))
   }
 }

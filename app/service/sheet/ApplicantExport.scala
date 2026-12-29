@@ -1,53 +1,28 @@
 package service.sheet
 
-import java.time.format.DateTimeFormatter
-
 import scala.util.Try
 
 import dao.LabworkHeader
 import models.helper.Applicant
 import org.apache.commons.io.output.ByteArrayOutputStream
-import org.apache.poi.ss.usermodel.IndexedColors
+import service.sheet.SheetService._
 
-object ApplicantExport extends DefaultExportTemplate {
+object ApplicantExport {
+
+  private val columns = List(
+    Column("#", Small),
+    Column("CampusID", Medium),
+    Column("Nachname"),
+    Column("Vorname"),
+    Column("Anmeldezeitpunkt")
+  )
 
   def createSheet(applicants: Seq[Applicant], labwork: LabworkHeader): Try[ByteArrayOutputStream] = {
-    val sheet =
-      Sheet(
-        s"Anmeldungen für ${labwork.label}",
-        defaultHeader(labwork.course, labwork.lecturer, labwork.degree),
-        rowHeader(),
-        content(applicants),
-        defaultFooter()
-      )
-    SheetService.createSheet(sheet)(_ => ())
+    val rows = applicants.zipWithIndex.map {
+      case (a, index) =>
+        List((index + 1).toString, a.campusId, a.lastname, a.firstname, a.lastModified.format(DateFormat))
+    }
+    val left = s"${labwork.course}\n${labwork.lecturer}"
+    SheetService.createSheet(Sheet(s"Anmeldungen für ${labwork.label}", left, labwork.degree, columns, rows))()
   }
-
-  private def rowHeader(): RowHeader = {
-    import Fraction._
-
-    RowHeader(
-      List(
-        Row("#")                -> Low,
-        Row("CampusID")         -> Medium,
-        Row("Nachname")         -> AutoFit,
-        Row("Vorname")          -> AutoFit,
-        Row("Anmeldezeitpunkt") -> AutoFit
-      ),
-      IndexedColors.GREY_25_PERCENT,
-      repeating = true
-    )
-  }
-
-  private def content(applicants: Seq[Applicant]): List[List[Row]] =
-    applicants.iterator.zipWithIndex.map {
-      case (applicant, index) =>
-        List(
-          Row((index + 1).toString),
-          Row(applicant.campusId),
-          Row(applicant.lastname),
-          Row(applicant.firstname),
-          Row(applicant.lastModified.format(DateTimeFormatter.ofPattern("dd.MM.yy"))),
-        )
-    }.toList
 }
