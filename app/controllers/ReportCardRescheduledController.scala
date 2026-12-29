@@ -19,7 +19,6 @@ import security.LWMRole.CourseEmployee
 import security.LWMRole.CourseManager
 import security.SecurityActionChain
 import utils.date.DateTimeOps._
-import utils.Ops.OptionOps
 
 @Singleton
 final class ReportCardRescheduledController @Inject() (
@@ -40,11 +39,9 @@ final class ReportCardRescheduledController @Inject() (
         val reschedule =
           ReportCardRescheduledDb(entry, p.date.sqlDate, p.start.sqlTime, p.end.sqlTime, p.room, p.reason)
 
-        ifFound(reportCardEntryDao.count(List(idFilter(entry), courseFilter(course))), entry)((for {
-          _      <- rescheduledDao.create(reschedule)
-          saved  <- rescheduledDao.getSingle(reschedule.id)
-          result <- saved.toFuture
-        } yield result).created)
+        ifFound(reportCardEntryDao.count(List(idFilter(entry), courseFilter(course))), entry)(
+          rescheduledDao.create(reschedule).rawCreated
+        )
       }
     }
 

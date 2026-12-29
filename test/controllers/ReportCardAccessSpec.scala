@@ -55,7 +55,6 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
       Time.valueOf("08:00:00"),
       Time.valueOf("09:00:00"),
       rooms.head.id,
-      Set.empty,
       0
     )
 
@@ -214,7 +213,9 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
         val allowed = send(owner, PUT, batchPath, batch(mate.id))
         status(allowed) shouldBe CREATED
         contentAsJson(allowed).as[Int] shouldBe 1
-        runAsync(types.result)(_ should contain theSameElementsAs List(myType, otherType.copy(bool = Some(false))))
+        runAsync(types.map(t => t.id -> t.bool).result)(
+          _.toMap shouldBe Map(myType.id -> None, otherType.id -> Some(false))
+        )
         status(send(owner, PUT, s"$decision/${mate.id}", Some(Json.obj("passed" -> false)))) shouldBe OK
         status(send(owner, PUT, s"$root/evaluateExplicit", explicit(mate.id))) shouldBe OK
         runAsync(TableQuery[GroupMembershipTable].filter(_.group === team.id).map(_.user).result)(

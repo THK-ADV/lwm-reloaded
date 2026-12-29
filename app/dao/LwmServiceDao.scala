@@ -52,7 +52,6 @@ final class LwmServiceDaoImpl @Inject() (
     val executionContext: ExecutionContext,
     val labworkApplicationDao: LabworkApplicationDao,
     val groupDao: GroupDao,
-    val reportCardEntryDao: ReportCardEntryDao,
     val userDao: UserDao,
     implicit val ctx: ExecutionContext
 ) extends LwmServiceDao {
@@ -178,13 +177,13 @@ final class LwmServiceDaoImpl @Inject() (
         case Some(member) => copy(member)
         case None         =>
           for {
-            started <- reportCardEntryDao.rows.filter(_.labwork === labwork).exists.result
+            started <- TableQuery[ReportCardEntryTable].filter(_.labwork === labwork).exists.result
             _       <- ensure(!started, s"group $group has no member whose report cards could be copied")
           } yield 0
       }
 
   private def cardsOf(labwork: UUID, student: UUID) =
-    reportCardEntryDao.tableQuery.filter(c => c.labwork === labwork && c.user === student)
+    TableQuery[ReportCardEntryTable].filter(c => c.labwork === labwork && c.user === student)
 
   private def copyCards(labwork: UUID, from: UUID, to: UUID): DBIO[Int] = {
     import database.LwmPostgresProfile.api.actionBasedSQLInterpolation

@@ -19,9 +19,8 @@ final class BackupServiceSpec extends PostgresDbSpec {
   import utils.date.DateTimeJsonFormatter._
   import utils.date.DateTimeOps._
 
-  private implicit val cardWrites: Writes[ReportCardEntry] = Json.writes[ReportCardEntry]
-  private implicit val groupWrites: Writes[Group]          = Json.writes[Group]
-  private implicit val slotWrites: Writes[TimetableEntry]  = Json.writes[TimetableEntry]
+  private implicit val groupWrites: Writes[Group]         = Json.writes[Group]
+  private implicit val slotWrites: Writes[TimetableEntry] = Json.writes[TimetableEntry]
 
   private val service    = app.injector.instanceOf(classOf[BackupService])
   private val destFolder = Files.createTempDirectory("lwm-backup-test-").toFile
@@ -34,6 +33,7 @@ final class BackupServiceSpec extends PostgresDbSpec {
   )
   private val courseAuthority = AuthorityDb(employees.head.id, roles.head.id, Some(courses.head.id))
   private val cards           = reportCardEntries.take(1500) // more than the driver fetches at once
+  private val types           = reportCardEntryTypes.filter(t => cards.exists(_.id == t.reportCardEntry))
   private val evaluation      = ReportCardEvaluationDb(
     students.head.id,
     labworks.head.id,
@@ -68,7 +68,7 @@ final class BackupServiceSpec extends PostgresDbSpec {
         s.supervisor.map(u => ScheduleEntrySupervisor(s.id, u))
       ),
       TableQuery[ReportCardEntryTable] ++= cards,
-      TableQuery[ReportCardEntryTypeTable] ++= cards.flatMap(_.entryTypes),
+      TableQuery[ReportCardEntryTypeTable] ++= types,
       TableQuery[ReportCardEvaluationTable] += evaluation
     )
 
@@ -154,9 +154,24 @@ final class BackupServiceSpec extends PostgresDbSpec {
             )
           ),
           "Blacklist.json"       -> json(blacklists.map(_.toUniqueEntity)),
-          "ReportCardEntry.json" -> json(cards.map(_.toUniqueEntity)),
-          "Authority.json"       -> json((courseAuthority :: authorities).map(_.toUniqueEntity)),
-          "ScheduleEntry.json"   -> json(
+          "ReportCardEntry.json" -> json(cards.map { c =>
+            Json.obj(
+              "student"    -> c.student,
+              "labwork"    -> c.labwork,
+              "label"      -> c.label,
+              "date"       -> c.date.toString,
+              "start"      -> c.start.toString,
+              "end"        -> c.end.toString,
+              "room"       -> c.room,
+              "entryTypes" -> types
+                .filter(_.reportCardEntry == c.id)
+                .map(t => ReportCardEntryType(t.entryType, t.bool, t.int, t.id)),
+              "assignmentIndex" -> c.assignmentIndex,
+              "id"              -> c.id
+            )
+          }),
+          "Authority.json"     -> json((courseAuthority :: authorities).map(_.toUniqueEntity)),
+          "ScheduleEntry.json" -> json(
             scheduleEntries.map(s =>
               Json.obj(
                 "labwork"    -> s.labwork,

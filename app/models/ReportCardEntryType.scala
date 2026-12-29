@@ -4,6 +4,7 @@ import java.util.UUID
 
 import play.api.libs.functional.syntax._
 import play.api.libs.json.JsPath
+import play.api.libs.json.Json
 import play.api.libs.json.Reads
 import play.api.libs.json.Writes
 
@@ -18,16 +19,6 @@ case class ReportCardEntryTypeProtocol(entryType: String, bool: Option[Boolean],
 
 object ReportCardEntryType {
 
-  lazy val all = Set(Attendance, Certificate, Bonus, Supplement)
-
-  lazy val Attendance = ReportCardEntryType(AssignmentEntryType.Attendance.entryType)
-
-  lazy val Certificate = ReportCardEntryType(AssignmentEntryType.Certificate.entryType)
-
-  lazy val Bonus = ReportCardEntryType(AssignmentEntryType.Bonus.entryType)
-
-  lazy val Supplement = ReportCardEntryType(AssignmentEntryType.Supplement.entryType)
-
   implicit val writes: Writes[ReportCardEntryType] =
     (JsPath \ "entryType")
       .write[String]
@@ -37,10 +28,5 @@ object ReportCardEntryType {
 }
 
 object ReportCardEntryTypeProtocol {
-
-  implicit val reads: Reads[ReportCardEntryTypeProtocol] =
-    (JsPath \ "entryType")
-      .read[String]
-      .and((JsPath \ "bool").readNullable[Boolean])
-      .and((JsPath \ "int").read[Int])(ReportCardEntryTypeProtocol.apply)
+  implicit val reads: Reads[ReportCardEntryTypeProtocol] = Json.reads[ReportCardEntryTypeProtocol]
 }

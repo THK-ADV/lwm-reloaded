@@ -10,12 +10,12 @@ import dao.helper.JsonSql._
 import dao.helper.NoEntityFound
 import database.LwmPostgresProfile.api._
 import database.ReportCardEvaluationTable
+import models.AssignmentEntryType.Attendance
+import models.AssignmentEntryType.Bonus
 import models.EvaluationRule
 import models.Graduate
 import models.GraduatesLabwork
 import models.RawJson
-import models.ReportCardEntryType.Attendance
-import models.ReportCardEntryType.Bonus
 import play.api.libs.json.Json
 import slick.jdbc.GetResult
 import utils.Ops.ensure

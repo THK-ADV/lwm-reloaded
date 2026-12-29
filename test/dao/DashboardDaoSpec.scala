@@ -85,7 +85,6 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
       localTime(8).sqlTime,
       localTime(9).sqlTime,
       room.id,
-      Set.empty,
       index
     )
 

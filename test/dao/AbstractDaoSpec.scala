@@ -63,9 +63,7 @@ object AbstractDaoSpec {
   def randomGroup = groups(nextInt(maxGroups))
 
   def randomReportCardEntryTypes(reportCardEntry: UUID) =
-    takeSomeOf(ReportCardEntryType.all).map { entryType =>
-      ReportCardEntryTypeDb(reportCardEntry, entryType.entryType)
-    }.toSet
+    takeSomeOf(AssignmentEntryType.all).map(entryType => ReportCardEntryTypeDb(reportCardEntry, entryType.entryType))
 
   final def takeSomeOf[A](traversable: Iterable[A]) =
     if (traversable.isEmpty) traversable
@@ -252,9 +250,6 @@ object AbstractDaoSpec {
         val start = LocalTime.now.plusHours(i)
         val end   = start.plusHours(1)
 
-        val id    = UUID.randomUUID
-        val types = randomReportCardEntryTypes(id)
-
         index += 1
         ReportCardEntryDb(
           student,
@@ -264,9 +259,7 @@ object AbstractDaoSpec {
           start.sqlTime,
           end.sqlTime,
           room,
-          types,
-          index,
-          id = id
+          index
         )
       }
     }.toList
@@ -327,6 +320,8 @@ object AbstractDaoSpec {
 
   lazy val reportCardEntries =
     populateReportCardEntries(maxReportCardEntries, 8)(labworks, students)
+
+  lazy val reportCardEntryTypes = reportCardEntries.flatMap(c => randomReportCardEntryTypes(c.id))
 
   lazy val groups = populateGroups(maxGroups)(
     labworks,

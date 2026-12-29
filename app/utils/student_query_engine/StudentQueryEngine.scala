@@ -5,7 +5,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import dao.LabworkApplicationDao
-import dao.ReportCardEntryDao
 import dao.UserDao
 import database.ReportCardEntryTable
 import database.ReportCardEntryTypeTable
@@ -13,10 +12,7 @@ import database.UserTable
 import slick.jdbc.PostgresProfile.api._
 
 @Singleton
-final class StudentQueryEngine @Inject() (
-    val labworkApplicationDao: LabworkApplicationDao,
-    val reportCardEntryDao: ReportCardEntryDao
-) {
+final class StudentQueryEngine @Inject() (val labworkApplicationDao: LabworkApplicationDao) {
 
   import Expression._
 
@@ -97,7 +93,7 @@ final class StudentQueryEngine @Inject() (
         case (acc, Context.Labwork(id))  => table => acc(table) && table.labwork === id
       }
 
-      val q = reportCardEntryDao.rows
+      val q = TableQuery[ReportCardEntryTable]
         .filter(t => inContext(t) && t.label === label)
         .joinLeft(TableQuery[ReportCardEntryTypeTable])
         .on(_.id === _.reportCardEntry)

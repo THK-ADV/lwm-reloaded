@@ -36,8 +36,8 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       TableQuery[AnnotationTable].delete,
       TableQuery[ReportCardRescheduledTable].delete,
       TableQuery[ReportCardEvaluationTable].delete,
-      dao.entryTypeQuery.delete,
-      dao.tableQuery.delete,
+      ReportCards.types.delete,
+      ReportCards.cards.delete,
       TableQuery[ScheduleEntryTable].delete,
       TableQuery[GroupMembershipTable].delete,
       TableQuery[GroupTable].delete,
@@ -59,7 +59,6 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       localTime(hour).sqlTime,
       localTime(hour + 1).sqlTime,
       rooms.head.id,
-      Set.empty,
       index
     )
 
@@ -75,10 +74,10 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
     )
 
   private def insertCards(cards: ReportCardEntryDb*)(types: ReportCardEntryTypeDb*) =
-    runAsyncSequence(dao.tableQuery.forceInsertAll(cards), dao.entryTypeQuery.forceInsertAll(types))
+    runAsyncSequence(ReportCards.cards.forceInsertAll(cards), ReportCards.types.forceInsertAll(types))
 
   private def validCards =
-    dao.get(List(_.labwork === lab.id))
+    db.run(ReportCards.of(lab.id))
 
   /** Two groups with two appointments each. They are not inserted in chronological order. */
   private def schedule(assignments: Int) = {
@@ -125,7 +124,6 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
           slot.start,
           slot.end,
           slot.room,
-          Set.empty,
           index
         )
 
@@ -167,10 +165,10 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
 
       runAsyncSequence(
         TableQuery[LabworkTable].forceInsertAll(List(sibling, foreign)),
-        dao.tableQuery.forceInsertAll(
+        ReportCards.cards.forceInsertAll(
           List(ordinary, second, movedOut, movedIn, stranger, sameSlot, foreignMove)
         ),
-        dao.entryTypeQuery.forceInsert(entryType),
+        ReportCards.types.forceInsert(entryType),
         // The latest move decides: the last card was first moved away and then into this slot.
         TableQuery[ReportCardRescheduledTable].forceInsertAll(
           List(
@@ -421,7 +419,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
 
       async(dao.createFromSchedule(lab.course, lab.id))(_ shouldBe 3)
       async(validCards) { cards =>
-        cards.map(c => (c.student, c.assignmentIndex, c.label, c.date, c.start, c.end, c.room)) should
+        cards.map(_._1).map(c => (c.student, c.assignmentIndex, c.label, c.date, c.start, c.end, c.room)) should
           contain theSameElementsAs (for {
             (student, hour) <- students.take(3).map(_.id).zip(List(8, 8, 10))
             (index, offset) <- List(0 -> 0, 1 -> 7)
@@ -429,12 +427,14 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
             student,
             index,
             s"Aufgabe ${index + 1}",
-            day.plusDays(offset),
-            localTime(hour),
-            localTime(hour + 1),
+            day.plusDays(offset).sqlDate,
+            localTime(hour).sqlTime,
+            localTime(hour + 1).sqlTime,
             rooms.head.id
           ))
-        cards.map(c => c.assignmentIndex -> c.entryTypes.map(t => (t.entryType, t.bool, t.int))).toSet shouldBe Set(
+        cards
+          .map((c, types) => c.assignmentIndex -> types.map(t => (t.entryType, t.bool, t.int)).toSet)
+          .toSet shouldBe Set(
           0 -> Set(("Testat", None, 0)),
           1 -> Set(("Testat", None, 0), ("Bonus", None, 0))
         )
@@ -480,15 +480,17 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       async(dao.extend(otherCourse, lab.id, descriptions).failed)(_.getMessage should include("no entity found"))
       async(dao.extend(lab.course, lab.id, descriptions))(_ shouldBe 4)
       async(validCards) { cards =>
-        val added = cards.filter(_.room == rooms(1).id)
-        added.map(c => (c.student, c.assignmentIndex, c.label, c.entryTypes.map(_.entryType))) should
+        val added = cards.filter(_._1.room == rooms(1).id)
+        added.map((c, types) => (c.student, c.assignmentIndex, c.label, types.map(_.entryType).toSet)) should
           contain theSameElementsAs Seq(
             (students.head.id, 2, "Nachtestat", Set("Testat", "Bonus")),
             (students.head.id, 3, "Gespräch", Set.empty),
             (students(1).id, 1, "Nachtestat", Set("Testat", "Bonus")),
             (students(1).id, 2, "Gespräch", Set.empty)
           )
-        added.map(c => (c.date, c.start, c.end)).toSet shouldBe Set((day, localTime(14, 15), localTime(15, 45)))
+        added.map(_._1).map(c => (c.date, c.start, c.end)).toSet shouldBe Set(
+          (day.sqlDate, localTime(14, 15).sqlTime, localTime(15, 45).sqlTime)
+        )
       }
     }
 
@@ -503,12 +505,11 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
         randomLocalDate.sqlDate,
         randomLocalTime.sqlTime,
         randomLocalTime.sqlTime,
-        randomRoom.id,
-        Set.empty
+        randomRoom.id
       )
       val labwork = labs(2).id
 
-      async(dao.createMany(entries))(_ => ())
+      insertCards(entries*)()
       async(dao.attendeeEmailAddressesOf(labwork)) { emails =>
         val s = entries.filter(_.labwork == labwork).map(_.student)
         emails should contain theSameElementsAs students.filter(u => s.contains(u.id)).map(_.email)
@@ -529,8 +530,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
             randomLocalDate.sqlDate,
             randomLocalTime.sqlTime,
             randomLocalTime.sqlTime,
-            randomRoom.id,
-            Set.empty
+            randomRoom.id
           )
 
         students
@@ -542,7 +542,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
 
       val reportCards = cards(studs)
 
-      async(dao.createMany(reportCards))(_ => ())
+      insertCards(reportCards*)()
       async(dao.numberOfStudents(ls.head.course, ls.head.id))(_ shouldBe 20)
       async(dao.numberOfStudents(ls(1).course, ls(1).id))(_ shouldBe 20)
     }

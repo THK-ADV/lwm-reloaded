@@ -29,8 +29,6 @@ object TableFilter {
 
   def roomFilter[T <: RoomIdTable](room: UUID): T => Rep[Boolean] = _.room === room
 
-  def entryTypeFilter[T <: EntryTypeTable](entryType: String): T => Rep[Boolean] = _.entryType === entryType
-
   def reportCardEntryFilter[T <: ReportCardEntryIdTable](reportCardEntry: UUID): T => Rep[Boolean] =
     _.reportCardEntry === reportCardEntry
 

@@ -160,7 +160,6 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
 
     "protect assignments and reset the confirmed plan with all card details in one transaction" in {
       val assignment = AssignmentEntryDb(lab.id, 0, "Testat", 1)
-      val cards      = app.injector.instanceOf(classOf[ReportCardEntryDao])
       val card       = ReportCardEntryDb(
         students.head.id,
         lab.id,
@@ -169,7 +168,6 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
         one.start.sqlTime,
         one.end.sqlTime,
         one.room,
-        Set.empty,
         0
       )
       val publication = TableQuery[LabworkTable].filter(_.id === lab.id).map(_.published)
@@ -179,8 +177,8 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       failing(locked)(assignmentDao.removeFrom(course.id, assignment.id))
       val untouched = card.copy(labwork = sibling.id, id = UUID.randomUUID)
       runAsyncSequence(
-        cards.tableQuery ++= List(card, untouched),
-        cards.entryTypeQuery += ReportCardEntryTypeDb(card.id, "Testat"),
+        ReportCards.cards ++= List(card, untouched),
+        ReportCards.types += ReportCardEntryTypeDb(card.id, "Testat"),
         TableQuery[AnnotationTable] += AnnotationDb(card.id, lecturer.id, "note"),
         TableQuery[ReportCardRescheduledTable] += ReportCardRescheduledDb(
           card.id,
@@ -200,15 +198,15 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       }
       runAsync(publication.result.head)(_ shouldBe true)
       unknown(scheduleDao.deleteSchedule(otherCourse.id, lab.id, true))
-      runAsync(cards.tableQuery.length.result)(_ shouldBe 2)
+      runAsync(ReportCards.cards.length.result)(_ shouldBe 2)
       async(scheduleDao.deleteSchedule(course.id, lab.id, true))(_ shouldBe 2)
       runAsync(publication.result.head)(_ shouldBe false)
-      runAsync(cards.tableQuery.map(_.id).result)(_ shouldBe Seq(untouched.id))
-      runAsync(cards.entryTypeQuery.length.result)(_ shouldBe 0)
+      runAsync(ReportCards.cards.map(_.id).result)(_ shouldBe Seq(untouched.id))
+      runAsync(ReportCards.types.length.result)(_ shouldBe 0)
       runAsync(TableQuery[AnnotationTable].length.result)(_ shouldBe 0)
       runAsync(TableQuery[ReportCardRescheduledTable].length.result)(_ shouldBe 0)
       runAsync(TableQuery[AssignmentEntryTable].length.result)(_ shouldBe 1)
-      runAsyncSequence(cards.tableQuery += card)
+      runAsyncSequence(ReportCards.cards += card)
       failing(locked)(assignmentDao.removeFrom(course.id, assignment.id))
       val protocol = AssignmentEntryProtocol(lab.id, "new", Set.empty, 1)
       failing(locked)(assignmentDao.createIn(course.id, protocol))

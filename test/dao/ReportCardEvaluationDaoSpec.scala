@@ -7,11 +7,11 @@ import java.util.UUID
 
 import base.PostgresDbSpec
 import database._
+import models.AssignmentEntryType._
 import models.EvaluationRule
 import models.Graduate
 import models.GraduatesLabwork
 import models.RawJson
-import models.ReportCardEntryType._
 import play.api.libs.json.JsObject
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
@@ -67,7 +67,6 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
           Time.valueOf("08:00:00"),
           Time.valueOf("09:00:00"),
           rooms.head.id,
-          Set.empty,
           index
         ) -> marks
     }

@@ -82,14 +82,7 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
                       select count(*) from "ANNOTATIONS" a
                       where a."REPORT_CARD_ENTRY" = e."ID"
                     ),
-                    'reschedules', (
-                      select coalesce(json_agg(json_build_object(
-                        'id', m."ID", #${slot("m")}, 'room', #${roomLabel("mr")}, 'reason', m."REASON",
-                        'lastModified', #${lastModified("m")}
-                      ) order by m."LAST_MODIFIED"), '[]')
-                      from "REPORT_CARD_RESCHEDULED" m join "ROOMS" mr on mr."ID" = m."ROOM"
-                      where m."REPORT_CARD_ENTRY" = e."ID"
-                    )
+                    'reschedules', #${ReportCardRescheduledDao.moves("e")}
                   ) order by e."ASSIGNMENT_INDEX")
                   from "REPORT_CARD_ENTRY" e join "ROOMS" r on r."ID" = e."ROOM"
                   where e."STUDENT" = st."ID" and e."LABWORK" = l."ID"
