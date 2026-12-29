@@ -90,39 +90,38 @@ final class LabworkApplicationController @Inject() (
 
   // Course members
 
-  def allFrom(course: String, labwork: UUID) =
+  def allFrom(course: UUID, labwork: UUID) =
     restrictedContext(course)(GetAll).asyncAction { _ =>
-      applicationDao.ofLabwork(UUID.fromString(course), labwork).rawResult
+      applicationDao.ofLabwork(course, labwork).rawResult
     }
 
-  def countFrom(course: String, labwork: UUID) =
+  def countFrom(course: UUID, labwork: UUID) =
     restrictedContext(course)(GetAll).asyncAction { _ =>
-      applicationDao.count(List(labworkFilter(labwork), courseFilter(UUID.fromString(course)))).jsonResult
+      applicationDao.count(List(labworkFilter(labwork), courseFilter(course))).jsonResult
     }
 
-  def createFrom(course: String) =
+  def createFrom(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       application(request, UUID.randomUUID)
-        .flatMap(applicationDao.submit(_, Some(UUID.fromString(course))))
+        .flatMap(applicationDao.submit(_, Some(course)))
         .rawCreated
     }
 
-  def updateFrom(course: String, id: UUID) =
+  def updateFrom(course: UUID, id: UUID) =
     restrictedContext(course)(Update).asyncAction { request =>
-      application(request, id).flatMap(applicationDao.revise(_, Some(UUID.fromString(course)))).rawResult
+      application(request, id).flatMap(applicationDao.revise(_, Some(course))).rawResult
     }
 
-  def deleteFrom(course: String, id: UUID) =
+  def deleteFrom(course: UUID, id: UUID) =
     restrictedContext(course)(Delete).asyncAction { _ =>
-      val courseId = UUID.fromString(course)
-      withdraw(id, courseFilter(courseId), Some(courseId)).rawResult
+      withdraw(id, courseFilter(course), Some(course)).rawResult
     }
 
-  def renderApplicantSheet(course: String, labwork: UUID) =
+  def renderApplicantSheet(course: UUID, labwork: UUID) =
     restrictedContext(course)(Get).asyncAction { _ =>
       applicationDao
         .transaction(for {
-          header     <- LabworkScope.header(UUID.fromString(course), labwork)
+          header     <- LabworkScope.header(course, labwork)
           applicants <- applicationDao.applicants(labwork)
           _          <- ensure(applicants.nonEmpty, "no applications found")
         } yield ApplicantExport.createSheet(applicants, header))
@@ -151,7 +150,7 @@ final class LabworkApplicationController @Inject() (
     case Create | Update | Delete => PartialSecureBlock(List(StudentRole))
   }
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case GetAll                         => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
     case Get | Create | Update | Delete => SecureBlock(restrictionId, List(CourseManager))
   }

@@ -1,5 +1,6 @@
 package controllers
 
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -47,6 +48,6 @@ final class DashboardController @Inject() (
     case _   => PartialSecureBlock(List(God))
   }
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] =
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] =
     forbiddenAction()
 }

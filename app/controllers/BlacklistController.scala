@@ -47,20 +47,20 @@ final class BlacklistController @Inject() (
 
   protected implicit override val reads: Reads[BlacklistProtocol] = BlacklistProtocol.reads
 
-  def createFor(year: String) =
+  def createFor(year: Int) =
     contextFrom(Create).asyncAction { implicit request =>
       import utils.Ops.unwrapTrys
 
       (for {
-        blacklists     <- fetch(year)
+        blacklists     <- blacklistService.fetchLegalHolidays(year)
         partialCreated <- abstractDao.createManyPartial(blacklists)
         (succeeded, failed) = unwrapTrys(partialCreated)
       } yield (blacklists.map(_.toUniqueEntity), succeeded.map(_.toUniqueEntity), failed)).jsonResult
     }
 
-  def preview(year: String) =
+  def preview(year: Int) =
     contextFrom(Create).asyncAction { _ =>
-      fetch(year).map(_.map(_.toUniqueEntity)).jsonResult
+      blacklistService.fetchLegalHolidays(year).map(_.map(_.toUniqueEntity)).jsonResult
     }
 
   def createFromRange() =
@@ -75,12 +75,6 @@ final class BlacklistController @Inject() (
         created <- abstractDao.createMany(blacklists)
       } yield created.map(_.toUniqueEntity)).jsonResult
     }
-
-  private def fetch(year: String) =
-    for {
-      year       <- Future.fromTry(Try(year.toInt))
-      blacklists <- blacklistService.fetchLegalHolidays(year)
-    } yield blacklists
 
   protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] = {
     import BlacklistController._
@@ -110,6 +104,6 @@ final class BlacklistController @Inject() (
     case _            => PartialSecureBlock(List(Admin))
   }
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] =
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] =
     forbiddenAction()
 }

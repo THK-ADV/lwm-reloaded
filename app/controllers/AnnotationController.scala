@@ -81,57 +81,50 @@ class AnnotationController @Inject() (
       id = existingId.getOrElse(UUID.randomUUID)
     )
 
-  protected override def restrictedContext(restrictionId: String) = {
+  protected override def restrictedContext(restrictionId: UUID) = {
     case _ => SecureBlock(restrictionId, List(CourseAssistant, CourseEmployee, CourseManager))
   }
 
   protected override def contextFrom = forbiddenAction()
 
-  def fromReportCardEntry(course: String, reportCardEntry: String) =
+  def fromReportCardEntry(course: UUID, reportCardEntry: UUID) =
     restrictedContext(course)(GetAll).asyncAction { _ =>
-      (for {
-        courseId    <- course.uuidF
-        entryId     <- reportCardEntry.uuidF
-        annotations <- abstractDao.ofReportCardEntry(courseId, entryId)
-      } yield annotations).rawResult(reportCardEntry)
+      abstractDao.ofReportCardEntry(course, reportCardEntry).rawResult(reportCardEntry.toString)
     }
 
-  def createFrom(course: String) =
+  def createFrom(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       for {
-        courseId <- course.uuidF
         protocol <- Future.fromTry(parseJson(request)(using reads))
         result   <-
           if (request.currentUser.exists(_.id == protocol.author)) {
             val entry   = protocol.reportCardEntry
-            val entries = reportCardEntryDao.count(List(idFilter(entry), courseFilter(courseId)))
+            val entries = reportCardEntryDao.count(List(idFilter(entry), courseFilter(course)))
             ifFound(entries, entry)(create(NonSecureBlock)(request))
           } else Future.successful(Forbidden(Json.obj("message" -> "the author must be the current user")))
       } yield result
     }
 
-  def updateFrom(course: String, id: String) =
+  def updateFrom(course: UUID, id: UUID) =
     restrictedContext(course)(Update).asyncAction { request =>
       ifInCourse(course, id, request.currentUser)(update(id, NonSecureBlock)(request))
     }
 
-  def deleteFrom(course: String, id: String) =
+  def deleteFrom(course: UUID, id: UUID) =
     restrictedContext(course)(Delete).asyncAction { request =>
       ifInCourse(course, id, request.currentUser)(delete(id, NonSecureBlock)(request))
     }
 
-  private def ifInCourse(course: String, id: String, current: Option[CurrentUser])(result: => Future[Result]) =
+  private def ifInCourse(course: UUID, id: UUID, current: Option[CurrentUser])(result: => Future[Result]) =
     for {
-      courseId     <- course.uuidF
-      annotationId <- id.uuidF
-      user         <- current.toFuture
+      user <- current.toFuture
       annotations = abstractDao.count(
         List[TableFilterPredicate](
-          _.id === annotationId,
-          _.reportCardEntryFk.filter(_.memberOfCourse(courseId)).exists,
+          _.id === id,
+          _.reportCardEntryFk.filter(_.memberOfCourse(course)).exists,
           a => a.user === user.id || user.isAuthorized(None, List(Admin))
         )
       )
-      result <- ifFound(annotations, annotationId)(result)
+      result <- ifFound(annotations, id)(result)
     } yield result
 }

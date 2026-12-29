@@ -54,17 +54,16 @@ final class ReportCardRescheduledController @Inject() (
       id = existingId.getOrElse(UUID.randomUUID)
     )
 
-  def createFrom(course: String) =
+  def createFrom(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       for {
-        courseId <- course.uuidF
-        entry    <- Future.fromTry(parseJson(request)).map(_.reportCardEntry)
-        entries = reportCardEntryDao.count(List(idFilter(entry), courseFilter(courseId)))
+        entry <- Future.fromTry(parseJson(request)).map(_.reportCardEntry)
+        entries = reportCardEntryDao.count(List(idFilter(entry), courseFilter(course)))
         result <- ifFound(entries, entry)(create(NonSecureBlock)(request))
       } yield result
     }
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case _ => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
   }
 

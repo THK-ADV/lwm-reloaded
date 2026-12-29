@@ -36,34 +36,34 @@ final class TimetableController @Inject() (
     with ResultOps
     with JsonParser {
 
-  def getFrom(course: String, labwork: UUID) =
+  def getFrom(course: UUID, labwork: UUID) =
     restrictedContext(course)(Get).asyncAction { _ =>
-      timetableDao.ofLabwork(UUID.fromString(course), labwork).rawResult
+      timetableDao.ofLabwork(course, labwork).rawResult
     }
 
-  def createFrom(course: String) =
+  def createFrom(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
-      timetable(request, UUID.randomUUID).flatMap(timetableDao.createIn(UUID.fromString(course), _)).rawCreated
+      timetable(request, UUID.randomUUID).flatMap(timetableDao.createIn(course, _)).rawCreated
     }
 
-  def updateFrom(course: String, id: UUID) =
+  def updateFrom(course: UUID, id: UUID) =
     restrictedContext(course)(Update).asyncAction { request =>
-      timetable(request, id).flatMap(timetableDao.updateIn(UUID.fromString(course), _)).rawResult
+      timetable(request, id).flatMap(timetableDao.updateIn(course, _)).rawResult
     }
 
-  def removeBlacklistFrom(course: String, id: UUID, blacklist: UUID) =
+  def removeBlacklistFrom(course: UUID, id: UUID, blacklist: UUID) =
     restrictedContext(course)(Delete).asyncAction { _ =>
-      timetableDao.removeBlacklist(UUID.fromString(course), id, blacklist).rawResult
+      timetableDao.removeBlacklist(course, id, blacklist).rawResult
     }
 
-  def addBlacklistTo(course: String, id: UUID) =
+  def addBlacklistTo(course: UUID, id: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
-      blacklist(request, UUID.randomUUID).flatMap(timetableDao.addBlacklist(UUID.fromString(course), id, _)).rawCreated
+      blacklist(request, UUID.randomUUID).flatMap(timetableDao.addBlacklist(course, id, _)).rawCreated
     }
 
-  def updateBlacklistIn(course: String, id: UUID, blacklist: UUID) =
+  def updateBlacklistIn(course: UUID, id: UUID, blacklist: UUID) =
     restrictedContext(course)(Update).asyncAction { request =>
-      this.blacklist(request, blacklist).flatMap(timetableDao.updateBlacklist(UUID.fromString(course), id, _)).rawResult
+      this.blacklist(request, blacklist).flatMap(timetableDao.updateBlacklist(course, id, _)).rawResult
     }
 
   private def blacklist(request: Request[AnyContent], id: UUID): Future[BlacklistDb] =
@@ -78,7 +78,7 @@ final class TimetableController @Inject() (
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = forbiddenAction()
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Get                      => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
     case Create | Update | Delete => SecureBlock(restrictionId, List(CourseManager))
   }

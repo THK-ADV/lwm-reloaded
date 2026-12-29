@@ -56,7 +56,7 @@ final class DegreeController @Inject() (
       existingId.getOrElse(UUID.randomUUID)
     )
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] =
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] =
     forbiddenAction()
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {

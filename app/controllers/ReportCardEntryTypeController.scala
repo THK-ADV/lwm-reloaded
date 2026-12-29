@@ -49,7 +49,7 @@ class ReportCardEntryTypeController @Inject() (
   private val batchReads: Reads[BatchUpdateRequest] = Json.reads[BatchUpdateRequest]
 
   def updateFrom(course: UUID, id: UUID) =
-    restrictedContext(course.toString)(Update).asyncAction(log { request =>
+    restrictedContext(course)(Update).asyncAction(log { request =>
       for {
         protocol <- Future.fromTry(parseJson[ReportCardEntryTypeProtocol](request))
         grader   <- request.currentUser.toFuture
@@ -60,7 +60,7 @@ class ReportCardEntryTypeController @Inject() (
     })
 
   def batchUpdate(course: UUID, labwork: UUID) =
-    restrictedContext(course.toString)(Update).asyncAction { request =>
+    restrictedContext(course)(Update).asyncAction { request =>
       for {
         p <- Future.fromTry(parseJson(request)(using batchReads))
         _ <-
@@ -76,7 +76,7 @@ class ReportCardEntryTypeController @Inject() (
       } yield result
     }
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Update => SecureBlock(restrictionId, List(CourseManager, CourseEmployee, CourseAssistant))
   }
 

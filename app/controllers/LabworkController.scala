@@ -35,12 +35,12 @@ final class LabworkController @Inject() (
   protected implicit override val reads: Reads[LabworkProtocol] = LabworkProtocol.reads
 
   def createFrom(course: UUID) =
-    restrictedContext(course.toString)(Create).asyncAction(log { request =>
+    restrictedContext(course)(Create).asyncAction(log { request =>
       save(course, None, abstractDao.create)(request).rawCreated
     })
 
   def updateFrom(course: UUID, id: UUID) =
-    restrictedContext(course.toString)(Update).asyncAction(log { request =>
+    restrictedContext(course)(Update).asyncAction(log { request =>
       save(course, Some(id), abstractDao.update)(request).rawResult
     })
 
@@ -56,7 +56,7 @@ final class LabworkController @Inject() (
     } yield json
 
   def allFrom(course: UUID, semester: Option[UUID]) =
-    restrictedContext(course.toString)(GetAll).asyncAction { request =>
+    restrictedContext(course)(GetAll).asyncAction { request =>
       // Assistants see the labworks, but not how many students applied.
       val withApplications =
         request.currentUser.exists(_.isAuthorized(Some(course), List(CourseManager, CourseEmployee)))
@@ -64,7 +64,7 @@ final class LabworkController @Inject() (
     }
 
   def getFrom(course: UUID, id: UUID) =
-    restrictedContext(course.toString)(Get).asyncAction { _ =>
+    restrictedContext(course)(Get).asyncAction { _ =>
       abstractDao.details(course, id).rawResult(id.toString)
     }
 
@@ -87,7 +87,7 @@ final class LabworkController @Inject() (
     case _ => PartialSecureBlock(List(God))
   }
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Create | Update => SecureBlock(restrictionId, List(CourseManager))
     case GetAll | Get    => SecureBlock(restrictionId, List(CourseAssistant, CourseManager, CourseEmployee))
   }

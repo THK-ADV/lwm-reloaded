@@ -41,10 +41,10 @@ final class ReportCardEvaluationController @Inject() (
     with FileStreamResult {
 
   def rules(course: UUID, semester: UUID) =
-    restrictedContext(course.toString)(Get).asyncAction(_ => evaluationDao.rules(course, semester).rawResult)
+    restrictedContext(course)(Get).asyncAction(_ => evaluationDao.rules(course, semester).rawResult)
 
   def updateRules(course: UUID) =
-    restrictedContext(course.toString)(Update).asyncAction { request =>
+    restrictedContext(course)(Update).asyncAction { request =>
       Future
         .fromTry(parseJson[SharedRules](request))
         .flatMap(shared => evaluationDao.updateRules(course, shared.labworks, shared.rules))
@@ -52,21 +52,21 @@ final class ReportCardEvaluationController @Inject() (
     }
 
   def preview(course: UUID) =
-    restrictedContext(course.toString)(Get).asyncAction { request =>
+    restrictedContext(course)(Get).asyncAction { request =>
       withEvaluator(request)((shared, evaluator) =>
         evaluationDao.preview(course, shared.labworks, shared.rules, evaluator)
       )
     }
 
   def createFrom(course: UUID, overwrite: Boolean) =
-    restrictedContext(course.toString)(Create).asyncAction { request =>
+    restrictedContext(course)(Create).asyncAction { request =>
       withEvaluator(request)((shared, evaluator) =>
         evaluationDao.evaluate(course, shared.labworks, shared.rules, overwrite, evaluator)
       )
     }
 
   def allFrom(course: UUID, labwork: UUID) =
-    restrictedContext(course.toString)(GetAll).asyncAction(_ => evaluationDao.results(course, labwork).rawResult)
+    restrictedContext(course)(GetAll).asyncAction(_ => evaluationDao.results(course, labwork).rawResult)
 
   def decide(course: UUID, labwork: UUID, student: UUID) =
     decision(course, student) { request =>
@@ -81,7 +81,7 @@ final class ReportCardEvaluationController @Inject() (
     decision(course, student)(_ => evaluationDao.withdraw(course, labwork, student))
 
   def renderEvaluationSheet(course: UUID, labwork: UUID) =
-    restrictedContext(course.toString)(Create).asyncAction { request =>
+    restrictedContext(course)(Create).asyncAction { request =>
       for {
         rows <- whenNonEmpty(evaluationDao.graduates(course, labwork))(() => "no graduates found")
         token = request.userToken if token.isDefined
@@ -104,11 +104,11 @@ final class ReportCardEvaluationController @Inject() (
 
   /** Nobody decides on their own result. */
   private def decision(course: UUID, student: UUID)(f: Request[AnyContent] => Future[RawJson]) =
-    restrictedContext(course.toString)(Update).asyncAction { request =>
+    restrictedContext(course)(Update).asyncAction { request =>
       if (request.currentUser.exists(_.id != student)) f(request).rawResult else Future.successful(Forbidden)
     }
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case GetAll => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
     case _      => SecureBlock(restrictionId, List(CourseManager))
   }

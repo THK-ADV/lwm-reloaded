@@ -42,10 +42,10 @@ final class AuthorityController @Inject() (
     }
 
   def allFrom(course: UUID) =
-    restrictedContext(course.toString)(GetAll).asyncAction(_ => authorityDao.ofCourse(course).rawResult)
+    restrictedContext(course)(GetAll).asyncAction(_ => authorityDao.ofCourse(course).rawResult)
 
   def createFrom(course: UUID) =
-    restrictedContext(course.toString)(Create).asyncAction(log { request =>
+    restrictedContext(course)(Create).asyncAction(log { request =>
       (for {
         protocol <- Future.fromTry(parseJson[AuthorityProtocol](request))
         created  <- authorityDao.createInCourse(course, protocol.user, protocol.role)
@@ -53,11 +53,11 @@ final class AuthorityController @Inject() (
     })
 
   def deleteFrom(course: UUID, id: UUID) =
-    restrictedContext(course.toString)(Delete).asyncAction(log { _ =>
+    restrictedContext(course)(Delete).asyncAction(log { _ =>
       authorityDao.deleteFromCourse(course, id).map(_.toUniqueEntity).jsonResult
     })
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case GetAll          => SecureBlock(restrictionId, List(CourseAssistant, CourseEmployee, CourseManager))
     case Create | Delete => SecureBlock(restrictionId, List(CourseManager))
     case _               => PartialSecureBlock(List(God))

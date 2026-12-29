@@ -708,7 +708,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       .zip(labworks)
       .zipWithIndex
       .flatMap {
-        case ((ss, l), i) =>
+        case ((ss, l), _) =>
           ss.map(s => GroupDb(UUID.randomUUID.toString, l.id, s.map(_.id).toSet))
       }
   }

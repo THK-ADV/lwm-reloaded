@@ -63,14 +63,9 @@ abstract class AbstractQueryController[T <: Table[
     Future.fromTry(filters).flatMap(f(_, defaults))
   }
 
-  def get(id: String, secureContext: SecureContext = contextFrom(Get)) =
+  def get(id: UUID, secureContext: SecureContext = contextFrom(Get)) =
     secureContext.asyncAction { implicit request =>
-      val atomic = isAtomic(default = true)
-
-      (for {
-        uuid  <- id.uuidF
-        model <- abstractDao.getSingle(uuid, atomic)
-      } yield model).jsonResult(id)
+      abstractDao.getSingle(id, isAtomic(default = true)).jsonResult(id.toString)
     }
 
   /**
@@ -85,8 +80,6 @@ abstract class AbstractQueryController[T <: Table[
     import dao.helper.TableFilter._
 
     def uuid: Try[UUID] = Try(UUID.fromString(string))
-
-    def uuidF: Future[UUID] = Future.fromTry(string.uuid)
 
     def boolean: Try[Boolean] = Try(string.toBoolean)
 

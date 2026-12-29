@@ -17,7 +17,7 @@ trait SecureControllerContext {
     case _ => PartialSecureBlock(List(LWMRole.God))
   }
 
-  protected def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext]
+  protected def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext]
 
   protected def contextFrom: PartialFunction[Rule, SecureContext]
 
@@ -39,13 +39,13 @@ trait SecureControllerContext {
 
     def apply[A](restricted: (Option[UUID], List[LWMRole]) => Action[A], simple: => Action[A]) =
       this match {
-        case SecureBlock(id, roles)    => restricted(Some(UUID.fromString(id)), roles)
+        case SecureBlock(id, roles)    => restricted(Some(id), roles)
         case PartialSecureBlock(roles) => restricted(None, roles)
         case NonSecureBlock            => simple()
       }
   }
 
-  case class SecureBlock(restrictionRef: String, roles: List[CourseRelatedRole]) extends SecureContext
+  case class SecureBlock(restrictionRef: UUID, roles: List[CourseRelatedRole]) extends SecureContext
 
   case class PartialSecureBlock(roles: List[BasicRole]) extends SecureContext
 

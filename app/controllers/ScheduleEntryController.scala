@@ -43,17 +43,17 @@ final class ScheduleEntryController @Inject() (
     with JsonParser
     with GroupingStrategyAttributeFilter {
 
-  def createFrom(course: String) =
+  def createFrom(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       (for {
         plan     <- Future.fromTry(parseJson[SchedulePlan](request))
-        schedule <- scheduleEntryDao.createSchedule(UUID.fromString(course), plan)
+        schedule <- scheduleEntryDao.createSchedule(course, plan)
       } yield schedule).rawCreated
     }
 
-  def preview(course: String, labwork: UUID) =
+  def preview(course: UUID, labwork: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
-      generate(UUID.fromString(course), labwork)(request).jsonResult
+      generate(course, labwork)(request).jsonResult
     }
 
   private def generate(course: UUID, labwork: UUID)(request: Request[AnyContent]): Future[SchedulePreview] = {
@@ -87,24 +87,24 @@ final class ScheduleEntryController @Inject() (
     )
   }
 
-  def allFromLabwork(course: String, labwork: UUID) =
+  def allFromLabwork(course: UUID, labwork: UUID) =
     restrictedContext(course)(GetAll).asyncAction { _ =>
-      scheduleEntryDao.ofLabwork(UUID.fromString(course), labwork).rawResult
+      scheduleEntryDao.ofLabwork(course, labwork).rawResult
     }
 
-  def getFrom(course: String, id: UUID) =
+  def getFrom(course: UUID, id: UUID) =
     restrictedContext(course)(Get).asyncAction { _ =>
-      scheduleEntryDao.details(UUID.fromString(course), id).rawResult(id.toString)
+      scheduleEntryDao.details(course, id).rawResult(id.toString)
     }
 
-  def deleteFrom(course: String, labwork: UUID, includeReportCards: Boolean) =
+  def deleteFrom(course: UUID, labwork: UUID, includeReportCards: Boolean) =
     restrictedContext(course)(Delete).asyncAction { _ =>
       scheduleEntryDao
-        .deleteSchedule(UUID.fromString(course), labwork, includeReportCards)
+        .deleteSchedule(course, labwork, includeReportCards)
         .jsonResult(n => ok(Json.obj("deleted" -> n)))
     }
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Create | Delete => SecureBlock(restrictionId, List(CourseManager))
     case Get | GetAll    => SecureBlock(restrictionId, List(CourseManager, CourseEmployee, CourseAssistant))
   }

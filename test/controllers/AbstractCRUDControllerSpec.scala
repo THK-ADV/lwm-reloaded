@@ -74,7 +74,7 @@ class AbstractCRUDControllerSpec extends DatabaseSpec with MockitoSugar with Res
 
     "return get a single value" in {
       val request = FakeRequest()
-      val result  = controller.get(items.head.id.toString).apply(request)
+      val result  = controller.get(items.head.id).apply(request)
 
       status(result) shouldBe OK
       contentAsJson(result) shouldBe a[JsObject]
@@ -82,19 +82,11 @@ class AbstractCRUDControllerSpec extends DatabaseSpec with MockitoSugar with Res
 
     "return no value if not found" in {
       val request = FakeRequest()
-      val id      = UUID.randomUUID.toString
+      val id      = UUID.randomUUID
       val result  = controller.get(id).apply(request)
 
       status(result) shouldBe NOT_FOUND
       contentAsJsonMessage(result) shouldBe JsString(s"No such element for $id")
-    }
-
-    "fail to get a single value if id is broken" in {
-      val request = FakeRequest()
-      val result  = controller.get("broken").apply(request)
-
-      status(result) shouldBe BAD_REQUEST
-      contentAsJsonMessage(result) shouldBe JsString("Invalid UUID string: broken")
     }
 
     "create a new value" in {
@@ -129,7 +121,7 @@ class AbstractCRUDControllerSpec extends DatabaseSpec with MockitoSugar with Res
       val first   = items.head
       val body    = FakeProtocol(first.string, 3201)
       val request = FakeRequest().withJsonBody(Json.toJson(body))
-      val result  = controller.update(first.id.toString).apply(request)
+      val result  = controller.update(first.id).apply(request)
 
       status(result) shouldBe OK
       contentAsJson(result) shouldBe Json.toJson(FakeModel(body.string, body.int, first.id))
@@ -139,7 +131,7 @@ class AbstractCRUDControllerSpec extends DatabaseSpec with MockitoSugar with Res
       val first   = items.head
       val body    = FakeProtocol("can't update that", -1)
       val request = FakeRequest().withJsonBody(Json.toJson(body))
-      val result  = controller.update(first.id.toString).apply(request)
+      val result  = controller.update(first.id).apply(request)
 
       status(result) shouldBe BAD_REQUEST
       contentAsJsonMessage(result).toString should include("already exists")
@@ -148,7 +140,7 @@ class AbstractCRUDControllerSpec extends DatabaseSpec with MockitoSugar with Res
     "fail update if json is bad" in {
       val first   = items.head
       val request = FakeRequest().withJsonBody(JsString(""))
-      val result  = controller.update(first.id.toString).apply(request)
+      val result  = controller.update(first.id).apply(request)
 
       status(result) shouldBe BAD_REQUEST
       contentAsJsonMessage(result).toString should include("error.expected")
@@ -157,7 +149,7 @@ class AbstractCRUDControllerSpec extends DatabaseSpec with MockitoSugar with Res
     "fail update if there is no body" in {
       val first   = items.head
       val request = FakeRequest()
-      val result  = controller.update(first.id.toString).apply(request)
+      val result  = controller.update(first.id).apply(request)
 
       status(result) shouldBe BAD_REQUEST
       contentAsJsonMessage(result).toString should include("json body is required")
@@ -167,26 +159,16 @@ class AbstractCRUDControllerSpec extends DatabaseSpec with MockitoSugar with Res
       val first   = items.head
       val body    = FakeProtocol(first.string, 3201)
       val request = FakeRequest().withJsonBody(Json.toJson(body))
-      val result  = controller.update(UUID.randomUUID.toString).apply(request)
+      val result  = controller.update(UUID.randomUUID).apply(request)
 
       status(result) shouldBe BAD_REQUEST
       contentAsJsonMessage(result) shouldBe JsString(NoEntityFound.getMessage)
     }
 
-    "fail update if id is broken" in {
-      val first   = items.head
-      val body    = FakeProtocol(first.string, 3201)
-      val request = FakeRequest().withJsonBody(Json.toJson(body))
-      val result  = controller.update("broken").apply(request)
-
-      status(result) shouldBe BAD_REQUEST
-      contentAsJsonMessage(result) shouldBe JsString("Invalid UUID string: broken")
-    }
-
     "delete a value" in {
       val request = FakeRequest()
       val item    = items(1)
-      val result  = controller.delete(item.id.toString).apply(request)
+      val result  = controller.delete(item.id).apply(request)
 
       status(result) shouldBe OK
       contentAsJson(result) shouldBe Json.toJson(item.toUniqueEntity)
@@ -194,18 +176,10 @@ class AbstractCRUDControllerSpec extends DatabaseSpec with MockitoSugar with Res
 
     "fail delete if value is not found" in {
       val request = FakeRequest()
-      val result  = controller.delete(UUID.randomUUID.toString).apply(request)
+      val result  = controller.delete(UUID.randomUUID).apply(request)
 
       status(result) shouldBe BAD_REQUEST
       contentAsJsonMessage(result) shouldBe JsString(NoEntityFound.getMessage)
-    }
-
-    "fail delete if id is bad" in {
-      val request = FakeRequest()
-      val result  = controller.delete("broken").apply(request)
-
-      status(result) shouldBe BAD_REQUEST
-      contentAsJsonMessage(result) shouldBe JsString("Invalid UUID string: broken")
     }
   }
 }

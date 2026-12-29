@@ -61,23 +61,19 @@ final class CourseController @Inject() (
     }
 
   /** A new lecturer takes over the course manager grant of the previous one. */
-  def updateFrom(id: String) =
+  def updateFrom(id: UUID) =
     restrictedContext(id)(Update).asyncAction(log { implicit request =>
-      id.uuidF
-        .flatMap(uuid =>
-          parsed(
-            Some(uuid),
-            course =>
-              abstractDao.transaction(for {
-                previous <- abstractDao.replaceLecturerQuery(course.id, course.lecturer)
-                _        <- previous.fold(DBIO.successful(()))(
-                  authorityDao.transferCourseManagerQuery(course.id, _, course.lecturer)
-                )
-                updated <- abstractDao.updateQuery(course)
-              } yield updated)
-          )
-        )
-        .jsonResult
+      parsed(
+        Some(id),
+        course =>
+          abstractDao.transaction(for {
+            previous <- abstractDao.replaceLecturerQuery(course.id, course.lecturer)
+            _        <- previous.fold(DBIO.successful(()))(
+              authorityDao.transferCourseManagerQuery(course.id, _, course.lecturer)
+            )
+            updated <- abstractDao.updateQuery(course)
+          } yield updated)
+      ).jsonResult
     })
 
   protected override def toDbModel(protocol: CourseProtocol, existingId: Option[UUID]): CourseDb =
@@ -107,7 +103,7 @@ final class CourseController @Inject() (
     case Delete => PartialSecureBlock(List(God))
   }
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Update => SecureBlock(restrictionId, List(CourseManager))
     case _      => PartialSecureBlock(List(God))
   }

@@ -150,7 +150,7 @@ final class UserController @Inject() (
   def people(status: List[String], degree: Option[UUID]) =
     contextFrom(GetAll).asyncAction(_ => findPeople(status, degree))
 
-  def peopleFrom(course: String, status: List[String], degree: Option[UUID]) =
+  def peopleFrom(course: UUID, status: List[String], degree: Option[UUID]) =
     restrictedContext(course)(GetAll).asyncAction(_ => findPeople(status, degree))
 
   private def findPeople(status: List[String], degree: Option[UUID]): Future[Result] =
@@ -160,7 +160,7 @@ final class UserController @Inject() (
     } yield people).rawResult
 
   /** The students of every course the current user is related to. */
-  def studentsFrom(course: String) =
+  def studentsFrom(course: UUID) =
     restrictedContext(course)(Get).asyncAction { request =>
       (for {
         user     <- request.currentUser.toFuture
@@ -179,7 +179,7 @@ final class UserController @Inject() (
   }
 
   protected override def restrictedContext(
-      restrictionId: String
+      restrictionId: UUID
   ): PartialFunction[Rule, SecureContext] = {
     case Get =>
       SecureBlock(

@@ -1,5 +1,6 @@
 package controllers
 
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -43,7 +44,7 @@ final class RoleController @Inject() (
         Failure(new Throwable(s"Unknown attribute $attribute"))
     }
 
-  def allFrom(course: String) =
+  def allFrom(course: UUID) =
     restrictedContext(course)(GetAll).asyncAction { request =>
       all(NonSecureBlock)(request)
     }
@@ -51,7 +52,7 @@ final class RoleController @Inject() (
   protected override def contextFrom: PartialFunction[Rule, SecureContext] =
     forbiddenAction()
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case GetAll => SecureBlock(restrictionId, List(CourseManager))
   }
 }

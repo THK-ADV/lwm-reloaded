@@ -42,15 +42,13 @@ abstract class AbstractCRUDController[Protocol, T <: Table[
       parsed(None, abstractDao.create).created
     })
 
-  def update(id: String, secureContext: SecureContext = contextFrom(Update)) =
+  def update(id: UUID, secureContext: SecureContext = contextFrom(Update)) =
     secureContext.asyncAction(log { implicit request =>
-      id.uuidF
-        .flatMap(uuid => parsed(Some(uuid), abstractDao.update))
-        .jsonResult
+      parsed(Some(id), abstractDao.update).jsonResult
     })
 
-  def delete(id: String, secureContext: SecureContext = contextFrom(Delete)) =
+  def delete(id: UUID, secureContext: SecureContext = contextFrom(Delete)) =
     secureContext.asyncAction(log { _ =>
-      id.uuidF.flatMap(id => abstractDao.delete(id)).map(toLwmModel).jsonResult
+      abstractDao.delete(id).map(toLwmModel).jsonResult
     })
 }

@@ -71,7 +71,7 @@ class FakeAbstractCRUDController @Inject() (
     FakeDb(protocol.string, protocol.int, id = existingId.getOrElse(UUID.randomUUID))
   }
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case _ => NonSecureBlock
   }
 

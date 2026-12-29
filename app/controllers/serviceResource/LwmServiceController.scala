@@ -35,33 +35,33 @@ final class LwmServiceController @Inject() (
     with ResultOps
     with JsonParser {
 
-  def insertStudentToGroup(course: String) =
+  def insertStudentToGroup(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       changed[GroupChangeRequest](request)("reportCardEntries") { r =>
-        serviceDao.insertStudentToGroup(UUID.fromString(course), r.student, r.labwork, r.group)
+        serviceDao.insertStudentToGroup(course, r.student, r.labwork, r.group)
       }
     }
 
-  def removeStudentFromGroup(course: String) =
+  def removeStudentFromGroup(course: UUID) =
     restrictedContext(course)(Delete).asyncAction { request =>
       changed[GroupChangeRequest](request)("reportCardEntries") { r =>
-        serviceDao.removeStudentFromGroup(UUID.fromString(course), r.student, r.labwork, r.group)
+        serviceDao.removeStudentFromGroup(course, r.student, r.labwork, r.group)
       }
     }
 
-  def moveStudentToGroup(course: String) =
+  def moveStudentToGroup(course: UUID) =
     restrictedContext(course)(Update).asyncAction { request =>
       changed[GroupMovingRequest](request)("reportCardEntries") { r =>
-        serviceDao.moveStudentToGroup(UUID.fromString(course), r.student, r.labwork, r.srcGroup, r.destGroup)
+        serviceDao.moveStudentToGroup(course, r.student, r.labwork, r.srcGroup, r.destGroup)
       }
     }
 
-  def evaluateExplicit(course: String) =
+  def evaluateExplicit(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       Future.fromTry(parseJson[ExplicitEvaluationRequest](request)).flatMap { r =>
         if (request.currentUser.exists(_.id != r.student))
           serviceDao
-            .evaluateExplicit(UUID.fromString(course), r.student, r.labwork, r.group, r.kind)
+            .evaluateExplicit(course, r.student, r.labwork, r.group, r.kind)
             .jsonResult(n => ok(Json.obj("evaluations" -> n)))
         else Future.successful(Forbidden)
       }
@@ -91,7 +91,7 @@ final class LwmServiceController @Inject() (
   private def changed[A: Reads](request: Request[AnyContent])(items: String)(f: A => Future[Int]): Future[Result] =
     Future.fromTry(parseJson[A](request)).flatMap(f).jsonResult(n => ok(Json.obj(items -> n)))
 
-  protected override def restrictedContext(restrictionId: String): PartialFunction[Rule, SecureContext] = {
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Update          => SecureBlock(restrictionId, List(CourseEmployee, CourseManager))
     case Create | Delete => SecureBlock(restrictionId, List(CourseManager))
     case _               => PartialSecureBlock(List(God))

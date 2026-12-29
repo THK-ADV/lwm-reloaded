@@ -5,8 +5,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
-import scala.util.Try
 
 import controllers.helper.RequestOps
 import controllers.helper.ResultOps
@@ -29,18 +27,17 @@ final class StudentSearchController @Inject() (
     with ResultOps
     with RequestOps {
 
-  def dashboard(student: String) =
+  def dashboard(student: UUID) =
     contextFrom(GetAll).asyncAction { request =>
       import utils.Ops.OptionOps
 
       (for {
-        user      <- request.currentUser.toFuture
-        studentId <- Future.fromTry(Try(UUID.fromString(student)))
-        cards     <- studentSearchDao.reportCards(user.id, studentId)
+        user  <- request.currentUser.toFuture
+        cards <- studentSearchDao.reportCards(user.id, student)
       } yield cards).rawResult
     }
 
-  protected override def restrictedContext(restrictionId: String) =
+  protected override def restrictedContext(restrictionId: UUID) =
     forbiddenAction()
 
   protected override def contextFrom = {

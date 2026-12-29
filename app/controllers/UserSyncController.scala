@@ -31,12 +31,11 @@ class UserSyncController @Inject() (
     with ResultOps
     with AttributeFilter {
 
-  def sync(id: String) =
+  def sync(id: UUID) =
     contextFrom(Update).asyncAction(log { r =>
-      val userId  = UUID.fromString(id)
       val preview = boolOf(r.queryString)("preview").getOrElse(false)
       val user    = for {
-        user <- userDao.getSingle(userId, atomic = false) if user.isDefined
+        user <- userDao.getSingle(id, atomic = false) if user.isDefined
         res  <-
           if (preview) syncService.fetchUpdatedUser(user.get)
           else syncService.fetchAndUpdateUser(user.get)
@@ -65,6 +64,6 @@ class UserSyncController @Inject() (
     case _      => PartialSecureBlock(List(God))
   }
 
-  protected override def restrictedContext(restrictionId: String) =
+  protected override def restrictedContext(restrictionId: UUID) =
     forbiddenAction()
 }

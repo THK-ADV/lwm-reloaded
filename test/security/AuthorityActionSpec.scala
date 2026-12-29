@@ -55,7 +55,7 @@ class AuthorityActionSpec
 
       val result = authAction.invokeBlock(
         IdRequest(FakeRequest(), campusId),
-        (r: AuthRequest[?]) => Future.successful(Results.Conflict)
+        (_: AuthRequest[?]) => Future.successful(Results.Conflict)
       )
 
       status(result) mustBe CONFLICT
@@ -75,7 +75,7 @@ class AuthorityActionSpec
       when(authDaoMock.currentUser(anyString)).thenReturn(Future.failed(new java.sql.SQLException("private row")))
       val result = authAction.invokeBlock(
         IdRequest(FakeRequest(), "campusId value"),
-        (r: AuthRequest[?]) => Future.successful(Results.Ok)
+        (_: AuthRequest[?]) => Future.successful(Results.Ok)
       )
       status(result) mustBe INTERNAL_SERVER_ERROR
       (contentAsString(result) must not).include("private row")
@@ -86,7 +86,7 @@ class AuthorityActionSpec
 
       val result = authAction.invokeBlock(
         IdRequest(FakeRequest(), "campusId value"),
-        (r: AuthRequest[?]) => Future.successful(Results.Ok)
+        (_: AuthRequest[?]) => Future.successful(Results.Ok)
       )
 
       status(result) mustBe INTERNAL_SERVER_ERROR
