@@ -83,7 +83,6 @@ GET           /labworks/:l/reportCard                                          c
 
 # ReportCardEntry restricted
 POST          /courses/:c/labworks/:l/reportCardEntries                        controllers.ReportCardEntryController.createFrom(c: java.util.UUID, l: java.util.UUID)
-POST          /courses/:c/labworks/:l/reportCardEntries/extend                 controllers.ReportCardEntryController.extend(c: java.util.UUID, l: java.util.UUID)
 GET           /courses/:c/labworks/:l/reportCardEntries/sheet                  controllers.ReportCardEntryController.renderStatSheet(c: java.util.UUID, l: java.util.UUID)
 GET           /courses/:c/labworks/:l/reportCardEntries/csv                    controllers.ReportCardEntryController.csv(c: java.util.UUID, l: java.util.UUID)
 GET           /courses/:c/labworks/:l/reportCardEntries/students               controllers.ReportCardEntryController.studentsFrom(c: java.util.UUID, l: java.util.UUID)

@@ -1,21 +1,6 @@
 package models
 
-import java.time.LocalDate
-import java.time.LocalTime
-import java.util.UUID
 
-import play.api.libs.json._
-import utils.date.DateTimeJsonFormatter._
-
-/** An entry to append to the report cards of a labwork. */
-case class ReportCardEntryDescription(
-    label: String,
-    date: LocalDate,
-    start: LocalTime,
-    end: LocalTime,
-    room: UUID,
-    entryTypes: Set[String]
-)
 
 case class ReportCardSummary(
     campusId: String,
@@ -26,7 +11,3 @@ case class ReportCardSummary(
     certificates: Int,
     bonus: Int
 )
-
-object ReportCardEntryDescription {
-  implicit val reads: Reads[ReportCardEntryDescription] = Json.reads[ReportCardEntryDescription]
-}

@@ -119,7 +119,6 @@ class RouteRolesSpec extends AccessSpec with MockitoSugar {
         |PUT /courses/:c/timetables/:tid/blacklists/:bid
         |DELETE /courses/:c/timetables/:tid/blacklists/:bid
         |POST /courses/:c/labworks/:l/reportCardEntries
-        |POST /courses/:c/labworks/:l/reportCardEntries/extend
         |GET /courses/:c/labworks/:l/reportCardEntries/sheet
         |GET /courses/:c/labworks/:l/reportCardEntries/csv
         |GET /courses/:c/evaluationRules

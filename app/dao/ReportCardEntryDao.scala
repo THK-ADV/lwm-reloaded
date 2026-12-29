@@ -278,29 +278,6 @@ trait ReportCardEntryDao extends TableDao[ReportCardEntryTable, ReportCardEntryD
       students <- insert
     } yield students)
   }
-
-  /** Appends the entries to every report card of the labwork, in the given order. Returns the number of new cards. */
-  def extend(course: UUID, labwork: UUID, entries: List[ReportCardEntryDescription]): Future[Int] = {
-    def append(e: ReportCardEntryDescription) =
-      sql"""
-      with cards as (
-        insert into "REPORT_CARD_ENTRY"
-          ("ID", "STUDENT", "LABWORK", "LABEL", "DATE", "START", "END", "ROOM", "ASSIGNMENT_INDEX", "LAST_MODIFIED")
-        select gen_random_uuid(), "STUDENT", $labwork, ${e.label}, ${e.date.toString}::date, ${e.start.toString}::time,
-          ${e.end.toString}::time, ${e.room}, max("ASSIGNMENT_INDEX") + 1, localtimestamp
-        from "REPORT_CARD_ENTRY" where "LABWORK" = $labwork
-        group by "STUDENT"
-        returning "ID"
-      ), types as (
-        insert into "REPORT_CARD_ENTRY_TYPE" ("ID", "REPORT_CARD_ENTRY", "ENTRY_TYPE", "INT", "LAST_MODIFIED")
-        select gen_random_uuid(), cards."ID", entry_type, 0, localtimestamp
-        from cards cross join unnest(${e.entryTypes.toList}) entry_type
-      )
-      select count(*) from cards
-    """.as[Int].head
-
-    transaction(LabworkScope.lock(course, labwork).andThen(DBIO.sequence(entries.map(append))).map(_.sum))
-  }
 }
 
 final class ReportCardEntryDaoImpl @Inject() (val db: Database, val executionContext: ExecutionContext)

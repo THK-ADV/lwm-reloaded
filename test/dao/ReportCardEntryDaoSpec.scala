@@ -401,33 +401,6 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec {
       async(validCards)(_.size shouldBe 6)
     }
 
-    "extend every report card in the given order" in {
-      insertCards(
-        cardOn(day, 8)(students.head),
-        cardOn(day, 8, index = 1)(students.head),
-        cardOn(day, 8)(students(1)),
-      )()
-      def description(label: String, types: String*) =
-        ReportCardEntryDescription(label, day, LocalTime.of(14, 15), LocalTime.of(15, 45), rooms(1).id, types.toSet)
-      val descriptions = List(description("Nachtestat", "Testat", "Bonus"), description("Gespräch"))
-
-      async(dao.extend(otherCourse, lab.id, descriptions).failed)(_.getMessage should include("no entity found"))
-      async(dao.extend(lab.course, lab.id, descriptions))(_ shouldBe 4)
-      async(validCards) { cards =>
-        val added = cards.filter(_._1.room == rooms(1).id)
-        added.map((c, types) => (c.student, c.assignmentIndex, c.label, types.map(_.entryType).toSet)) should
-          contain theSameElementsAs Seq(
-            (students.head.id, 2, "Nachtestat", Set("Testat", "Bonus")),
-            (students.head.id, 3, "Gespräch", Set.empty),
-            (students(1).id, 1, "Nachtestat", Set("Testat", "Bonus")),
-            (students(1).id, 2, "Gespräch", Set.empty)
-          )
-        added.map(_._1).map(c => (c.date, c.start, c.end)).toSet shouldBe Set(
-          (day.sqlDate, LocalTime.of(14, 15).sqlTime, LocalTime.of(15, 45).sqlTime)
-        )
-      }
-    }
-
     "count each student once, but only within the course" in {
       insertCards(
         cardOn(day, 8)(students.head),
