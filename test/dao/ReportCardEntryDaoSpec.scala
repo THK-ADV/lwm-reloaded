@@ -439,7 +439,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
         randomLocalDate.sqlDate,
         randomLocalTime.sqlTime,
         randomLocalTime.sqlTime,
-        randomRoom.id
+        rooms.head.id
       )
       val labwork = labs(2).id
 

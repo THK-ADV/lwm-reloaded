@@ -4,14 +4,27 @@ import scala.concurrent.duration._
 import scala.concurrent.Future
 import scala.util.Using
 
-import slick.jdbc.JdbcProfile
+import org.scalatest.wordspec.AnyWordSpec
+import org.scalatestplus.play.guice.GuiceOneAppPerSuite
+import slick.jdbc.PostgresProfile.api.Database
 
-abstract class PostgresDbSpec extends DatabaseSpec with DatabaseTables {
-  implicit override val profile: JdbcProfile = _root_.slick.jdbc.PostgresProfile
+abstract class PostgresDbSpec
+    extends AnyWordSpec
+    with TestBaseDefinition
+    with GuiceOneAppPerSuite
+    with LwmFakeApplication {
+  val profile = slick.jdbc.PostgresProfile
+  val db      = app.injector.instanceOf(classOf[Database])
 
   import profile.api._
 
-  protected def dependencies: DBIOAction[Unit, NoStream, Effect.Write]
+  protected def dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.successful(())
+
+  protected final def runAsync[R](action: DBIOAction[R, NoStream, Nothing])(assert: R => Unit): Unit =
+    async(db.run(action))(assert)
+
+  protected final def runAsyncSequence[R](args: DBIO[R]*): Unit =
+    async(db.run(DBIO.seq(args*).transactionally))(_ => ())
 
   protected override def beforeAll(): Unit = {
     super.beforeAll()
@@ -46,6 +59,4 @@ abstract class PostgresDbSpec extends DatabaseSpec with DatabaseTables {
     }
     db.run(first.andThen(blocked).transactionally).flatten
   }
-
-  protected def clearTables(): Unit = runAsyncSequence(tables.reverse.map(_.delete)*)
 }

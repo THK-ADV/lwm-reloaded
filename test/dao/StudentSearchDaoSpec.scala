@@ -2,7 +2,6 @@ package dao
 
 import java.sql.Timestamp
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.util.UUID
 
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -26,7 +25,6 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
   private val dao         = app.injector.instanceOf(classOf[StudentSearchDao])
   private val authorities = app.injector.instanceOf(classOf[AuthorityDao])
   private val today       = LocalDate.now
-  Timestamp.valueOf(LocalDateTime.of(2026, 10, 1, 12, 30, 59))
 
   private def semester(label: String, start: LocalDate) =
     SemesterDb(label, label, start.sqlDate, start.plusDays(60).sqlDate, start.plusDays(50).sqlDate)
@@ -43,10 +41,10 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
   private val student   = user("student", StudentStatus, Some(degree.id))
   private val newcomer  = user("newcomer", StudentStatus, Some(degree.id))
   private val assistant = user("assistant", StudentStatus, Some(degree.id))
-  private val former    = user("former", EmployeeStatus)
+  private val former    = user("former", EmployeeStatus).copy(disabledAt = Some(Timestamp.valueOf(today.atStartOfDay)))
   private val adminRole = RoleDb(LWMRole.Admin.label)
   private val admin     = user("admin", EmployeeStatus)
-  private val exAdmin   = user("exAdmin", EmployeeStatus)
+  private val stranger  = user("stranger", EmployeeStatus)
   private val employee  = user("employee", EmployeeStatus)
   private val lecturer  = user("lecturer", LecturerStatus)
 
@@ -121,7 +119,7 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
       search(assistant)(visible(_) shouldBe List("B" -> Seq("currentB")))
 
     "refuse users without a valid admin role or course authority" in
-      List(student, former, exAdmin).foreach { viewer =>
+      List(student, stranger).foreach { viewer =>
         async(reportCards(viewer, student.id).failed)(_ shouldBe a[NoSuchElementException])
       }
 
@@ -137,7 +135,8 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
       search(assistant, newcomer)(visible(_) shouldBe empty)
     }
 
-    "fail for unknown students" in {
+    "fail for unknown or inactive students" in {
+      async(reportCards(admin, former.id).failed)(_ shouldBe a[NoSuchElementException])
       async(reportCards(admin, UUID.randomUUID).failed)(_ shouldBe a[NoSuchElementException])
     }
 
@@ -198,7 +197,7 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
     DBIO.seq(
       TableQuery[DegreeTable].forceInsert(degree),
       TableQuery[UserTable]
-        .forceInsertAll(List(student, newcomer, assistant, former, admin, exAdmin, employee, lecturer)),
+        .forceInsertAll(List(student, newcomer, assistant, former, admin, stranger, employee, lecturer)),
       TableQuery[SemesterTable].forceInsertAll(List(current, past)),
       TableQuery[RoomTable].forceInsertAll(List(room, newRoom)),
       TableQuery[RoleTable].forceInsertAll(List(adminRole, role)),

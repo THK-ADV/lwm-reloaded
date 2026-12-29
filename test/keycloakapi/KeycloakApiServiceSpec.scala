@@ -1,6 +1,5 @@
 package keycloakapi
 
-import base.AsyncSpec
 import auth.KeycloakRealm
 import database.helper.UserStatus._
 import base.FileSpec
@@ -19,7 +18,6 @@ class KeycloakApiServiceSpec
     with TestBaseDefinition
     with GuiceOneAppPerSuite
     with LwmFakeApplication
-    with AsyncSpec
     with FileSpec {
 
   private val service = app.injector.instanceOf(classOf[KeycloakApiService])

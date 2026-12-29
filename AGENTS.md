@@ -19,7 +19,7 @@
 
 ## Verification
 
-- Run `sbt check` before handoff. Iterate with `sbt 'testOnly dao.LabworkApplicationDaoSpec'` or the relevant suite. `sbt format` rewrites sources and build files.
+- Run `sbt check` before handoff. Iterate with `sbt 'testOnly dao.LabworkChainDaoSpec'` or the relevant suite. `sbt format` rewrites sources and build files.
 - Demonstrate every behavior change. Extend focused tests for realistic regressions, especially authorization, data integrity, API contracts and time handling. Use local fixtures for external services.
 - Run database tests and benchmarks only on disposable databases. Use the embedded PostgreSQL setup in [README](README.md).
 - For every change to database access, queries, indexes or schema, benchmark the affected operation. Measure the baseline first and compare with the same representative data and settings. For a new operation record its initial baseline.

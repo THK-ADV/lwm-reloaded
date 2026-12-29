@@ -1,293 +1,87 @@
 package dao
 
-import java.sql.Timestamp
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
-import java.util.UUID
 
-import base.PostgresDbSpec
-import dao.helper.ModelAlreadyExists
 import database._
 import database.helper.UserStatus._
 import models._
 import play.api.libs.json.Json
 import security.LWMRole
-import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
 import utils.date.DateTimeOps._
 
+/** Plain rows for specs that only need some. Everything is derived from the index, so a failure can be repeated. */
 object AbstractDaoSpec {
 
-  import scala.util.Random.nextBoolean
-  import scala.util.Random.nextInt
-  import scala.util.Random.shuffle
+  private val day   = LocalDate.of(2026, 3, 2)
+  private val start = LocalTime.of(8, 0)
 
-  // NOTE almost each population ignores business rules and can crash on abstractDao.exsistsQuery
+  private def pick[A](rows: List[A], i: Int): A = rows(i % rows.size)
 
-  lazy val maxDegrees             = 10
-  lazy val maxLabworks            = 20
-  lazy val maxSemesters           = 10
-  lazy val maxCourses             = 10
-  lazy val maxRooms               = 10
-  lazy val maxEmployees           = 10
-  lazy val maxBlacklists          = 100
-  lazy val maxTimetables          = 10
-  lazy val maxStudents            = 100
-  lazy val maxReportCardEntries   = 100
-  lazy val maxAuthorities         = 10
-  lazy val maxScheduleEntries     = 100
-  lazy val maxGroups              = 4
-  lazy val maxEvaluations         = 100
-  lazy val maxLabworkApplications = 20
+  def populateDegrees(amount: Int) = List.tabulate(amount)(i => DegreeDb(s"$i", s"$i"))
 
-  def randomSemester = semesters(nextInt(maxSemesters))
+  def populateEmployees(amount: Int, prefix: String = "employee-") =
+    List.tabulate(amount)(i => UserDb(s"$prefix$i", s"$i", s"$i", s"$i", EmployeeStatus, None, None))
 
-  def randomCourse = courses(nextInt(maxCourses))
-
-  def randomDegree = degrees(nextInt(maxDegrees))
-
-  def randomLabwork = labworks(nextInt(maxDegrees))
-
-  def randomRoom = rooms(nextInt(maxRooms))
-
-  def randomEmployee = employees(nextInt(maxEmployees))
-
-  def randomBlacklist = blacklists(nextInt(maxBlacklists))
-
-  def randomStudent = students(nextInt(maxStudents))
-
-  def randomRole = roles(nextInt(roles.length))
-
-  def randomAuthority = authorities(nextInt(maxAuthorities))
-
-  def randomGroup = groups(nextInt(maxGroups))
-
-  def randomReportCardEntryTypes(reportCardEntry: UUID) =
-    takeSomeOf(AssignmentEntryType.all).map(entryType => ReportCardEntryTypeDb(reportCardEntry, entryType.entryType))
-
-  final def takeSomeOf[A](traversable: Iterable[A]) =
-    if (traversable.isEmpty) traversable
-    else traversable.take(nextInt(traversable.size - 1) + 1)
-
-  final def takeOneOf[A](traversable: Iterable[A]) =
-    shuffle(
-      traversable
-    ).head
-
-  final def populateBlacklists(amount: Int) =
-    (0 until amount).map { i =>
-      val global = nextBoolean()
-
-      val (date, start, end) = {
-        val date = LocalDate.now.plusDays(i)
-
-        if (global) {
-          (date, Blacklist.startOfDay, Blacklist.endOfDay)
-        } else {
-          val start = LocalTime.now.withHour(nextInt(23))
-          val end   = start.plusHours(1)
-          (date, start, end)
-        }
-      }
-
-      BlacklistDb(i.toString, date.sqlDate, start.sqlTime, end.sqlTime, global)
-    }.toList
-
-  final def populateLabworks(amount: Int)(
-      semesters: List[SemesterDb],
-      courses: List[CourseDb],
-      degrees: List[DegreeDb]
-  ) =
-    (0 until amount).map { i =>
-      LabworkDb(
-        i.toString,
-        i.toString,
-        takeOneOf(semesters).id,
-        takeOneOf(courses).id,
-        takeOneOf(degrees).id
-      )
-    }.toList
-
-  final def populateEmployees(amount: Int, prefix: String = "employee-") =
-    (0 until amount).map { i =>
-      UserDb(
-        s"$prefix$i",
-        i.toString,
-        i.toString,
-        i.toString,
-        EmployeeStatus,
-        None,
-        None
-      )
-    }.toList
-
-  final def populateStudents(amount: Int, prefix: String = "student-")(degrees: List[DegreeDb]) =
-    (0 until amount).map { i =>
-      UserDb(
-        s"$prefix$i",
-        i.toString,
-        i.toString,
-        s"$i@th-koeln.de",
-        StudentStatus,
-        Some(i.toString),
-        Some(takeOneOf(degrees).id)
-      )
-    }.toList
-
-  final def populateTimetables(amount: Int, numberOfEntries: Int)(
-      users: List[UserDb],
-      labworks: List[LabworkDb],
-      blacklists: List[BlacklistDb]
-  ) =
-    (0 until amount).map { i =>
-      val entries = (0 until numberOfEntries).map { j =>
-        TimetableEntry(
-          takeSomeOf(users).map(_.id).toSet,
-          randomRoom.id,
-          nextInt(5),
-          LocalTime.now.plusHours(j).withNano(0),
-          LocalTime.now.plusHours(j + 1).withNano(0)
-        )
-      }
-
-      TimetableDb(
-        labworks(i).id,
-        entries.toSet,
-        LocalDate.now.plusDays(i).sqlDate,
-        takeSomeOf(blacklists).map(_.id).toSet
-      )
-    }.toList
-
-  final def populateGroups(
-      amountForEachLabwork: Int
-  )(labworks: List[LabworkDb], students: List[UserDb]) = {
-    (for {
-      i <- 0 until amountForEachLabwork
-      l <- labworks
-    } yield GroupDb(
-      i.toString + l.label,
-      l.id,
-      takeSomeOf(students).map(_.id).toSet
-    )).toList
-  }
-
-  final def populateDegrees(amount: Int) =
-    (0 until amount).map(i => DegreeDb(i.toString, i.toString)).toList
-
-  final def populateCourses(
-      amount: Int
-  )(employees: List[UserDb])(semesterIndex: (Int) => Int) =
-    (0 until amount)
-      .zip(employees)
-      .map {
-        case (i, e) =>
-          CourseDb(i.toString, i.toString, i.toString, e.id, semesterIndex(i))
-      }
-      .toList
-
-  final def populateSemester(amount: Int) = {
-    val template = LocalDate.now
-      .`with`(DayOfWeek.MONDAY)
-      .withMonth(9)
-      .minusYears(5)
-      .plusMonths(6)
-
-    (0 until amount)
-      .foldLeft((List.empty[SemesterDb], template)) {
-        case ((list, t), i) =>
-          val start = t.plusDays(1)
-          val end   = start.plusMonths(6)
-          val exam  = end.minusMonths(1)
-
-          val current = SemesterDb(
-            i.toString,
-            i.toString,
-            start.sqlDate,
-            end.sqlDate,
-            exam.sqlDate
-          )
-          (list.:+(current), end)
-      }
-      ._1
-  }
-
-  def populateScheduleEntry(amount: Int)(
-      rooms: List[RoomDb],
-      employees: List[UserDb],
-      groups: List[GroupDb]
-  ) = {
-    (0 until amount).map { i =>
-      val group = takeOneOf(groups)
-      val date  = LocalDate.now.plusDays(i)
-      val start = LocalTime.now.plusHours(i)
-      val end   = start.plusHours(1)
-
-      ScheduleEntryDb(
-        group.labwork,
-        start.sqlTime,
-        end.sqlTime,
-        date.sqlDate,
-        takeOneOf(rooms).id,
-        takeSomeOf(employees).map(_.id).toSet,
-        group.id
-      )
+  def populateStudents(amount: Int, prefix: String = "student-")(degrees: List[DegreeDb]) =
+    List.tabulate(amount) { i =>
+      UserDb(s"$prefix$i", s"$i", s"$i", s"$i@th-koeln.de", StudentStatus, Some(s"$i"), Some(pick(degrees, i).id))
     }
-  }.toList
 
-  def populateReportCardEntries(
-      amount: Int,
-      numberOfEntries: Int
-  )(labworks: List[LabworkDb], students: List[UserDb]) = {
-    var index = 0 // in order to satisfy uniqueness
-
-    (0 until amount).flatMap { _ =>
-      val student = takeOneOf(students).id
-      val labwork = takeOneOf(labworks).id
-      val room    = randomRoom.id
-
-      (0 until numberOfEntries).map { i =>
-        val date  = LocalDate.now.plusDays(i)
-        val start = LocalTime.now.plusHours(i)
-        val end   = start.plusHours(1)
-
-        index += 1
-        ReportCardEntryDb(
-          student,
-          labwork,
-          s"assignment $i",
-          date.sqlDate,
-          start.sqlTime,
-          end.sqlTime,
-          room,
-          index
-        )
-      }
-    }.toList
-  }
-
-  @scala.annotation.tailrec
-  def randomStudent(avoiding: UUID, applicants: List[UserDb]): UUID = {
-    if (applicants.forall(_.id == avoiding))
-      avoiding
-    else {
-      val app = takeOneOf(applicants).id
-      if (app == avoiding) randomStudent(avoiding, applicants) else app
+  def populateSemester(amount: Int) =
+    List.tabulate(amount) { i =>
+      val first = day.plusMonths(6 * i)
+      SemesterDb(s"$i", s"$i", first.sqlDate, first.plusMonths(6).minusDays(1).sqlDate, first.plusMonths(5).sqlDate)
     }
-  }
 
-  // does not care about business rules such as only one applicant per labwork
-  def populateLabworkApplications(amount: Int, withFriends: Boolean)(
-      labworks: List[LabworkDb],
-      applicants: List[UserDb]
-  ) =
-    (0 until amount).map { _ =>
-      val applicant = takeOneOf(applicants).id
-      val friends   =
-        if (withFriends) Set(randomStudent(applicant, applicants))
-        else Set.empty[UUID]
-      database.LabworkApplicationDb(takeOneOf(labworks).id, applicant, friends)
-    }.toList
+  def populateCourses(amount: Int)(lecturers: List[UserDb])(semesterIndex: Int => Int) =
+    List.tabulate(amount)(i => CourseDb(s"$i", s"$i", s"$i", pick(lecturers, i).id, semesterIndex(i)))
+
+  def populateLabworks(amount: Int)(semesters: List[SemesterDb], courses: List[CourseDb], degrees: List[DegreeDb]) =
+    List.tabulate(amount)(i => LabworkDb(s"$i", s"$i", pick(semesters, i).id, pick(courses, i).id, pick(degrees, i).id))
+
+  def populateBlacklists(amount: Int) =
+    List.tabulate(amount)(i => BlacklistDb.entireDay(s"$i", day.plusDays(i), global = i % 2 == 0))
+
+  /** `amount` students with one card for each of `assignments`, in one labwork each. */
+  def populateReportCardEntries(amount: Int, assignments: Int)(labworks: List[LabworkDb], students: List[UserDb]) =
+    for {
+      i     <- List.range(0, amount)
+      index <- 0 until assignments
+    } yield cardOf(pick(students, i), pick(labworks, i), index, day.plusDays(index))
+
+  def populateLabworkApplications(amount: Int)(labworks: List[LabworkDb], applicants: List[UserDb]) =
+    List.tabulate(amount) { i =>
+      LabworkApplicationDb(pick(labworks, i).id, pick(applicants, i).id, Set(pick(applicants, i + 1).id))
+    }
+
+  val roles     = LWMRole.all.map(r => RoleDb(r.label))
+  val rooms     = List.tabulate(10)(i => RoomDb(s"$i", s"$i", i))
+  val degrees   = populateDegrees(10)
+  val employees = populateEmployees(10)
+  val students  = populateStudents(100)(degrees)
+  val semesters = populateSemester(10)
+  val courses   = populateCourses(10)(employees)(_ % 6)
+  val labworks  = populateLabworks(20)(semesters, courses, degrees)
+
+  // Only BackupServiceSpec needs these.
+  val blacklists  = populateBlacklists(4)
+  val authorities = List.tabulate(10)(i => AuthorityDb(employees(i).id, pick(roles, i * 3).id))
+  val timetables  = labworks.take(2).map { l =>
+    val slot = TimetableEntry(employees.take(2).map(_.id).toSet, rooms.head.id, 1, start, start.plusHours(1))
+    TimetableDb(l.id, Set(slot, slot.copy(dayIndex = 2)), day.sqlDate, blacklists.take(2).map(_.id).toSet)
+  }
+  val reportCardEntries    = populateReportCardEntries(100, 16)(labworks, students)
+  val reportCardEntryTypes =
+    reportCardEntries.flatMap(c => List("Anwesenheitspflichtig", "Testat").map(ReportCardEntryTypeDb(c.id, _)))
+  val groups           = labworks.take(3).map(l => GroupDb(l.label, l.id, students.take(5).map(_.id).toSet))
+  val groupMemberships = groups.flatMap(g => g.members.map(GroupMembership(g.id, _)))
+  val scheduleEntries  = groups.map { g =>
+    val supervisors = employees.take(2).map(_.id).toSet
+    ScheduleEntryDb(g.labwork, start.sqlTime, start.plusHours(1).sqlTime, day.sqlDate, rooms.head.id, supervisors, g.id)
+  }
+  val labworkApplications = populateLabworkApplications(20)(labworks, students)
 
   /** The labworks with everything they refer to. */
   def labworkData(labworks: List[LabworkDb] = labworks, students: List[UserDb] = students) =
@@ -325,136 +119,4 @@ object AbstractDaoSpec {
 
   def personJson(u: UserDb) =
     Json.obj("id" -> u.id, "campusId" -> u.campusId, "lastname" -> u.lastname, "firstname" -> u.firstname)
-
-  lazy val semesters = populateSemester(maxSemesters)
-
-  lazy val employees = populateEmployees(maxEmployees)
-
-  lazy val courses = populateCourses(maxCourses)(employees)(_ % 6)
-
-  lazy val degrees = populateDegrees(maxDegrees)
-
-  lazy val authorities = (0 until maxAuthorities).map { i =>
-    val role: RoleDb = roles((i * 3) % roles.length)
-    AuthorityDb(employees(i % maxEmployees).id, role.id, None)
-  }.toList
-
-  lazy val roles = LWMRole.all.map(r => RoleDb(r.label))
-
-  lazy val labworks = populateLabworks(maxLabworks)(semesters, courses, degrees)
-
-  lazy val rooms =
-    (0 until maxRooms).map(i => RoomDb(i.toString, i.toString, i)).toList
-
-  lazy val blacklists = populateBlacklists(maxBlacklists)
-
-  lazy val timetables = populateTimetables(maxTimetables, 6)(
-    employees,
-    labworks.drop(1),
-    blacklists
-  )
-
-  lazy val students = populateStudents(maxStudents)(degrees)
-
-  lazy val reportCardEntries =
-    populateReportCardEntries(maxReportCardEntries, 8)(labworks, students)
-
-  lazy val reportCardEntryTypes = reportCardEntries.flatMap(c => randomReportCardEntryTypes(c.id))
-
-  lazy val groups = populateGroups(maxGroups)(
-    labworks,
-    students
-  ) // remember to add groupMemberships also
-
-  lazy val groupMemberships =
-    groups.flatMap(g => g.members.map(m => GroupMembership(g.id, m)))
-
-  lazy val scheduleEntries = populateScheduleEntry(maxScheduleEntries)(
-    rooms,
-    employees,
-    groups
-  )
-
-  lazy val labworkApplications = populateLabworkApplications(
-    maxLabworkApplications,
-    withFriends = true
-  )(labworks, students)
-}
-
-abstract class WriteDaoSpec[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity] extends PostgresDbSpec {
-
-  protected val lastModified: Timestamp = {
-    import java.time.LocalDateTime
-    import utils.date.DateTimeOps.LocalDateTimeConverter
-
-    LocalDateTime.now.timestamp
-  }
-
-  protected def dao: WriteDao[T, DbModel]
-
-  protected def name: String
-
-  protected def dbEntity: DbModel                   // dbEntity should not expand
-  protected def invalidDuplicateOfDbEntity: DbModel // invalidDuplicateOfDbEntity should not expand
-  protected def invalidUpdateOfDbEntity: DbModel    // invalidUpdateOfDbEntity should not expand
-  protected def validUpdateOnDbEntity: DbModel      // validUpdateOnDbEntity should not expand
-  protected def dbEntities: List[DbModel]           // dbEntities should not expand
-
-  protected override def dependencies: DBIOAction[Unit, NoStream, Write]
-
-  s"A WriteDao with $name " should {
-
-    s"create a $name" in {
-      async(dao.create(dbEntity))(_ shouldBe dbEntity)
-    }
-
-    s"not create a $name because model already exists" in {
-      async(dao.create(invalidDuplicateOfDbEntity).failed)(
-        _ shouldBe ModelAlreadyExists(invalidDuplicateOfDbEntity, Seq(dbEntity))
-      )
-    }
-
-    s"not update a $name because model already exists" in {
-      async(dao.update(invalidUpdateOfDbEntity).failed)(
-        _ shouldBe ModelAlreadyExists(invalidUpdateOfDbEntity, dbEntity)
-      )
-    }
-
-    s"update a $name properly" in {
-      async(dao.update(validUpdateOnDbEntity))(_ shouldBe validUpdateOnDbEntity)
-    }
-
-    s"create many $name" in {
-      async(dao.createMany(dbEntities))(
-        _ should contain theSameElementsAs dbEntities
-      )
-      runAsync(dao.rows.filter(_.id.inSet(dbEntities.map(_.id))).map(_.id).result)(
-        _ should contain theSameElementsAs dbEntities.map(_.id)
-      )
-    }
-
-    s"delete a $name" in {
-      async(dao.delete(dbEntity.id))(_.id shouldBe dbEntity.id)
-      runAsync(dao.rows.filter(_.id === dbEntity.id).exists.result)(_ shouldBe false)
-      async(dao.create(validUpdateOnDbEntity))(_ => ())
-    }
-  }
-}
-
-abstract class AbstractDaoSpec[T <: Table[
-  DbModel
-] & UniqueTable, DbModel <: UniqueDbModel[LwmModel], LwmModel <: UniqueEntity]
-    extends WriteDaoSpec[T, DbModel] {
-
-  protected override def dao: AbstractDao[T, DbModel, LwmModel]
-
-  /** What reading with `atomic` returns. Only models which embed other entities differ from the plain one. */
-  protected def lwmAtom: UniqueEntity = validUpdateOnDbEntity.toUniqueEntity
-
-  s"A AbstractDao with $name " should {
-    s"get a $name" in {
-      async(dao.getSingle(dbEntity.id, atomic = false))(_.value shouldBe validUpdateOnDbEntity.toUniqueEntity)
-      async(dao.getSingle(dbEntity.id))(_.value shouldBe lwmAtom)
-    }
-  }
 }

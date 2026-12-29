@@ -4,7 +4,6 @@ import java.time.LocalDate
 
 import scala.concurrent.ExecutionContext.Implicits.global
 
-import base.AsyncSpec
 import base.TestBaseDefinition
 import base.WSClientMock
 import models.Blacklist
@@ -14,7 +13,7 @@ import org.scalatest.wordspec.AnyWordSpec
 import play.api.libs.json.Json
 import utils.date.DateTimeOps._
 
-final class BlacklistApiServiceSpec extends AnyWordSpec with TestBaseDefinition with AsyncSpec with WSClientMock {
+final class BlacklistApiServiceSpec extends AnyWordSpec with TestBaseDefinition with WSClientMock {
   private val service = new BlacklistApiService(wsClient)
 
   "A BlacklistApiService" should {

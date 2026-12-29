@@ -7,8 +7,6 @@ import base.PostgresDbSpec
 class CampusIdEvolutionSpec extends PostgresDbSpec {
   import profile.api._
 
-  protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq()
-
   private def insert(id: Option[String]) =
     sqlu"""
     insert into "USERS" ("ID", "CAMPUS_ID", "FIRSTNAME", "LASTNAME", "EMAIL", "STATUS", "LAST_MODIFIED")

@@ -38,6 +38,7 @@ class CourseAccessSpec extends PostgresDbSpec {
   private val assistant = student("assistant")
   private val applicant = student("applicant")
   private val stranger  = student("stranger", degree = otherDegree)
+  private val blocked   = student("blocked-cid").copy(disabledAt = Some(admin.lastModified))
   private val people    = List(admin, manager, lecturer, assistant, applicant, stranger)
 
   private val course      = CourseDb("course", "desc", "c1", lecturer.id, 1)
@@ -68,7 +69,7 @@ class CourseAccessSpec extends PostgresDbSpec {
     DBIO.seq(
       TableQuery[DegreeTable].forceInsertAll(List(degree, otherDegree)),
       TableQuery[RoleTable].forceInsertAll(roles),
-      TableQuery[UserTable].forceInsertAll(people),
+      TableQuery[UserTable].forceInsertAll(blocked :: people),
       TableQuery[SemesterTable].forceInsertAll(List(semester, pastSemester)),
       TableQuery[CourseTable].forceInsertAll(List(course, otherCourse)),
       TableQuery[LabworkTable].forceInsertAll(List(labwork, pastLabwork, otherLabwork)),
@@ -79,6 +80,7 @@ class CourseAccessSpec extends PostgresDbSpec {
           AuthorityDb(lecturer.id, role(EmployeeRole)),
           AuthorityDb(assistant.id, role(StudentRole)),
           AuthorityDb(applicant.id, role(StudentRole)),
+          AuthorityDb(blocked.id, role(CourseAssistant), Some(course.id)),
           managerAuthority,
           assistantAuthority,
           otherAuthority
@@ -162,16 +164,8 @@ class CourseAccessSpec extends PostgresDbSpec {
     }
 
     "reject direct registration of an inactive account" in {
-      val blocked = applicant.copy(
-        id = UUID.randomUUID,
-        campusId = "blocked-cid",
-        disabledAt = Some(course.lastModified)
-      )
-      runAsyncSequence(TableQuery[UserTable].forceInsert(blocked))
-      try {
-        status(send(blocked, POST, "/users")) shouldBe FORBIDDEN
-        status(send(blocked, GET, "/authorities")) shouldBe FORBIDDEN
-      } finally runAsyncSequence(TableQuery[UserTable].filter(_.id === blocked.id).delete)
+      status(send(blocked, POST, "/users")) shouldBe FORBIDDEN
+      status(send(blocked, GET, "/authorities")) shouldBe FORBIDDEN
     }
 
     "apply changed authorities to the next request" in {

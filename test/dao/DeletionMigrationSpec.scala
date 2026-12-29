@@ -10,8 +10,6 @@ import base.PostgresDbSpec
 final class DeletionMigrationSpec extends PostgresDbSpec {
   import profile.api._
 
-  protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq()
-
   // Exercise an upgrade with data, in a schema isolated from the application's fresh database.
   private def up(version: Int) =
     Using.resource(Source.fromResource(s"evolutions/default/$version.sql"))(
