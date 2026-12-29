@@ -51,14 +51,20 @@ final class ScheduleServiceSpec extends AnyWordSpec with TestBaseDefinition {
       )
     }
 
-    "score only the first overlapping slot per competitor and retain conflict order" in {
+    "score every overlapping slot of a competitor and retain conflict order" in {
       val slots = Vector(9, 10).map(h => TimetableDateEntry(monday, hour(h), hour(h + 1), room, Set.empty))
       val tue   = rival(9, 11, student).copy(date = monday.plusDays(1))
       val score =
         service.evaluator(slots, Vector(rival(9, 11, student), rival(10, 11, student), tue), Map(student -> 0))
       val result = score(Vector(Team(0, BitSet(0))))
-      result.errors.map(c => (c.slot, c.members)) shouldBe Vector((1, BitSet(0)), (0, BitSet(0)))
-      result.score shouldBe 4
+      result.errors.map(c => (c.slot, c.members)) shouldBe Vector((1, BitSet(0)), (1, BitSet(0)), (0, BitSet(0)))
+      result.score shouldBe 9
+    }
+
+    "find a conflict in the second of two parallel appointments" in {
+      val slots = Vector.fill(2)(TimetableDateEntry(monday, hour(9), hour(10), room, Set.empty))
+      val score = service.evaluator(slots, Vector(rival(9, 10, student)), Map(student -> 0))
+      score(Vector(Team(0, BitSet.empty), Team(1, BitSet(0)))).errors.map(_.slot) shouldBe Vector(1)
     }
 
     "preserve group membership and appointment counts through repeated conflicts" in {
