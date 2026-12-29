@@ -6,16 +6,14 @@ import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
 
-import controllers.helper.AttributeFilter
+import logger.AccessLoggingAction.log
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
 import dao.UserDao
-import logger.AccessLoggingAction.log
 import play.api.libs.json.Json
 import play.api.mvc.AbstractController
 import play.api.mvc.ControllerComponents
 import security.LWMRole.Admin
-import security.LWMRole.God
 import security.SecurityActionChain
 import service.UserSyncService
 
@@ -28,13 +26,11 @@ class UserSyncController @Inject() (
     implicit val context: ExecutionContext
 ) extends AbstractController(cc)
     with SecureControllerContext
-    with ResultOps
-    with AttributeFilter {
+    with ResultOps {
 
-  def sync(id: UUID) =
-    contextFrom(Update).asyncAction(log { r =>
-      val preview = boolOf(r.queryString)("preview").getOrElse(false)
-      val user    = for {
+  def sync(id: UUID, preview: Boolean) =
+    contextFrom(Update).asyncAction(log { _ =>
+      val user = for {
         user <- userDao.getSingle(id, atomic = false) if user.isDefined
         res  <-
           if (preview) syncService.fetchUpdatedUser(user.get)
@@ -59,11 +55,7 @@ class UserSyncController @Inject() (
       }
     })
 
-  protected override def contextFrom = {
+  protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case Update => PartialSecureBlock(List(Admin))
-    case _      => PartialSecureBlock(List(God))
   }
-
-  protected override def restrictedContext(restrictionId: UUID) =
-    forbiddenAction()
 }

@@ -68,13 +68,6 @@ abstract class AbstractQueryController[T <: Table[
       abstractDao.getSingle(id, isAtomic(default = true)).jsonResult(id.toString)
     }
 
-  /**
-   * Course roles are checked against the path only. Answers 404 if nothing matches, e.g. because the addressed element
-   * is part of another course.
-   */
-  protected final def ifFound(matches: Future[Int], id: UUID)(result: => Future[Result]): Future[Result] =
-    matches.flatMap(n => if (n > 0) result else Future.successful(notFound(id.toString)))
-
   protected implicit class AbstractTableFilter(string: String) {
 
     import dao.helper.TableFilter._
@@ -85,17 +78,11 @@ abstract class AbstractQueryController[T <: Table[
 
     def int: Try[Int] = Try(string.toInt)
 
-    def makeCourseFilter[A <: LabworkIdTable]: Try[A => Rep[Boolean]] = string.uuid.map(courseFilter)
-
-    def makeLabworkFilter[A <: LabworkIdTable]: Try[A => Rep[Boolean]] = string.uuid.map(labworkFilter)
-
     def makeLabelEqualsFilter[A <: LabelTable]: Try[A => Rep[Boolean]] = Success(labelFilterEquals(string))
 
     def makeAbbrevFilter[A <: AbbreviationTable]: Try[A => Rep[Boolean]] = Success(abbreviationFilter(string))
 
     def makeUserFilter[A <: UserIdTable]: Try[A => Rep[Boolean]] = string.uuid.map(userFilter)
-
-    def makeEntryTypeFilter[A <: EntryTypeTable]: Try[A => Rep[Boolean]] = Success(entryTypeFilter(string))
   }
 
 }

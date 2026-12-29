@@ -52,10 +52,7 @@ final class CourseController @Inject() (
         None,
         course =>
           abstractDao
-            .zip(
-              abstractDao.createQuery(course),
-              authorityDao.createAssociatedAuthorities(course)
-            )
+            .transaction(abstractDao.createQuery(course).zip(authorityDao.createAssociatedAuthorities(course)))
             .map(_._1)
       ).created
     }

@@ -75,6 +75,4 @@ class MailController @Inject() (
     case Create => SecureBlock(restrictionId, List(CourseManager))
     case _      => PartialSecureBlock(List(God))
   }
-
-  protected override def contextFrom: PartialFunction[Rule, SecureContext] = forbiddenAction()
 }

@@ -74,8 +74,6 @@ final class TimetableController @Inject() (
     parseJson[TimetableProtocol](request)
       .map(p => TimetableDb(p.labwork, p.entries, p.start.sqlDate, p.localBlacklist, id = id))
 
-  protected override def contextFrom: PartialFunction[Rule, SecureContext] = forbiddenAction()
-
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Get                      => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
     case Create | Update | Delete => SecureBlock(restrictionId, List(CourseManager))

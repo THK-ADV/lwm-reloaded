@@ -37,9 +37,6 @@ final class StudentSearchController @Inject() (
       } yield cards).rawResult
     }
 
-  protected override def restrictedContext(restrictionId: UUID) =
-    forbiddenAction()
-
   protected override def contextFrom = {
     case GetAll => PartialSecureBlock(List(StudentRole, EmployeeRole))
   }

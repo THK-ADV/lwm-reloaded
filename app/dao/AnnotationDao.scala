@@ -9,9 +9,7 @@ import scala.concurrent.Future
 import dao.helper.JsonSql._
 import database.AnnotationDb
 import database.AnnotationTable
-import models.AnnotationLike
-import models.AnnotationLike.Annotation
-import models.AnnotationLike.AnnotationAtom
+import models.Annotation
 import models.RawJson
 import slick.jdbc.PostgresProfile.api._
 import slick.jdbc.PostgresProfile.api.Database
@@ -30,7 +28,7 @@ object AnnotationDao {
        |  where a."REPORT_CARD_ENTRY" = $reportCardEntry."ID")""".stripMargin
 }
 
-trait AnnotationDao extends AbstractDao[AnnotationTable, AnnotationDb, AnnotationLike] {
+trait AnnotationDao extends AbstractDao[AnnotationTable, AnnotationDb, Annotation] {
 
   /** The annotations of a report card entry, if it belongs to the course. */
   def ofReportCardEntry(course: UUID, reportCardEntry: UUID): Future[Option[RawJson]]
@@ -43,7 +41,6 @@ final class AnnotationDaoImpl @Inject() (
 
   import dao.helper.TableFilter.reportCardEntryFilter
   import dao.helper.TableFilter.userFilter
-  import utils.date.DateTimeOps.SqlTimestampConverter
 
   override val tableQuery = TableQuery[AnnotationTable]
 
@@ -60,26 +57,6 @@ final class AnnotationDaoImpl @Inject() (
 
   protected override def existsQuery(entity: AnnotationDb) =
     filterBy(List(userFilter(entity.author), reportCardEntryFilter(entity.reportCardEntry)))
-
-  protected override def toAtomic(query: Query[AnnotationTable, AnnotationDb, Seq]): Future[Seq[AnnotationAtom]] = {
-    val join = for {
-      q <- query
-      u <- q.userFk
-    } yield (q, u)
-
-    val action = join.result.map(_.map {
-      case (annotation, author) =>
-        AnnotationAtom(
-          annotation.reportCardEntry,
-          author.toUniqueEntity,
-          annotation.message,
-          annotation.lastModified.dateTime,
-          annotation.id
-        )
-    })
-
-    db.run(action)
-  }
 
   protected override def toUniqueEntity(query: Query[AnnotationTable, AnnotationDb, Seq]): Future[Seq[Annotation]] =
     db.run(query.result.map(_.map(_.toUniqueEntity)))

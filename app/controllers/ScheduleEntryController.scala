@@ -7,8 +7,6 @@ import javax.inject.Singleton
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import controllers.helper.AttributeFilter
-import controllers.helper.GroupingStrategyAttributeFilter
 import controllers.helper.JsonParser
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
@@ -17,9 +15,7 @@ import models.genesis.SchedulePlan
 import models.genesis.SchedulePreview
 import play.api.libs.json.Json
 import play.api.mvc.AbstractController
-import play.api.mvc.AnyContent
 import play.api.mvc.ControllerComponents
-import play.api.mvc.Request
 import security.LWMRole.CourseAssistant
 import security.LWMRole.CourseEmployee
 import security.LWMRole.CourseManager
@@ -39,9 +35,7 @@ final class ScheduleEntryController @Inject() (
 ) extends AbstractController(cc)
     with SecureControllerContext
     with ResultOps
-    with AttributeFilter
-    with JsonParser
-    with GroupingStrategyAttributeFilter {
+    with JsonParser {
 
   def createFrom(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
@@ -51,41 +45,38 @@ final class ScheduleEntryController @Inject() (
       } yield schedule).rawCreated
     }
 
-  def preview(course: UUID, labwork: UUID) =
-    restrictedContext(course)(Create).asyncAction { request =>
-      generate(course, labwork)(request).jsonResult
+  def preview(
+      course: UUID,
+      labwork: UUID,
+      count: Option[Int],
+      min: Option[Int],
+      max: Option[Int],
+      considerSemesterIndex: Boolean
+  ) =
+    restrictedContext(course)(Create).asyncAction { _ =>
+      (for {
+        strategy <- Future.fromTry(GroupingStrategy.of(count, min, max))
+        _        <- scheduleEntryDao.transaction(LabworkScope.check(course, labwork))
+        loading = (
+          timetableDao.planOf(labwork),
+          labworkApplicationDao.preferences(labwork),
+          assignmentEntryDao.durations(labwork),
+          scheduleEntryDao.rivalsOf(labwork, considerSemesterIndex)
+        )
+        timetable  <- loading._1
+        applicants <- loading._2
+        durations  <- loading._3
+        rivals     <- loading._4
+        _ = if (applicants.isEmpty) throw new Throwable("labwork applications must be set")
+        _ = if (durations.isEmpty) throw new Throwable("assignment entries must be set")
+      } yield scheduleService.generate(
+        labwork,
+        timetable,
+        GroupService.groupApplicantsBy(strategy)(applicants),
+        durations,
+        rivals
+      )).jsonResult
     }
-
-  private def generate(course: UUID, labwork: UUID)(request: Request[AnyContent]): Future[SchedulePreview] = {
-    val int               = intOf(request.queryString)
-    val sameSemesterIndex = boolOf(request.queryString)("considerSemesterIndex").getOrElse(true)
-
-    for {
-      strategy <- Future.fromTry(extractGroupingStrategy(request.queryString))
-      _        <- scheduleEntryDao.transaction(LabworkScope.check(course, labwork))
-      loading = (
-        timetableDao.planOf(labwork),
-        labworkApplicationDao.preferences(labwork),
-        assignmentEntryDao.durations(labwork),
-        scheduleEntryDao.rivalsOf(labwork, sameSemesterIndex)
-      )
-      timetable  <- loading._1
-      applicants <- loading._2
-      durations  <- loading._3
-      rivals     <- loading._4
-      _ = if (applicants.isEmpty) throw new Throwable("labwork applications must be set")
-      _ = if (durations.isEmpty) throw new Throwable("assignment entries must be set")
-    } yield scheduleService.generate(
-      labwork,
-      timetable,
-      GroupService.groupApplicantsBy(strategy)(applicants),
-      durations,
-      rivals,
-      int("pops"),
-      int("gens"),
-      int("elites")
-    )
-  }
 
   def allFromLabwork(course: UUID, labwork: UUID) =
     restrictedContext(course)(GetAll).asyncAction { _ =>
@@ -108,6 +99,4 @@ final class ScheduleEntryController @Inject() (
     case Create | Delete => SecureBlock(restrictionId, List(CourseManager))
     case Get | GetAll    => SecureBlock(restrictionId, List(CourseManager, CourseEmployee, CourseAssistant))
   }
-
-  protected override def contextFrom: PartialFunction[Rule, SecureContext] = forbiddenAction()
 }

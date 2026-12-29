@@ -1,5 +1,7 @@
 package controllers.helper
 
+import java.util.UUID
+
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.util.control.NonFatal
@@ -40,6 +42,15 @@ trait ResultOps {
   protected def ok[A](entity: A)(implicit writes: Writes[A]): Result = Ok(Json.toJson(entity))
 
   protected def notFound(element: String): Result = NotFound(msgJson(s"No such element for $element"))
+
+  /**
+   * Course roles are checked against the path only. Answers 404 if nothing matches, e.g. because the addressed element
+   * is part of another course.
+   */
+  protected final def ifFound(matches: Future[Int], id: UUID)(
+      result: => Future[Result]
+  )(implicit executor: ExecutionContext): Future[Result] =
+    matches.flatMap(n => if (n > 0) result else Future.successful(notFound(id.toString)))
 
   private def recoverBadRequest(): PartialFunction[Throwable, Result] = {
     case denied: AuthorityDao.AccountDenied => Forbidden(errorJson(denied))

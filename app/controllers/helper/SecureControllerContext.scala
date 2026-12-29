@@ -17,31 +17,19 @@ trait SecureControllerContext {
     case _ => PartialSecureBlock(List(LWMRole.God))
   }
 
-  protected def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext]
+  protected def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = forbiddenAction()
 
-  protected def contextFrom: PartialFunction[Rule, SecureContext]
+  protected def contextFrom: PartialFunction[Rule, SecureContext] = forbiddenAction()
 
   protected def securedAction: SecurityActionChain
 
   sealed trait SecureContext {
 
-    def action(block: Request[AnyContent] => Result): Action[AnyContent] =
-      apply[AnyContent](
-        restricted = (id, roles) => securedAction.secured(id, roles)(block),
-        simple = Action(block)
-      )
-
     infix def asyncAction(block: Request[AnyContent] => Future[Result]): Action[AnyContent] =
-      apply[AnyContent](
-        restricted = (id, roles) => securedAction.securedAsync(id, roles)(block),
-        simple = Action.async(block)
-      )
-
-    def apply[A](restricted: (Option[UUID], List[LWMRole]) => Action[A], simple: => Action[A]) =
       this match {
-        case SecureBlock(id, roles)    => restricted(Some(id), roles)
-        case PartialSecureBlock(roles) => restricted(None, roles)
-        case NonSecureBlock            => simple()
+        case SecureBlock(id, roles)    => securedAction.securedAsync(Some(id), roles)(block)
+        case PartialSecureBlock(roles) => securedAction.securedAsync(None, roles)(block)
+        case NonSecureBlock            => Action.async(block)
       }
   }
 

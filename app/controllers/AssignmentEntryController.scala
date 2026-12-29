@@ -64,8 +64,6 @@ final class AssignmentEntryController @Inject() (
       assignmentEntryDao.removeFrom(course, id).jsonResult(_ => ok(Json.obj("id" -> id)))
     }
 
-  protected override def contextFrom: PartialFunction[Rule, SecureContext] = forbiddenAction()
-
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Create | Update | Delete => SecureBlock(restrictionId, List(CourseManager))
     case GetAll                   => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))

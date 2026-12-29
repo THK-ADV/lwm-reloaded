@@ -1,31 +1,27 @@
 package controllers
 
-import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
+import logger.AccessLoggingAction.log
+import controllers.helper._
 import dao.helper.TableFilter.courseFilter
 import dao.helper.TableFilter.idFilter
 import dao.AnnotationDao
 import dao.ReportCardEntryDao
 import database.AnnotationDb
 import database.AnnotationTable
-import models.AnnotationLike
-import models.AnnotationLike.Annotation
-import models.AnnotationLike.AnnotationAtom
 import models.AnnotationProtocol
-import models.User
-import play.api.libs.functional.syntax._
-import play.api.libs.json._
 import play.api.libs.json.Json
-import play.api.libs.json.Reads
-import play.api.libs.json.Writes
+import play.api.mvc.AbstractController
+import play.api.mvc.Action
+import play.api.mvc.AnyContent
 import play.api.mvc.ControllerComponents
+import play.api.mvc.Request
 import play.api.mvc.Result
-import security.CurrentUser
 import security.LWMRole.Admin
 import security.LWMRole.CourseAssistant
 import security.LWMRole.CourseEmployee
@@ -34,97 +30,67 @@ import security.SecurityActionChain
 import slick.jdbc.PostgresProfile.api._
 import utils.Ops.OptionOps
 
-object AnnotationController {
-  implicit def annotationWrites: Writes[Annotation] =
-    (JsPath \ "reportCardEntry")
-      .write[UUID]
-      .and((JsPath \ "author").write[UUID])
-      .and((JsPath \ "message").write[String])
-      .and((JsPath \ "lastModified").write[LocalDateTime](using utils.date.DateTimeJsonFormatter.writeLocalDateTime))
-      .and((JsPath \ "id").write[UUID])(Tuple.fromProductTyped[Annotation])
-
-  implicit def annotationAtomWrites: Writes[AnnotationAtom] =
-    (JsPath \ "reportCardEntry")
-      .write[UUID]
-      .and((JsPath \ "author").write[User](using User.writes))
-      .and((JsPath \ "message").write[String])
-      .and((JsPath \ "lastModified").write[LocalDateTime](using utils.date.DateTimeJsonFormatter.writeLocalDateTime))
-      .and((JsPath \ "id").write[UUID])(Tuple.fromProductTyped[AnnotationAtom])
-
-  implicit def annotationLikeWrites: Writes[AnnotationLike] = {
-    case normal: Annotation   => Json.toJson(normal)(using annotationWrites)
-    case atom: AnnotationAtom => Json.toJson(atom)(using annotationAtomWrites)
-  }
-
-  implicit def protocolReads: Reads[AnnotationProtocol] = Json.reads[AnnotationProtocol]
-}
-
 class AnnotationController @Inject() (
     cc: ControllerComponents,
-    val abstractDao: AnnotationDao,
+    annotationDao: AnnotationDao,
     reportCardEntryDao: ReportCardEntryDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
-) extends AbstractCRUDController[AnnotationProtocol, AnnotationTable, AnnotationDb, AnnotationLike](cc) {
-
-  import AnnotationController._
-
-  protected implicit override val writes: Writes[AnnotationLike] = annotationLikeWrites
-
-  protected implicit override val reads: Reads[AnnotationProtocol] = protocolReads
-
-  protected override def toDbModel(protocol: AnnotationProtocol, existingId: Option[UUID]) =
-    AnnotationDb(
-      protocol.reportCardEntry,
-      protocol.author,
-      protocol.message,
-      id = existingId.getOrElse(UUID.randomUUID)
-    )
-
-  protected override def restrictedContext(restrictionId: UUID) = {
-    case _ => SecureBlock(restrictionId, List(CourseAssistant, CourseEmployee, CourseManager))
-  }
-
-  protected override def contextFrom = forbiddenAction()
+) extends AbstractController(cc)
+    with SecureControllerContext
+    with ResultOps
+    with RequestOps
+    with JsonParser {
 
   def fromReportCardEntry(course: UUID, reportCardEntry: UUID) =
     restrictedContext(course)(GetAll).asyncAction { _ =>
-      abstractDao.ofReportCardEntry(course, reportCardEntry).rawResult(reportCardEntry.toString)
+      annotationDao.ofReportCardEntry(course, reportCardEntry).rawResult(reportCardEntry.toString)
     }
 
   def createFrom(course: UUID) =
-    restrictedContext(course)(Create).asyncAction { request =>
-      for {
-        protocol <- parseJson(request)(using reads)
-        result   <-
-          if (request.currentUser.exists(_.id == protocol.author)) {
-            val entry   = protocol.reportCardEntry
-            val entries = reportCardEntryDao.count(List(idFilter(entry), courseFilter(course)))
-            ifFound(entries, entry)(create(NonSecureBlock)(request))
-          } else Future.successful(Forbidden(Json.obj("message" -> "the author must be the current user")))
-      } yield result
-    }
+    restrictedContext(course)(Create).asyncAction(log { request =>
+      parseJson[AnnotationProtocol](request).flatMap { protocol =>
+        if (request.currentUser.exists(_.id == protocol.author)) {
+          val entry = protocol.reportCardEntry
+          ifFound(reportCardEntryDao.count(List(idFilter(entry), courseFilter(course))), entry)(
+            annotationDao.create(annotation(protocol, UUID.randomUUID)).map(_.toUniqueEntity).created
+          )
+        } else Future.successful(Forbidden(Json.obj("message" -> "the author must be the current user")))
+      }
+    })
 
   def updateFrom(course: UUID, id: UUID) =
-    restrictedContext(course)(Update).asyncAction { request =>
-      ifInCourse(course, id, request.currentUser)(update(id, NonSecureBlock)(request))
+    ownIn(course, id)(Update) { request =>
+      parseJson[AnnotationProtocol](request)
+        .flatMap(p => annotationDao.update(annotation(p, id)))
+        .map(_.toUniqueEntity)
+        .jsonResult
     }
 
   def deleteFrom(course: UUID, id: UUID) =
-    restrictedContext(course)(Delete).asyncAction { request =>
-      ifInCourse(course, id, request.currentUser)(delete(id, NonSecureBlock)(request))
-    }
+    ownIn(course, id)(Delete)(_ => annotationDao.delete(id).map(_.toUniqueEntity).jsonResult)
 
-  private def ifInCourse(course: UUID, id: UUID, current: Option[CurrentUser])(result: => Future[Result]) =
-    for {
-      user <- current.toFuture
-      annotations = abstractDao.count(
-        List[TableFilterPredicate](
-          _.id === id,
-          _.reportCardEntryFk.filter(_.memberOfCourse(course)).exists,
-          a => a.user === user.id || user.isAuthorized(None, List(Admin))
+  private def annotation(p: AnnotationProtocol, id: UUID) =
+    AnnotationDb(p.reportCardEntry, p.author, p.message, id = id)
+
+  /** Only the author and admins change an annotation of the course. */
+  private def ownIn(course: UUID, id: UUID)(
+      rule: Rule
+  )(block: Request[AnyContent] => Future[Result]): Action[AnyContent] =
+    restrictedContext(course)(rule).asyncAction(log { request =>
+      request.currentUser.toFuture.flatMap { user =>
+        val own = annotationDao.count(
+          List[AnnotationTable => Rep[Boolean]](
+            _.id === id,
+            _.reportCardEntryFk.filter(_.memberOfCourse(course)).exists,
+            a => a.user === user.id || user.isAuthorized(None, List(Admin))
+          )
         )
-      )
-      result <- ifFound(annotations, id)(result)
-    } yield result
+        ifFound(own, id)(block(request))
+      }
+    })
+
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
+    case _ => SecureBlock(restrictionId, List(CourseAssistant, CourseEmployee, CourseManager))
+  }
 }

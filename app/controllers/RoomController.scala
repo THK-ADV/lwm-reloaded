@@ -60,7 +60,4 @@ final class RoomController @Inject() (
     case GetAll => PartialSecureBlock(List(EmployeeRole))
     case _      => PartialSecureBlock(List(Admin))
   }
-
-  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] =
-    forbiddenAction()
 }

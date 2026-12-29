@@ -17,9 +17,6 @@ trait EntityDao[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, Lw
     with Retrieved[T, DbModel, LwmModel] {
 
   final def transaction[R](a: DBIO[R]): Future[R] = db.run(a.transactionally)
-
-  /** Runs both actions in one transaction. */
-  final def zip[A, B](a: DBIO[A], b: DBIO[B]): Future[(A, B)] = transaction(a.zip(b))
 }
 
 trait AbstractDao[T <: Table[DbModel] & UniqueTable, DbModel <: UniqueDbEntity, LwmModel <: UniqueEntity]

@@ -61,7 +61,7 @@ GET           /courses/:c/labworks/:l/labworkApplications/count                c
 
 # Schedule / ScheduleEntries Gen
 POST          /courses/:c/scheduleEntries                                      controllers.ScheduleEntryController.createFrom(c: java.util.UUID)
-GET           /courses/:c/labworks/:l/scheduleEntries/preview                  controllers.ScheduleEntryController.preview(c: java.util.UUID, l: java.util.UUID)
+GET           /courses/:c/labworks/:l/scheduleEntries/preview                  controllers.ScheduleEntryController.preview(c: java.util.UUID, l: java.util.UUID, count: Option[Int], min: Option[Int], max: Option[Int], considerSemesterIndex: Boolean ?= true)
 
 # Schedule / ScheduleEntries Other
 GET           /courses/:c/labworks/:l/scheduleEntries                          controllers.ScheduleEntryController.allFromLabwork(c: java.util.UUID, l: java.util.UUID)
@@ -135,7 +135,7 @@ GET           /courses/:c/users/students                                       c
 GET           /labworks/:labwork/users/:user/buddies/:buddy                    controllers.UserController.buddy(labwork: java.util.UUID, user: java.util.UUID, buddy)
 GET           /users/:id                                                       controllers.UserController.get(id: java.util.UUID)
 
-PUT           /usersSync/:id                                                   controllers.UserSyncController.sync(id: java.util.UUID)
+PUT           /usersSync/:id                                                   controllers.UserSyncController.sync(id: java.util.UUID, preview: Boolean ?= false)
 PUT           /usersSync                                                       controllers.UserSyncController.syncAll()
 
 # Annotations restricted
@@ -152,7 +152,7 @@ POST          /courses/:c/mails                                                c
 POST          /courses/:c/labworks/:l/mails                                    controllers.MailController.sendMailToAttendeesOf(c: java.util.UUID, l: java.util.UUID)
 
 # Dashboard
-GET           /dashboard                                                       controllers.DashboardController.dashboard()
+GET           /dashboard                                                       controllers.DashboardController.dashboard(ownEntriesOnly: Boolean ?= true)
 
 # Service
 PUT           /courses/:c/insertIntoGroup                                      controllers.serviceResource.LwmServiceController.insertStudentToGroup(c: java.util.UUID)

@@ -79,7 +79,4 @@ class ReportCardEntryTypeController @Inject() (
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Update => SecureBlock(restrictionId, List(CourseManager, CourseEmployee, CourseAssistant))
   }
-
-  protected override def contextFrom: PartialFunction[Rule, SecureContext] =
-    forbiddenAction()
 }

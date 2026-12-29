@@ -110,6 +110,4 @@ final class ReportCardEvaluationController @Inject() (
     case GetAll => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
     case _      => SecureBlock(restrictionId, List(CourseManager))
   }
-
-  protected override def contextFrom: PartialFunction[Rule, SecureContext] = forbiddenAction()
 }

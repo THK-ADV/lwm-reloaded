@@ -73,7 +73,4 @@ final class SemesterController @Inject() (
     case Get | GetAll => PartialSecureBlock(List(StudentRole, EmployeeRole))
     case _            => PartialSecureBlock(List(Admin))
   }
-
-  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] =
-    forbiddenAction()
 }

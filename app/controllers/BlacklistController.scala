@@ -102,7 +102,4 @@ final class BlacklistController @Inject() (
     case Get | GetAll => PartialSecureBlock(List(EmployeeRole))
     case _            => PartialSecureBlock(List(Admin))
   }
-
-  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] =
-    forbiddenAction()
 }

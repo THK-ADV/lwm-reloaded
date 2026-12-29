@@ -279,7 +279,7 @@ final class WriteSpec extends PostgresDbSpec {
       val degree = DegreeDb("label", "combined")
 
       async(for {
-        _       <- degreeDao.zip(degreeDao.createQuery(degree), DBIO.failed(NoEntityFound)).failed
+        _       <- degreeDao.transaction(degreeDao.createQuery(degree).zip(DBIO.failed(NoEntityFound))).failed
         degrees <- degreeDao.get(List(_.id === degree.id))
       } yield degrees)(_ shouldBe empty)
     }

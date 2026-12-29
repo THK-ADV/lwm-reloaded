@@ -49,6 +49,4 @@ final class GroupController @Inject() (
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case GetAll => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))
   }
-
-  protected override def contextFrom: PartialFunction[Rule, SecureContext] = forbiddenAction()
 }

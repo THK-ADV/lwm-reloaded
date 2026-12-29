@@ -49,9 +49,6 @@ final class RoleController @Inject() (
       all(NonSecureBlock)(request)
     }
 
-  protected override def contextFrom: PartialFunction[Rule, SecureContext] =
-    forbiddenAction()
-
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case GetAll => SecureBlock(restrictionId, List(CourseManager))
   }

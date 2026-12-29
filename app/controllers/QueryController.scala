@@ -1,9 +1,9 @@
 package controllers
 
-import java.util.UUID
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
 
 import controllers.helper._
 import dao.UserDao
@@ -67,8 +67,8 @@ final class QueryController @Inject() (
       .and((JsPath \ "operator").read[Operator](using readsOp))(Expression.Combined.apply)
 
   def queryOptions() =
-    contextFrom(Get).action { _ =>
-      Ok(Json.toJson(Key.values()))
+    contextFrom(Get).asyncAction { _ =>
+      Future.successful(Ok(Json.toJson(Key.values())))
     }
 
   def performQuery() =
@@ -86,7 +86,4 @@ final class QueryController @Inject() (
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case _ => PartialSecureBlock(List(Admin))
   }
-
-  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] =
-    forbiddenAction()
 }
