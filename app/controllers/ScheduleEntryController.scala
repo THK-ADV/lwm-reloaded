@@ -92,7 +92,7 @@ final class ScheduleEntryController @Inject() (
     restrictedContext(course)(Delete).asyncAction { _ =>
       scheduleEntryDao
         .deleteSchedule(course, labwork, includeReportCards)
-        .jsonResult(n => ok(Json.obj("deleted" -> n)))
+        .map(n => ok(Json.obj("deleted" -> n)))
     }
 
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {

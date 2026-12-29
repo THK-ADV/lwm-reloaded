@@ -1,10 +1,6 @@
 package logger
 
-import scala.concurrent.ExecutionContext
-import scala.concurrent.Future
-
 import controllers.helper.RequestOps
-import play.api.mvc.AnyContent
 import play.api.mvc.Request
 import play.api.mvc.Result
 import play.api.Logger
@@ -12,15 +8,7 @@ import play.api.Logger
 object AccessLoggingAction extends RequestOps {
   lazy val logger = Logger("access")
 
-  def log(f: Request[AnyContent] => Future[Result])(
-      request: Request[AnyContent]
-  )(implicit ctx: ExecutionContext): Future[Result] =
-    f(request).map { result =>
-      log(request, result)
-      result
-    }
-
-  private def log(request: Request[AnyContent], result: Result): Unit =
+  def log(request: Request[?], result: Result): Unit =
     logger.info(
       s"""
          |request: user=${request.campusId}

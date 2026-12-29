@@ -43,7 +43,7 @@ class MailController @Inject() (
         ids      <- mailerService.sendEmail(protocol.subject, protocol.body, protocol.bcc)
       } yield (protocol.bcc, ids)
 
-      result.jsonResult(t => makeOk(t._1, t._2))
+      result.map(t => makeOk(t._1, t._2))
     }
 
   def sendMailToAttendeesOf(course: UUID, labwork: UUID) =
@@ -60,7 +60,7 @@ class MailController @Inject() (
         )
       } yield (recipients, ids)
 
-      result.jsonResult(t => makeOk(t._1, t._2))
+      result.map(t => makeOk(t._1, t._2))
     }
 
   private def makeOk(recipients: Seq[String], ids: Seq[String]) =

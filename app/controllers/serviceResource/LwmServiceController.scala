@@ -63,7 +63,7 @@ final class LwmServiceController @Inject() (
         if (request.currentUser.exists(_.id != r.student))
           serviceDao
             .evaluateExplicit(course, r.student, r.labwork, r.group, r.kind)
-            .jsonResult(n => ok(Json.obj("evaluations" -> n)))
+            .map(n => ok(Json.obj("evaluations" -> n)))
         else Future.successful(Forbidden)
       }
     }
@@ -88,7 +88,7 @@ final class LwmServiceController @Inject() (
 
   /** Answers with the number of changed report card entries. */
   private def changed[A: Reads](request: Request[AnyContent])(f: A => Future[Int]): Future[Result] =
-    parseJson[A](request).flatMap(f).jsonResult(n => ok(Json.obj("reportCardEntries" -> n)))
+    parseJson[A](request).flatMap(f).map(n => ok(Json.obj("reportCardEntries" -> n)))
 
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Update          => SecureBlock(restrictionId, List(CourseEmployee, CourseManager))

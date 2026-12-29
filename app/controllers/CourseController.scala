@@ -11,7 +11,6 @@ import scala.util.Try
 import dao._
 import database.CourseDb
 import database.CourseTable
-import logger.AccessLoggingAction.log
 import models.CourseLike
 import models.CourseProtocol
 import play.api.libs.json.Reads
@@ -59,7 +58,7 @@ final class CourseController @Inject() (
 
   /** A new lecturer takes over the course manager grant of the previous one. */
   def updateFrom(id: UUID) =
-    restrictedContext(id)(Update).asyncAction(log { implicit request =>
+    restrictedContext(id)(Update).asyncAction { implicit request =>
       parsed(
         Some(id),
         course =>
@@ -71,7 +70,7 @@ final class CourseController @Inject() (
             updated <- abstractDao.updateQuery(course)
           } yield updated)
       ).jsonResult
-    })
+    }
 
   protected override def toDbModel(protocol: CourseProtocol, existingId: Option[UUID]): CourseDb =
     CourseDb(

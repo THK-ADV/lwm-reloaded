@@ -6,7 +6,6 @@ import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
 
-import logger.AccessLoggingAction.log
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
 import dao.UserDao
@@ -29,7 +28,7 @@ class UserSyncController @Inject() (
     with ResultOps {
 
   def sync(id: UUID, preview: Boolean) =
-    contextFrom(Update).asyncAction(log { _ =>
+    contextFrom(Update).asyncAction { _ =>
       val user = for {
         user <- userDao.getSingle(id, atomic = false) if user.isDefined
         res  <-
@@ -37,7 +36,7 @@ class UserSyncController @Inject() (
           else syncService.fetchAndUpdateUser(user.get)
       } yield res
 
-      user.jsonResult { user =>
+      user.map { user =>
         Ok(
           Json.obj(
             "previous" -> user.previous,
@@ -45,15 +44,15 @@ class UserSyncController @Inject() (
           )
         )
       }
-    })
+    }
 
   /** Answers as soon as the sync has started, because it takes a while for all users. */
   def syncAll =
-    contextFrom(Update).asyncAction(log { _ =>
-      syncService.startSync().jsonResult { _ =>
+    contextFrom(Update).asyncAction { _ =>
+      syncService.startSync().map { _ =>
         Ok("sync started")
       }
-    })
+    }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case Update => PartialSecureBlock(List(Admin))

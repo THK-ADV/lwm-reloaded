@@ -43,7 +43,7 @@ final class GroupController @Inject() (
           members <- groupDao.members(labwork)
           _       <- ensure(members.nonEmpty, "no groups found")
         } yield GroupMemberExport.createSheet(members, header.label))
-        .jsonResult(toResult)
+        .map(toResult)
     }
 
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {

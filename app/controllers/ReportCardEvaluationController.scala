@@ -47,7 +47,7 @@ final class ReportCardEvaluationController @Inject() (
     restrictedContext(course)(Update).asyncAction { request =>
       parseJson[SharedRules](request)
         .flatMap(shared => evaluationDao.updateRules(course, shared.labworks, shared.rules))
-        .jsonResult(updated => ok(Json.obj("labworks" -> updated)))
+        .map(updated => ok(Json.obj("labworks" -> updated)))
     }
 
   def preview(course: UUID) =

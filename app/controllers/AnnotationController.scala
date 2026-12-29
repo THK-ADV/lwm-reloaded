@@ -6,7 +6,6 @@ import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import logger.AccessLoggingAction.log
 import controllers.helper._
 import dao.helper.TableFilter.courseFilter
 import dao.helper.TableFilter.idFilter
@@ -48,7 +47,7 @@ class AnnotationController @Inject() (
     }
 
   def createFrom(course: UUID) =
-    restrictedContext(course)(Create).asyncAction(log { request =>
+    restrictedContext(course)(Create).asyncAction { request =>
       parseJson[AnnotationProtocol](request).flatMap { protocol =>
         if (request.currentUser.exists(_.id == protocol.author)) {
           val entry = protocol.reportCardEntry
@@ -57,7 +56,7 @@ class AnnotationController @Inject() (
           )
         } else Future.successful(Forbidden(Json.obj("message" -> "the author must be the current user")))
       }
-    })
+    }
 
   def updateFrom(course: UUID, id: UUID) =
     ownIn(course, id)(Update) { request =>
@@ -77,7 +76,7 @@ class AnnotationController @Inject() (
   private def ownIn(course: UUID, id: UUID)(
       rule: Rule
   )(block: Request[AnyContent] => Future[Result]): Action[AnyContent] =
-    restrictedContext(course)(rule).asyncAction(log { request =>
+    restrictedContext(course)(rule).asyncAction { request =>
       request.currentUser.toFuture.flatMap { user =>
         val own = annotationDao.count(
           List[AnnotationTable => Rep[Boolean]](
@@ -88,7 +87,7 @@ class AnnotationController @Inject() (
         )
         ifFound(own, id)(block(request))
       }
-    })
+    }
 
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case _ => SecureBlock(restrictionId, List(CourseAssistant, CourseEmployee, CourseManager))

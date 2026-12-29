@@ -57,7 +57,7 @@ final class UserController @Inject() (
     }
 
   private def buddyHint(labwork: UUID, student: UUID, buddy: String): Future[Result] =
-    abstractDao.buddyResult(student, buddy, labwork).jsonResult { result =>
+    abstractDao.buddyResult(student, buddy, labwork).map { result =>
       def hint(status: String, partner: Option[User], message: String, kind: String = result.toString) =
         ok(
           Json.obj(

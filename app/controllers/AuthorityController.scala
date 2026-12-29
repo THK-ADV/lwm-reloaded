@@ -11,7 +11,6 @@ import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
 import dao.AuthorityDao
-import logger.AccessLoggingAction.log
 import models.AuthorityProtocol
 import play.api.mvc.AbstractController
 import play.api.mvc.ControllerComponents
@@ -44,17 +43,17 @@ final class AuthorityController @Inject() (
     restrictedContext(course)(GetAll).asyncAction(_ => authorityDao.ofCourse(course).rawResult)
 
   def createFrom(course: UUID) =
-    restrictedContext(course)(Create).asyncAction(log { request =>
+    restrictedContext(course)(Create).asyncAction { request =>
       (for {
         protocol <- parseJson[AuthorityProtocol](request)
         created  <- authorityDao.createInCourse(course, protocol.user, protocol.role)
       } yield created).rawCreated
-    })
+    }
 
   def deleteFrom(course: UUID, id: UUID) =
-    restrictedContext(course)(Delete).asyncAction(log { _ =>
+    restrictedContext(course)(Delete).asyncAction { _ =>
       authorityDao.deleteFromCourse(course, id).map(_.toUniqueEntity).jsonResult
-    })
+    }
 
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case GetAll          => SecureBlock(restrictionId, List(CourseAssistant, CourseEmployee, CourseManager))

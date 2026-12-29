@@ -6,7 +6,6 @@ import javax.inject.Singleton
 
 import scala.concurrent.ExecutionContext
 
-import logger.AccessLoggingAction.log
 import controllers.helper._
 import dao.helper.TableFilter.courseFilter
 import dao.helper.TableFilter.idFilter
@@ -35,7 +34,7 @@ final class ReportCardRescheduledController @Inject() (
     with JsonParser {
 
   def createFrom(course: UUID) =
-    restrictedContext(course)(Create).asyncAction(log { request =>
+    restrictedContext(course)(Create).asyncAction { request =>
       parseJson[ReportCardRescheduledProtocol](request).flatMap { p =>
         val entry      = p.reportCardEntry
         val reschedule =
@@ -47,7 +46,7 @@ final class ReportCardRescheduledController @Inject() (
           result <- saved.toFuture
         } yield result).created)
       }
-    })
+    }
 
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case Create => SecureBlock(restrictionId, List(CourseManager, CourseEmployee))

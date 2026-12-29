@@ -6,7 +6,6 @@ import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
 import database.UniqueTable
-import logger.AccessLoggingAction.log
 import models.UniqueDbEntity
 import models.UniqueEntity
 import play.api.libs.json.Reads
@@ -38,17 +37,17 @@ abstract class AbstractCRUDController[Protocol, T <: Table[
   }
 
   def create(secureContext: SecureContext = contextFrom(Create)) =
-    secureContext.asyncAction(log { implicit request =>
+    secureContext.asyncAction { implicit request =>
       parsed(None, abstractDao.create).created
-    })
+    }
 
   def update(id: UUID, secureContext: SecureContext = contextFrom(Update)) =
-    secureContext.asyncAction(log { implicit request =>
+    secureContext.asyncAction { implicit request =>
       parsed(Some(id), abstractDao.update).jsonResult
-    })
+    }
 
   def delete(id: UUID, secureContext: SecureContext = contextFrom(Delete)) =
-    secureContext.asyncAction(log { _ =>
+    secureContext.asyncAction { _ =>
       abstractDao.delete(id).map(toLwmModel).jsonResult
-    })
+    }
 }

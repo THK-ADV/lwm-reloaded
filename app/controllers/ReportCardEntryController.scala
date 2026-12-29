@@ -80,7 +80,7 @@ final class ReportCardEntryController @Inject() (
 
   def csv(course: UUID, labwork: UUID) =
     restrictedContext(course)(Create).asyncAction { _ =>
-      reportCardEntryDao.csv(course, labwork).jsonResult(Ok(_).as("text/csv; charset=utf-8"))
+      reportCardEntryDao.csv(course, labwork).map(Ok(_).as("text/csv; charset=utf-8"))
     }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {

@@ -61,7 +61,7 @@ final class AssignmentEntryController @Inject() (
 
   def deleteFrom(course: UUID, id: UUID) =
     restrictedContext(course)(Delete).asyncAction { _ =>
-      assignmentEntryDao.removeFrom(course, id).jsonResult(_ => ok(Json.obj("id" -> id)))
+      assignmentEntryDao.removeFrom(course, id).map(_ => ok(Json.obj("id" -> id)))
     }
 
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {

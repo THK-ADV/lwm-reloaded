@@ -125,7 +125,7 @@ final class LabworkApplicationController @Inject() (
           applicants <- applicationDao.applicants(labwork)
           _          <- ensure(applicants.nonEmpty, "no applications found")
         } yield ApplicantExport.createSheet(applicants, header))
-        .jsonResult(toResult)
+        .map(toResult)
     }
 
   private def application(request: Request[AnyContent], id: UUID): Future[LabworkApplicationDb] =

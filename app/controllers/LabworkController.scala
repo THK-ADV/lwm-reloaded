@@ -8,7 +8,6 @@ import javax.inject.Singleton
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-import logger.AccessLoggingAction.log
 import controllers.helper._
 import dao.LabworkDao
 import database.LabworkDb
@@ -36,14 +35,14 @@ final class LabworkController @Inject() (
     with JsonParser {
 
   def createFrom(course: UUID) =
-    restrictedContext(course)(Create).asyncAction(log { request =>
+    restrictedContext(course)(Create).asyncAction { request =>
       save(request, course, UUID.randomUUID)(labworkDao.create).rawCreated
-    })
+    }
 
   def updateFrom(course: UUID, id: UUID) =
-    restrictedContext(course)(Update).asyncAction(log { request =>
+    restrictedContext(course)(Update).asyncAction { request =>
       save(request, course, id)(labworkDao.update).rawResult
-    })
+    }
 
   /** The course of the path counts, because it is the one the user is authorized for. */
   private def save(request: Request[AnyContent], course: UUID, id: UUID)(
