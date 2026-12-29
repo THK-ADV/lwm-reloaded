@@ -32,8 +32,6 @@ trait LabworkIdTable {
   def labworkFk = foreignKey("LABWORKS_fkey", labwork, TableQuery[LabworkTable])(_.id)
 
   def memberOfCourse(course: UUID) = labworkFk.filter(_.course === course).exists
-
-  def inSemester(id: UUID) = labworkFk.filter(_.semester === id).exists
 }
 
 trait RoomIdTable {
