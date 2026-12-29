@@ -2,477 +2,193 @@ package dao
 
 import java.util.UUID
 
-import scala.concurrent.Future
-
-import base.DateGenerator
 import base.PostgresDbSpec
 import controllers.serviceResource.ExplicitEvaluationType
 import dao.helper.NoEntityFound
-import dao.helper.TableFilter.labworkFilter
-import dao.helper.TableFilter.userFilter
 import database._
 import database.helper.UserStatus.StudentStatus
-import slick.dbio.DBIOAction
-import slick.dbio.Effect
-import slick.dbio.NoStream
-import slick.jdbc.PostgresProfile.api._
-import utils.date.DateTimeOps.LocalDateConverter
-import utils.date.DateTimeOps.LocalTimeConverter
 
-class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
+final class LwmServiceDaoSpec extends PostgresDbSpec {
   import scala.concurrent.ExecutionContext.Implicits.global
 
-  val dao                   = app.injector.instanceOf(classOf[LwmServiceDao])
-  val groupDap              = app.injector.instanceOf(classOf[GroupDao])
-  val labworkApplicationDao =
-    app.injector.instanceOf(classOf[LabworkApplicationDao])
+  import AbstractDaoSpec._
+  import profile.api._
 
-  private val rooms     = AbstractDaoSpec.rooms
-  private val degrees   = AbstractDaoSpec.populateDegrees(2)
-  private val students  = AbstractDaoSpec.populateStudents(100)(degrees)
-  private val employees = AbstractDaoSpec.employees
-  private val users     = employees ++ students
-  private val semesters = AbstractDaoSpec.populateSemester(1)
-  private val courses   = AbstractDaoSpec.populateCourses(1)(employees)(_ => 1)
-  private val labworks  =
-    AbstractDaoSpec.populateLabworks(3)(semesters, courses, degrees)
-  private val applications = AbstractDaoSpec.populateLabworkApplications(
-    students.size,
-    withFriends = true
-  )(labworks, students)
+  private val dao         = app.injector.instanceOf(classOf[LwmServiceDao])
+  private val groupDao    = app.injector.instanceOf(classOf[GroupDao])
+  private val members     = TableQuery[GroupMembershipTable]
+  private val cards       = TableQuery[ReportCardEntryTable]
+  private val types       = TableQuery[ReportCardEntryTypeTable]
+  private val evaluations = TableQuery[ReportCardEvaluationTable]
 
-  private def newStudent(degree: UUID) =
-    UserDb(UUID.randomUUID.toString, "", "", "", StudentStatus, Some(""), Some(degree))
+  private val List(lab, otherLab)                   = labworks.take(2): @unchecked
+  private val List(single, first, second, newcomer) = students.take(4): @unchecked
+
+  private val groupA  = GroupDb("A", lab.id, Set(single.id))
+  private val groupB  = GroupDb("B", lab.id, Set(first.id, second.id))
+  private val foreign = GroupDb("foreign", otherLab.id, Set(newcomer.id))
+
+  protected override def dependencies = labworkData()
 
   protected override def beforeEach(): Unit = {
     super.beforeEach()
-
-    val clear = for {
-      gs <- groupDap.get()
-      _  <- Future.traverse(gs)(g => groupDap.delete(g.id))
-      _  <- db.run(ReportCards.cards.delete)
-    } yield ()
-
-    async(clear)(_ => ())
+    runAsyncSequence(
+      resetLabworks(),
+      TableQuery[GroupTable] ++= List(groupA, groupB, foreign),
+      members ++= List(groupA, groupB, foreign).flatMap(g => g.members.map(GroupMembership(g.id, _)))
+    )
   }
 
-  "A LwmServiceDao" should {
+  /** Two cards with a mark each. The slots of different days have nothing in common. */
+  private def insertCards(student: UserDb, day: Int, indices: List[Int] = List(0, 1)): List[ReportCardEntryDb] = {
+    val rows = indices.map(i =>
+      cardOf(student, lab, i, java.time.LocalDate.of(2026, 10, day).plusWeeks(i), hour = day).copy(room = rooms(day).id)
+    )
+    runAsyncSequence(cards ++= rows, types ++= rows.map(c => ReportCardEntryTypeDb(c.id, "Testat", Some(true), day)))
+    rows
+  }
 
-    "insert a student into an existing group even if an application exists" in {
-      val labwork           = labworks.head
-      val student           = newStudent(labwork.degree)
-      val groups            = createGroups
-      val reportCardEntries =
-        createReportCardEntries(groups).filterNot(_.labwork == labwork.id)
-      val application = LabworkApplicationDb(labwork.id, student.id, Set.empty)
+  private def insertApplication(student: UserDb) =
+    runAsyncSequence(TableQuery[LabworkApplicationTable] += LabworkApplicationDb(lab.id, student.id, Set.empty))
 
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
-      async(groupDap.createMany(groups))(_ => ())
-      insertCards(reportCardEntries)
-      async(labworkApplicationDao.create(application))(_ => ())
+  private def insert(student: UserDb, group: GroupDb, course: UUID = lab.course) =
+    dao.insertStudentToGroup(course, student.id, lab.id, group.id)
 
-      val destGrp = groups.find(_.labwork == labwork.id).get
+  private def remove(student: UserDb, group: GroupDb) =
+    dao.removeStudentFromGroup(lab.course, student.id, lab.id, group.id)
 
-      async(dao.insertStudentToGroup(labwork.course, student.id, labwork.id, destGrp.id))(_ shouldBe 0)
-      groupsOf(student.id, labwork.id)(_ shouldBe Seq(destGrp.id))
-      applicationsOf(student.id, labwork.id)(_.map(_.id) shouldBe Seq(application.id))
-    }
+  private def move(student: UserDb, from: GroupDb, to: GroupDb) =
+    dao.moveStudentToGroup(lab.course, student.id, lab.id, from.id, to.id)
 
-    "insert a student into an existing group by creating a new application" in {
-      val labwork = labworks.head
-      val student = newStudent(labwork.degree)
-      val added   = GroupDb(
-        "foo",
-        labworks.find(_.id != labwork.id).get.id,
-        Set(student.id)
+  /** The groups of the student in this labwork and the number of applications. */
+  private def participation(student: UserDb)(expectedGroups: GroupDb*)(applications: Int): Unit = {
+    runAsync(members.filter(m => m.user === student.id && m.group =!= foreign.id).map(_.group).result)(
+      _ shouldBe expectedGroups.map(_.id)
+    )
+    runAsync(TableQuery[LabworkApplicationTable].filter(_.user === student.id).map(_.labwork).result)(
+      _ shouldBe Seq.fill(applications)(lab.id)
+    )
+  }
+
+  private def slot(c: ReportCardEntryDb) = (c.label, c.assignmentIndex, c.date, c.start, c.end, c.room)
+
+  private def cardsOf(student: UserDb): Seq[ReportCardEntryDb] =
+    db.run(cards.filter(_.user === student.id).sortBy(_.assignmentIndex).result).futureValue
+
+  private def marksOf(rows: Seq[ReportCardEntryDb]): Seq[(String, Option[Boolean], Int)] =
+    db.run(types.filter(_.reportCardEntry.inSet(rows.map(_.id))).result)
+      .futureValue
+      .map(t => (t.entryType, t.bool, t.int))
+
+  "A student" should {
+
+    "be inserted into a group with one application, whether it exists or not" in {
+      val application = LabworkApplicationDb(lab.id, newcomer.id, Set(first.id))
+      val stored      = TableQuery[LabworkApplicationTable].filter(_.user === newcomer.id)
+      runAsyncSequence(
+        TableQuery[LabworkApplicationTable] += application,
+        TableQuery[LabworkApplicationFriendTable] += LabworkApplicationFriend(application.id, first.id)
       )
-      val groups            = createGroups :+ added
-      val reportCardEntries =
-        createReportCardEntries(groups).filterNot(_.labwork == labwork.id)
-
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
-      async(groupDap.createMany(groups))(_ => ())
-      insertCards(reportCardEntries)
-
-      val destGrp = groups.find(_.labwork == labwork.id).get
-
-      async(dao.insertStudentToGroup(labwork.course, student.id, labwork.id, destGrp.id))(_ shouldBe 0)
-      groupsOf(student.id, labwork.id)(_ shouldBe Seq(destGrp.id))
-      applicationsOf(student.id, labwork.id)(_.size shouldBe 1)
-    }
-
-    "insert a student into an existing group by creating a new application and copying reportCardEntries" in {
-      val labwork           = labworks.head
-      val student           = newStudent(labwork.degree)
-      val groups            = createGroups
-      val reportCardEntries = createReportCardEntries(groups)
-
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
-      async(groupDap.createMany(groups))(_ => ())
-      insertCards(reportCardEntries)
-
-      val destGrp = groups.find(_.labwork == labwork.id).get
-
-      async(dao.insertStudentToGroup(labwork.course, student.id, labwork.id, destGrp.id))(_ shouldBe 4)
-      groupsOf(student.id, labwork.id)(_ shouldBe Seq(destGrp.id))
-      applicationsOf(student.id, labwork.id)(_.size shouldBe 1)
-      cardsOf(student.id, labwork.id) { copies =>
-        val templates                   = reportCardEntries.filter(c => c.labwork == labwork.id && c.student != student.id)
-        def slots(c: ReportCardEntryDb) = (c.label, c.assignmentIndex, c.date, c.start, c.end, c.room)
-
-        destGrp.members.map(m => templates.filter(_.student == m).sortBy(_.assignmentIndex).map(slots)) should contain(
-          copies.map((c, _) => slots(c))
-        )
-        copies.map(_._1.id) should contain noElementsOf templates.map(_.id)
-        copies.foreach { (_, types) =>
-          types.map(t => (t.entryType, t.bool, t.int)) should contain theSameElementsAs
-            (0 until 4).map(i => (i.toString, None, 0))
-        }
-      }
-    }
-
-    "insert a student into an empty group as long as there are no report cards to copy" in {
-      val labwork = labworks.head
-      val empty   = GroupDb("empty", labwork.id, Set.empty)
-      val started = GroupDb("started", labwork.id, Set(students(1).id))
-      val student = students.head.id
-
-      async(groupDap.createMany(List(empty, started)))(_ => ())
-      async(dao.insertStudentToGroup(labwork.course, student, labwork.id, empty.id))(_ shouldBe 0)
-      groupsOf(student, labwork.id)(_ shouldBe Seq(empty.id))
-
-      val abandoned = GroupDb("abandoned", labwork.id, Set.empty)
-      async(groupDap.create(abandoned))(_ => ())
-      insertCards(createReportCardEntries(List(started)))
-      async(dao.insertStudentToGroup(labwork.course, students(2).id, labwork.id, abandoned.id).failed)(
-        _.getMessage should include("no member whose report cards could be copied")
+      async(insert(newcomer, groupA))(_ shouldBe 0)
+      participation(newcomer)(groupA)(applications = 1)
+      runAsync(stored.map(a => (a.id, a.lastModified)).result)(
+        _ shouldBe Seq((application.id, application.lastModified))
       )
-      groupsOf(students(2).id, labwork.id)(_ shouldBe Seq.empty)
-    }
-
-    "fail inserting a student who still has report cards of the labwork" in {
-      val labwork = labworks.head
-      val groups  = createGroups
-      val entries = createReportCardEntries(groups)
-      val group   = groups.find(_.labwork == labwork.id).get
-      val student = students.find(s => !groups.exists(_.members.contains(s.id))).get
-      val left    = entries
-        .find(e => group.members.contains(e.student))
-        .get
-        .copy(student = student.id, id = UUID.randomUUID)
-
-      async(groupDap.createMany(groups))(_ => ())
-      insertCards(entries :+ left)
-
-      async(dao.insertStudentToGroup(labwork.course, student.id, labwork.id, group.id).failed) {
-        _.getMessage shouldBe s"student ${student.id} already has report cards in labwork ${labwork.id}"
-      }
-      groupsOf(student.id, labwork.id)(_ shouldBe empty)
-    }
-
-    "change only groups of the labwork and labworks of the course" in {
-      val labwork = labworks.head
-      val groups  = createGroups
-      val group   = groups.find(_.labwork == labwork.id).get
-      val foreign = groups.find(_.labwork != labwork.id).get
-      val student = group.members.head
-
-      async(groupDap.createMany(groups))(_ => ())
-
-      async(dao.insertStudentToGroup(UUID.randomUUID, student, labwork.id, group.id).failed)(
-        _ shouldBe NoEntityFound
+      runAsync(TableQuery[LabworkApplicationFriendTable].map(f => (f.labworkApplication, f.user)).result)(
+        _ shouldBe Seq((application.id, first.id))
       )
-      async(dao.moveStudentToGroup(labwork.course, student, labwork.id, group.id, foreign.id).failed)(
-        _.getMessage shouldBe "the groups must belong to the labwork"
+      async(dao.insertStudentToGroup(otherLab.course, first.id, otherLab.id, foreign.id))(_ shouldBe 0)
+      runAsync(TableQuery[LabworkApplicationTable].filter(_.user === first.id).map(_.labwork).result)(
+        _ shouldBe Seq(otherLab.id)
       )
-      groupsOf(student, labwork.id)(_ shouldBe Seq(group.id))
     }
 
-    "decide on a student explicitly and take the membership" in {
-      val labwork = labworks.head
-      val groups  = createGroups
-      val group   = groups.find(_.labwork == labwork.id).get
-      val student = group.members.head
-      val old     = ReportCardEvaluationDb(student, labwork.id, passed = true)
-
-      async(groupDap.createMany(groups))(_ => ())
-      runAsyncSequence(TableQuery[ReportCardEvaluationTable].forceInsert(old))
-
-      async(dao.evaluateExplicit(labwork.course, student, labwork.id, group.id, ExplicitEvaluationType.Fire))(
-        _ shouldBe 1
-      )
-      runAsync(
-        TableQuery[ReportCardEvaluationTable].filter(e => e.user === student && e.labwork === labwork.id).result
-      )(_.map(e => (e.passed, e.explicit)) shouldBe Seq((false, true)))
-      groupsOf(student, labwork.id)(_ shouldBe empty)
+    "be inserted with the cards of a member, but without the marks" in {
+      val templates = insertCards(single, day = 1)
+      async(insert(newcomer, groupA))(_ shouldBe 2)
+      participation(newcomer)(groupA)(applications = 1)
+      val copies = cardsOf(newcomer)
+      copies.map(slot) shouldBe templates.map(slot)
+      copies.map(_.id) should contain noElementsOf templates.map(_.id)
+      marksOf(copies) shouldBe Seq.fill(2)(("Testat", None, 0))
     }
 
-    "fail inserting a student into an existing group if he has already one" in {
-      val labwork = labworks.head
-      val student = newStudent(labwork.degree)
-      val groups  = createGroups
-      val destGrp = groups.find(_.labwork == labwork.id).get
-      val added   = destGrp.copy(members = destGrp.members + student.id)
-
-      val reportCardEntries =
-        createReportCardEntries(groups).filterNot(_.labwork == labwork.id)
-
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
-      async(groupDap.createMany(groups))(_ => ())
-      insertCards(reportCardEntries)
-      async(groupDap.update(added))(_ => ())
-
-      async(
-        dao.insertStudentToGroup(labwork.course, student.id, labwork.id, destGrp.id).failed
-      ) { error =>
-        error.getMessage shouldBe s"student ${student.id} is already in group ${destGrp.id}"
-      }
+    "be inserted into an empty group as long as there are no report cards to copy" in {
+      val List(empty, abandoned) = List("C", "D").map(GroupDb(_, lab.id, Set.empty)): @unchecked
+      runAsyncSequence(TableQuery[GroupTable] ++= List(empty, abandoned))
+      async(insert(newcomer, empty))(_ shouldBe 0)
+      insertCards(single, day = 1)
+      failing("no member whose report cards could be copied")(insert(students(4), abandoned))
+      participation(students(4))()(applications = 0)
     }
 
-    "remove a student from an existing group by removing application, membership and reportCardEntries" in {
-      val labwork = labworks.head
-      val student = newStudent(labwork.degree)
-      var groups  = createGroups
-      var group   = groups.find(_.labwork == labwork.id).get
-      group = group.copy(members = group.members + student.id)
-      groups = groups.map(g => if (g.id == group.id) group else g)
-
-      val reportCardEntries = createReportCardEntries(groups)
-      val application       = LabworkApplicationDb(labwork.id, student.id, Set.empty)
-
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
-      async(groupDap.createMany(groups))(_ => ())
-      insertCards(reportCardEntries)
-      async(labworkApplicationDao.create(application))(_ => ())
-
-      val result = ReportCardEvaluationDb(student.id, labwork.id, passed = true)
-      runAsyncSequence(TableQuery[ReportCardEvaluationTable] += result)
-      async(dao.removeStudentFromGroup(labwork.course, student.id, labwork.id, group.id).failed)(
-        _.getMessage should include("Prüfungsergebnisse")
-      )
-      groupsOf(student.id, labwork.id)(_ shouldBe Seq(group.id))
-      runAsyncSequence(TableQuery[ReportCardEvaluationTable].filter(_.user === student.id).delete)
-      async(dao.removeStudentFromGroup(labwork.course, student.id, labwork.id, group.id))(_ shouldBe 4)
-
-      runAsync(labworkApplicationDao.rows.filter(_.id === application.id).exists.result)(_ shouldBe false)
-      groupsOf(student.id, labwork.id)(_ shouldBe empty)
-      cardsOf(student.id, labwork.id)(_ shouldBe empty)
+    "not be inserted twice, with leftover cards or from another course" in {
+      failing(s"student ${first.id} is already in group ${groupB.id}")(insert(first, groupB))
+      failing(NoEntityFound.getMessage)(insert(newcomer, groupA, course = UUID.randomUUID))
+      List(single, newcomer).foreach(insertCards(_, day = 1))
+      failing(s"student ${newcomer.id} already has report cards in labwork ${lab.id}")(insert(newcomer, groupA))
+      participation(newcomer)()(applications = 0)
     }
 
-    "remove a student from an existing group even if no reportCardEntries exists" in {
-      val labwork = labworks.head
-      val student = newStudent(labwork.degree)
-      var groups  = createGroups
-      var group   = groups.find(_.labwork == labwork.id).get
-      group = group.copy(members = group.members + student.id)
-      groups = groups.map(g => if (g.id == group.id) group else g)
-
-      val reportCardEntries =
-        createReportCardEntries(groups).filterNot(_.labwork == labwork.id)
-      val application = LabworkApplicationDb(labwork.id, student.id, Set.empty)
-
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
-      async(groupDap.createMany(groups))(_ => ())
-      insertCards(reportCardEntries)
-      async(labworkApplicationDao.create(application))(_ => ())
-
-      async(dao.removeStudentFromGroup(labwork.course, student.id, labwork.id, group.id))(_ shouldBe 0)
-
-      runAsync(labworkApplicationDao.rows.filter(_.id === application.id).exists.result)(_ shouldBe false)
-      groupsOf(student.id, labwork.id)(_ shouldBe empty)
-      cardsOf(student.id, labwork.id)(_ shouldBe empty)
+    "be removed with application, membership and report cards, unless there is a result" in {
+      List(first, second).foreach(insertCards(_, day = 1))
+      insertApplication(first)
+      runAsyncSequence(evaluations += ReportCardEvaluationDb(first.id, lab.id, passed = true))
+      failing("Prüfungsergebnisse")(remove(first, groupB))
+      participation(first)(groupB)(applications = 1)
+      runAsyncSequence(evaluations.delete)
+      async(remove(first, groupB))(_ shouldBe 2)
+      participation(first)()(applications = 0)
+      cardsOf(first) shouldBe empty
+      cardsOf(second) should have size 2
     }
 
-    "fail removing a student from a group if he is no member of that group" in {
-      val labwork = labworks.head
-      val student = newStudent(labwork.degree)
-      val groups  = createGroups
-      val group   = groups
-        .find(g => g.labwork == labwork.id && !g.members.contains(student.id))
-        .get
-
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
-      async(groupDap.createMany(groups))(_ => ())
-
-      async(
-        dao.removeStudentFromGroup(labwork.course, student.id, labwork.id, group.id).failed
-      ) { error =>
-        error.getMessage shouldBe s"student ${student.id} is not a member of group ${group.id}"
-      }
+    "be removed even if the application was deleted before" in {
+      async(remove(first, groupB))(_ shouldBe 0)
+      participation(first)()(applications = 0)
     }
 
-    "remove a student from an existing group whose application was deleted before" in {
-      val labwork = labworks.head
-      val student = newStudent(labwork.degree)
-      var groups  = createGroups
-      var group   = groups.find(_.labwork == labwork.id).get
-      group = group.copy(members = group.members + student.id)
-      groups = groups.map(g => if (g.id == group.id) group else g)
-
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
-      async(groupDap.createMany(groups))(_ => ())
-
-      async(dao.removeStudentFromGroup(labwork.course, student.id, labwork.id, group.id))(_ shouldBe 0)
-      groupsOf(student.id, labwork.id)(_ shouldBe empty)
+    "not be removed as the last member or without membership" in {
+      failing("there must be at least one member left after removal")(remove(single, groupA))
+      failing(s"student ${newcomer.id} is not a member of group ${groupB.id}")(remove(newcomer, groupB))
     }
 
-    "fail removing a student from an existing group if he would be the last one" in {
-      val labwork = labworks.head
-      val student = newStudent(labwork.degree)
-      var groups  = createGroups
-      var group   = groups.find(_.labwork == labwork.id).get
-      group = group.copy(members = Set(student.id))
-      groups = groups.map(g => if (g.id == group.id) group else g)
-
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
-      async(groupDap.createMany(groups))(_ => ())
-
-      async(
-        dao.removeStudentFromGroup(labwork.course, student.id, labwork.id, group.id).failed
-      ) { error =>
-        error.getMessage shouldBe "there must be at least one member left after removal"
-      }
+    "be moved with marks to the appointments of the other group" in {
+      val before = insertCards(first, day = 1)
+      val target = insertCards(single, day = 2)
+      async(move(first, groupB, groupA))(_ shouldBe 2)
+      participation(first)(groupA)(applications = 0)
+      val moved = cardsOf(first)
+      moved.map(_.id) shouldBe before.map(_.id)
+      moved.map(slot) shouldBe target.map(slot)
+      marksOf(moved) shouldBe Seq.fill(2)(("Testat", Some(true), 1))
     }
 
-    "move a student into another group by changing the membership and copying reportCardEntries" in {
-      val labwork  = labworks.head
-      val student  = newStudent(labwork.degree)
-      var groups   = createGroups
-      var srcGroup = groups.find(_.labwork == labwork.id).get
-      srcGroup = srcGroup.copy(members = srcGroup.members + student.id)
-      groups = groups.map(g => if (g.id == srcGroup.id) srcGroup else g)
-
-      val destGroup =
-        groups.find(g => g.id != srcGroup.id && g.labwork == labwork.id).get
-      val reportCardEntries = createReportCardEntries(groups)
-
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
-      async(groupDap.createMany(groups))(_ => ())
-      insertCards(reportCardEntries, passed = _ == student.id)
-
-      async(
-        dao.moveStudentToGroup(
-          labwork.course,
-          student.id,
-          labwork.id,
-          srcGroup.id,
-          destGroup.id
-        )
-      )(_ shouldBe 4)
-      groupsOf(student.id, labwork.id)(_ shouldBe Seq(destGroup.id))
-      cardsOf(student.id, labwork.id) { moved =>
-        def cards(student: UUID) =
-          reportCardEntries
-            .filter(c => c.student == student && c.labwork == labwork.id)
-            .sortBy(_.assignmentIndex)
-
-        moved.map(_._1.id) shouldBe cards(student.id).map(_.id)
-        moved.flatMap(_._2).map(_.bool) shouldBe Seq.fill(16)(Some(true))
-        destGroup.members.map(cards(_).map(c => (c.date, c.start, c.end, c.room))) should contain(
-          moved.map((c, _) => (c.date, c.start, c.end, c.room))
-        )
-      }
+    "not be moved as the last member, without membership or to another labwork" in {
+      failing("there must be at least one member left after moving")(move(single, groupA, groupB))
+      failing(s"student ${newcomer.id} is not a member of group ${groupB.id}")(move(newcomer, groupB, groupA))
+      failing("the groups must belong to the labwork")(move(first, groupB, foreign))
+      participation(first)(groupB)(applications = 0)
     }
 
-    "fail moving a student into another group if src- and dest- reportCardEntries are inconsistent" in {
-      val labwork  = labworks.head
-      val student  = newStudent(labwork.degree)
-      var groups   = createGroups
-      var srcGroup = groups.find(_.labwork == labwork.id).get
-      srcGroup = srcGroup.copy(members = srcGroup.members + student.id)
-      groups = groups.map(g => if (g.id == srcGroup.id) srcGroup else g)
-
-      val destGroup =
-        groups.find(g => g.id != srcGroup.id && g.labwork == labwork.id).get
-      val reportCardEntries =
-        createReportCardEntries(groups).filterNot(e => e.labwork == labwork.id && e.student == student.id)
-
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
-      async(groupDap.createMany(groups))(_ => ())
-      insertCards(reportCardEntries)
-
-      async(
-        dao
-          .moveStudentToGroup(labwork.course, student.id, labwork.id, srcGroup.id, destGroup.id)
-          .failed
-      ) { error =>
-        error.getMessage shouldBe "both src- and dest- reportCardEntries must have the same size"
-      }
+    "not be moved if the cards do not match or have no valid index" in {
+      insertCards(single, day = 2)
+      insertCards(first, day = 1, indices = List(0))
+      failing("must have the same size")(move(first, groupB, groupA))
+      insertCards(first, day = 1, indices = List(-1))
+      failing("only supported on cards with a valid assignmentIndex")(move(first, groupB, groupA))
+      participation(first)(groupB)(applications = 0)
     }
 
-    "fail moving a student into another group if he has no group in the first place" in {
-      val labwork  = labworks.head
-      val student  = newStudent(labwork.degree)
-      var groups   = createGroups
-      var srcGroup = groups.find(_.labwork == labwork.id).get
-      srcGroup = srcGroup.copy(members = srcGroup.members + student.id)
-      groups = groups.map(g => if (g.id == srcGroup.id) srcGroup else g)
-
-      val destGroup =
-        groups.find(g => g.id != srcGroup.id && g.labwork == labwork.id).get
-      val reportCardEntries = createReportCardEntries(groups)
-
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
-      async(groupDap.createMany(groups))(_ => ())
-      insertCards(reportCardEntries)
-
-      async(
-        dao
-          .moveStudentToGroup(labwork.course, student.id, labwork.id, destGroup.id, srcGroup.id)
-          .failed
-      ) { error =>
-        error.getMessage shouldBe s"student ${student.id} is not a member of group ${destGroup.id}"
-      }
+    "lose the membership with an explicit decision" in {
+      runAsyncSequence(evaluations += ReportCardEvaluationDb(first.id, lab.id, passed = true))
+      async(dao.evaluateExplicit(lab.course, first.id, lab.id, groupB.id, ExplicitEvaluationType.Fire))(_ shouldBe 1)
+      runAsync(evaluations.map(e => (e.user, e.passed, e.explicit)).result)(_ shouldBe Seq((first.id, false, true)))
+      participation(first)()(applications = 0)
     }
+  }
 
-    "fail moving a student into another group if he would be the last one" in {
-      val labwork  = labworks.head
-      val student  = newStudent(labwork.degree)
-      var groups   = createGroups
-      var srcGroup = groups.find(_.labwork == labwork.id).get
-      srcGroup = srcGroup.copy(members = Set(student.id))
-      groups = groups.map(g => if (g.id == srcGroup.id) srcGroup else g)
-
-      val destGroup =
-        groups.find(g => g.id != srcGroup.id && g.labwork == labwork.id).get
-
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
-      async(groupDap.createMany(groups))(_ => ())
-
-      async(
-        dao
-          .moveStudentToGroup(labwork.course, student.id, labwork.id, srcGroup.id, destGroup.id)
-          .failed
-      ) { error =>
-        error.getMessage shouldBe "there must be at least one member left after moving"
-      }
-    }
-
-    "fail moving a student into another group if reportCardEntries are not supported" in {
-      val labwork  = labworks.head
-      val student  = newStudent(labwork.degree)
-      var groups   = createGroups
-      var srcGroup = groups.find(_.labwork == labwork.id).get
-      srcGroup = srcGroup.copy(members = srcGroup.members + student.id)
-      groups = groups.map(g => if (g.id == srcGroup.id) srcGroup else g)
-
-      val destGroup =
-        groups.find(g => g.id != srcGroup.id && g.labwork == labwork.id).get
-      val reportCardEntries =
-        createReportCardEntries(groups).map(e => if (e.assignmentIndex == 1) e.copy(assignmentIndex = -1) else e)
-
-      async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
-      async(groupDap.createMany(groups))(_ => ())
-      insertCards(reportCardEntries)
-
-      async(
-        dao
-          .moveStudentToGroup(labwork.course, student.id, labwork.id, srcGroup.id, destGroup.id)
-          .failed
-      ) { error =>
-        error.getMessage shouldBe "could not copy reportCardEntries because this operation is only supported on cards with a valid assignmentIndex"
-      }
-    }
+  "The consolidation of accounts" should {
 
     "merge a dropped student into the origin" in {
       def student(id: String) = UserDb(id, "", "", "", StudentStatus, Some(id), Some(degrees.head.id))
@@ -487,7 +203,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       val own          = GroupDb("own", labworks(1).id, Set(drop.id, friend.id))
       val dropped      = LabworkApplicationDb(lab, drop.id, Set(origin.id, friend.id))
       val friendOfBoth = LabworkApplicationDb(lab, friend.id, Set(origin.id, drop.id))
-      val card         = createReportCardEntries(List(own)).find(_.student == drop.id).get
+      val card         = cardOf(drop, labworks(1))
       val passedOn     = java.sql.Timestamp.valueOf("2020-01-01 12:30:00")
       val eval         = ReportCardEvaluationDb(drop.id, lab, passed = true, explicit = true, passedOn)
 
@@ -495,12 +211,12 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         TableQuery[UserTable].forceInsertAll(List(origin, drop, friend)),
         TableQuery[RoleTable].forceInsert(role),
         TableQuery[AuthorityTable].forceInsert(AuthorityDb(drop.id, role.id)),
-        DBIO.sequence(List(shared, own).map(groupDap.createQuery)),
+        DBIO.sequence(List(shared, own).map(groupDao.createQuery)),
         TableQuery[LabworkApplicationTable].forceInsertAll(List(dropped, friendOfBoth)),
         TableQuery[LabworkApplicationFriendTable].forceInsertAll(
           List(dropped, friendOfBoth).flatMap(a => a.friends.map(LabworkApplicationFriend(a.id, _)))
         ),
-        ReportCards.cards += card,
+        cards += card,
         TableQuery[ReportCardEvaluationTable].forceInsert(eval)
       )
 
@@ -589,7 +305,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
         TableQuery[LabworkApplicationTable].forceInsertAll(applications),
         TableQuery[LabworkApplicationTable].filter(_.id.inSet(applications.map(_.id))).delete
       )
-      val cards = createReportCardEntries(List(GroupDb("", lab.id, both.map(_.id).toSet)))
+      val cards = both.map(cardOf(_, lab))
       refused(
         TableQuery[ReportCardEntryTable].forceInsertAll(cards),
         TableQuery[ReportCardEntryTable].filter(_.id.inSet(cards.map(_.id))).delete
@@ -601,8 +317,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       )
       val groups = both.map(u => GroupDb(u.campusId, lab.id, Set(u.id)))
       refused(
-        DBIO.sequence(groups.map(groupDap.createQuery)),
-        groupDap.groupMembershipQuery.filter(_.group.inSet(groups.map(_.id))).delete
+        DBIO.sequence(groups.map(groupDao.createQuery)),
+        groupDao.groupMembershipQuery.filter(_.group.inSet(groups.map(_.id))).delete
       )
 
       async(dao.mergeUser(origin.id, drop.id))(_ should contain("deleteStudents 1"))
@@ -629,69 +345,4 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       }
     }
   }
-
-  private def groupsOf(student: UUID, labwork: UUID)(assert: Seq[UUID] => Unit): Unit =
-    runAsync(
-      groupDap.groupMembershipQuery
-        .filter(m => m.user === student && m.group.in(groupDap.rows.filter(_.labwork === labwork).map(_.id)))
-        .map(_.group)
-        .result
-    )(assert)
-
-  private def applicationsOf(student: UUID, labwork: UUID)(assert: Seq[LabworkApplicationDb] => Unit): Unit =
-    runAsync(labworkApplicationDao.filterBy(List(labworkFilter(labwork), userFilter(student))).result)(assert)
-
-  private def cardsOf(student: UUID, labwork: UUID)(
-      assert: Seq[(ReportCardEntryDb, Seq[ReportCardEntryTypeDb])] => Unit
-  ): Unit =
-    runAsync(ReportCards.of(labwork))(cs => assert(cs.filter(_._1.student == student).sortBy(_._1.assignmentIndex)))
-
-  private def createReportCardEntries(groups: List[GroupDb]) =
-    for {
-      g <- groups
-      s <- g.members
-      i <- 1 until 5
-    } yield ReportCardEntryDb(
-      s,
-      g.labwork,
-      i.toString,
-      randomLocalDate.sqlDate,
-      randomLocalTime.sqlTime,
-      randomLocalTime.sqlTime,
-      rooms.head.id,
-      i
-    )
-
-  /** Every card gets four entry types. */
-  private def insertCards(cards: Seq[ReportCardEntryDb], passed: UUID => Boolean = _ => false): Unit =
-    runAsyncSequence(
-      ReportCards.cards ++= cards,
-      ReportCards.types ++= cards.flatMap(c =>
-        (0 until 4).map(i => ReportCardEntryTypeDb(c.id, i.toString, Option.when(passed(c.student))(true)))
-      )
-    )
-
-  private def createGroups = {
-    students
-      .grouped(labworks.size)
-      .grouped(labworks.size)
-      .toList
-      .zip(labworks)
-      .zipWithIndex
-      .flatMap {
-        case ((ss, l), _) =>
-          ss.map(s => GroupDb(UUID.randomUUID.toString, l.id, s.map(_.id).toSet))
-      }
-  }
-
-  protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
-    DBIO.seq(
-      TableQuery[RoomTable].forceInsertAll(rooms),
-      TableQuery[DegreeTable].forceInsertAll(degrees),
-      TableQuery[UserTable].forceInsertAll(users),
-      TableQuery[SemesterTable].forceInsertAll(semesters),
-      TableQuery[CourseTable].forceInsertAll(courses),
-      TableQuery[LabworkTable].forceInsertAll(labworks),
-      TableQuery[LabworkApplicationTable].forceInsertAll(applications)
-    )
 }

@@ -11,6 +11,7 @@ import dao.helper.ModelAlreadyExists
 import database._
 import database.helper.UserStatus._
 import models._
+import play.api.libs.json.Json
 import security.LWMRole
 import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
@@ -287,6 +288,43 @@ object AbstractDaoSpec {
         else Set.empty[UUID]
       database.LabworkApplicationDb(takeOneOf(labworks).id, applicant, friends)
     }.toList
+
+  /** The labworks with everything they refer to. */
+  def labworkData(labworks: List[LabworkDb] = labworks, students: List[UserDb] = students) =
+    DBIO.seq(
+      TableQuery[DegreeTable] ++= degrees,
+      TableQuery[UserTable] ++= employees ++ students,
+      TableQuery[SemesterTable] ++= semesters,
+      TableQuery[CourseTable] ++= courses,
+      TableQuery[RoomTable] ++= rooms,
+      TableQuery[LabworkTable] ++= labworks
+    )
+
+  /** Removes everything that belongs to a labwork. */
+  def resetLabworks(labworks: List[LabworkDb] = labworks) =
+    DBIO.seq(TableQuery[LabworkTable].delete, TableQuery[LabworkTable] ++= labworks)
+
+  /** A card without entry types. */
+  def cardOf(
+      student: UserDb,
+      labwork: LabworkDb,
+      index: Int = 0,
+      date: LocalDate = LocalDate.of(2026, 10, 1),
+      hour: Int = 8
+  ) =
+    ReportCardEntryDb(
+      student.id,
+      labwork.id,
+      s"Aufgabe ${index + 1}",
+      date.sqlDate,
+      LocalTime.of(hour, 0).sqlTime,
+      LocalTime.of(hour + 1, 0).sqlTime,
+      rooms.head.id,
+      index
+    )
+
+  def personJson(u: UserDb) =
+    Json.obj("id" -> u.id, "campusId" -> u.campusId, "lastname" -> u.lastname, "firstname" -> u.firstname)
 
   lazy val semesters = populateSemester(maxSemesters)
 

@@ -1,7 +1,5 @@
 package dao
 
-import java.sql.Date
-import java.sql.Time
 import java.sql.Timestamp
 import java.util.UUID
 
@@ -29,7 +27,8 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
   private val labwork     = labworks.head
   private val sibling     = labwork.copy(label = "sibling", id = UUID.randomUUID)
   private val otherCourse = courses.find(_.id != labwork.course).get.id
-  private val foreign     = labworks.find(_.course == otherCourse).fold(UUID.randomUUID)(_.id)
+  private val foreign     = labwork.copy(course = otherCourse, id = UUID.randomUUID)
+  private val all         = labworks ++ List(sibling, foreign)
   private val student     = students.head
   private val long        = Timestamp.valueOf("2020-01-01 12:30:00")
 
@@ -41,12 +40,7 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
 
   protected override def beforeEach(): Unit = {
     super.beforeEach()
-    runAsyncSequence(
-      evaluations.delete,
-      types.delete,
-      cards.delete,
-      sqlu"""update "LABWORK" set "EVALUATION_RULES" = '[]'"""
-    )
+    runAsyncSequence(resetLabworks(all))
   }
 
   private type Mark = (String, Option[Boolean], Int)
@@ -58,17 +52,7 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
 
   private def reportCard(student: UserDb, labwork: LabworkDb = labwork)(entries: Set[Mark]*) = {
     val rows = entries.zipWithIndex.map {
-      case (marks, index) =>
-        ReportCardEntryDb(
-          student.id,
-          labwork.id,
-          s"$index",
-          Date.valueOf("2026-10-01"),
-          Time.valueOf("08:00:00"),
-          Time.valueOf("09:00:00"),
-          rooms.head.id,
-          index
-        ) -> marks
+      case (marks, index) => cardOf(student, labwork, index) -> marks
     }
     runAsyncSequence(
       cards.forceInsertAll(rows.map(_._1)),
@@ -118,17 +102,9 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
   private def result(student: UserDb, passed: Boolean, explicit: Boolean = false) =
     ReportCardEvaluationDb(student.id, labwork.id, passed, explicit, long)
 
-  private def insertResults(all: ReportCardEvaluationDb*) = runAsyncSequence(evaluations.forceInsertAll(all))
+  private def insertResults(results: ReportCardEvaluationDb*) = runAsyncSequence(evaluations.forceInsertAll(results))
 
   private def stored: Seq[ReportCardEvaluationDb] = db.run(evaluations.result).futureValue
-
-  private def person(student: UserDb) =
-    Json.obj(
-      "id"        -> student.id,
-      "campusId"  -> student.campusId,
-      "lastname"  -> student.lastname,
-      "firstname" -> student.firstname
-    )
 
   private def results(json: RawJson): Map[String, (Option[Boolean], Boolean)] =
     Json
@@ -223,7 +199,8 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
       reportCard(students(1))(Set(open(cert)), Set(open(bonus)), Set.empty)
       reportCard(student, sibling)(Set(open(att)))
 
-      def entry(index: Int, types: String*) = Json.obj("index" -> index, "label" -> s"$index", "types" -> types)
+      def entry(index: Int, types: String*) =
+        Json.obj("index" -> index, "label" -> s"Aufgabe ${index + 1}", "types" -> types)
       for (
         (lab, entries) <- List(
           labwork -> List(entry(0, att, cert), entry(1, bonus, cert)),
@@ -254,15 +231,12 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
       List(labwork, sibling).map(rulesOf) shouldBe List(List(rule(att, 1)), agreed)
 
       for (action <- List(dao.updateRules, dao.preview(_, _, _, employees.head.id)))
-        async(action(labwork.course, both + foreign, List(rule(cert, 1))).failed)(
-          _.getMessage should include("no entity found")
-        )
+        failing("no entity found")(action(labwork.course, both + foreign.id, List(rule(cert, 1))))
       runAsyncSequence(types.filter(_.entryType === cert).delete)
       reportCard(students(2))(Set(open(cert)))
       for (action <- List(dao.updateRules, dao.preview(_, _, _, employees.head.id)))
-        async(action(labwork.course, both, List(rule(cert, 1, 0))).failed)(
-          _.getMessage shouldBe
-            "Die Regel für Testat passt nicht zu den Terminen in den Notenheften von sibling."
+        failing("Die Regel für Testat passt nicht zu den Terminen in den Notenheften von sibling.")(
+          action(labwork.course, both, List(rule(cert, 1, 0)))
         )
       List(labwork, sibling).map(rulesOf) shouldBe List(List(rule(att, 1)), agreed)
     }
@@ -280,7 +254,7 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
         .mapValues(p => ((p \ "students").as[Int], (p \ "passed").as[Int], (p \ "met").as[List[Int]]))
         .toMap shouldBe
         Map(labwork.id -> (3, 2, List(2, 2)), sibling.id -> (1, 0, List(1, 0)))
-      (both(sibling.id) \ "revoked").get shouldBe Json.arr(person(student))
+      (both(sibling.id) \ "revoked").get shouldBe Json.arr(personJson(student))
       List(labwork, sibling).foreach(l => previews(l)(rules*)(l.id) shouldBe both(l.id))
     }
 
@@ -292,9 +266,8 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
           attendances.map(indices => rule(cert, 1).copy(attendanceEntries = Some(indices)))
         action <- List(dao.updateRules, dao.preview(_, _, _, employees.head.id))
       }
-        async(action(labwork.course, Set(labwork.id), List(rule(att, 1), invalid)).failed)(
-          _.getMessage shouldBe
-            s"Die Regel für Testat passt nicht zu den Terminen in den Notenheften von ${labwork.label}."
+        failing(s"Die Regel für Testat passt nicht zu den Terminen in den Notenheften von ${labwork.label}.")(
+          action(labwork.course, Set(labwork.id), List(rule(att, 1), invalid))
         )
       rulesOf(labwork) shouldBe Nil
 
@@ -302,9 +275,7 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
       val saved = rule(cert, 1, 0)
       store(saved)
       runAsyncSequence(types.filter(_.entryType === cert).delete)
-      async(dao.evaluate(labwork.course, Set(labwork.id), List(saved), overwrite = true, employees.head.id).failed)(
-        _.getMessage should include("Testat")
-      )
+      failing("Testat")(dao.evaluate(labwork.course, Set(labwork.id), List(saved), overwrite = true, employees.head.id))
       stored shouldBe empty
     }
   }
@@ -343,9 +314,9 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
       stored.filter(_.lastModified.after(long)).map(e => (e.student, e.passed, e.explicit)) should
         contain theSameElementsAs fresh.map { case (s, passed) => (s.id, passed, false) } :+ (improved.id, true, false)
 
-      val all = stored
+      val before = stored
       evaluate()
-      stored should contain theSameElementsAs all
+      stored should contain theSameElementsAs before
     }
 
     "only take a pass away if it should overwrite" in {
@@ -368,8 +339,8 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
         "passed"   -> 4,
         "met"      -> List(4, 8),
         "added"    -> Json.obj("passed" -> 1, "failed" -> 1),
-        "improved" -> List(person(improved)),
-        "revoked"  -> List(person(revoked)),
+        "improved" -> List(personJson(improved)),
+        "revoked"  -> List(personJson(revoked)),
         "explicit" -> 2,
         // The confirmed, the revoked and the explicit pass.
         "alreadyPassed" -> 3
@@ -380,17 +351,13 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
     "need rules and a labwork of the course" in {
       reportCard(student)(Set(passed(cert)))
       val evaluator = employees.head.id
-      async(dao.evaluate(labwork.course, Set(labwork.id), Nil, overwrite = false, evaluator).failed)(
-        _.getMessage shouldBe noRules
-      )
-      async(dao.preview(labwork.course, Set(labwork.id), Nil, evaluator).failed)(_.getMessage shouldBe noRules)
+      failing(noRules)(dao.evaluate(labwork.course, Set(labwork.id), Nil, overwrite = false, evaluator))
+      failing(noRules)(dao.preview(labwork.course, Set(labwork.id), Nil, evaluator))
       store(rule(cert, 1))
-      async(dao.evaluate(otherCourse, Set(labwork.id), List(rule(cert, 1)), overwrite = true, evaluator).failed)(
-        _.getMessage should include("no entity found")
+      failing("no entity found")(
+        dao.evaluate(otherCourse, Set(labwork.id), List(rule(cert, 1)), overwrite = true, evaluator)
       )
-      async(dao.preview(otherCourse, Set(labwork.id), List(rule(cert, 1)), evaluator).failed)(
-        _.getMessage should include("no entity found")
-      )
+      failing("no entity found")(dao.preview(otherCourse, Set(labwork.id), List(rule(cert, 1)), evaluator))
       stored shouldBe empty
     }
 
@@ -400,8 +367,8 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
       store(agreed.head)
       store(agreed*)
       for (outdated <- List(Nil, List(agreed.head), List(rule(cert, 1), rule(att, 1))))
-        async(dao.evaluate(labwork.course, Set(labwork.id), outdated, overwrite = true, employees.head.id).failed)(
-          _.getMessage should include("inzwischen geändert")
+        failing("inzwischen geändert")(
+          dao.evaluate(labwork.course, Set(labwork.id), outdated, overwrite = true, employees.head.id)
         )
       stored shouldBe empty
       evaluate()
@@ -419,9 +386,9 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
 
       def evaluate(labworks: Set[UUID]) =
         dao.evaluate(labwork.course, labworks, agreed, overwrite = false, employees.head.id)
-      async(evaluate(both + foreign).failed)(_.getMessage should include("no entity found"))
+      failing("no entity found")(evaluate(both + foreign.id))
       store(agreed.head)
-      async(evaluate(both).failed)(_.getMessage should include("inzwischen geändert"))
+      failing("inzwischen geändert")(evaluate(both))
       stored shouldBe empty
 
       store(agreed*)
@@ -476,7 +443,7 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
         Map(student.campusId -> (None, false))
       evaluate()
       current shouldBe Map(student.campusId -> (Some(false), false))
-      async(dao.withdraw(labwork.course, labwork.id, student.id).failed)(_.getMessage should include("no entity found"))
+      failing("no entity found")(dao.withdraw(labwork.course, labwork.id, student.id))
       stored.map(_.passed) shouldBe Seq(false)
     }
 
@@ -491,15 +458,9 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
     "need a participant and a labwork of the course" in {
       reportCard(student)(Set(failed(cert)))
       insertResults(result(students(1), passed = true, explicit = true))
-      async(dao.decide(labwork.course, labwork.id, students(2).id, passed = true).failed)(
-        _.getMessage should include("no entity found")
-      )
-      async(dao.decide(otherCourse, labwork.id, student.id, passed = true).failed)(
-        _.getMessage should include("no entity found")
-      )
-      async(dao.withdraw(otherCourse, labwork.id, students(1).id).failed)(
-        _.getMessage should include("no entity found")
-      )
+      failing("no entity found")(dao.decide(labwork.course, labwork.id, students(2).id, passed = true))
+      failing("no entity found")(dao.decide(otherCourse, labwork.id, student.id, passed = true))
+      failing("no entity found")(dao.withdraw(otherCourse, labwork.id, students(1).id))
       stored shouldBe Seq(result(students(1), passed = true, explicit = true))
     }
   }
@@ -520,7 +481,7 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
         ).map {
           case (s, passed, explicit) =>
             Json.obj(
-              "student"      -> person(s),
+              "student"      -> personJson(s),
               "passed"       -> passed,
               "explicit"     -> explicit,
               "lastModified" -> passed.map(_ => "2020-01-01T12:30")
@@ -569,13 +530,5 @@ final class ReportCardEvaluationDaoSpec extends PostgresDbSpec {
     }
   }
 
-  protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
-    DBIO.seq(
-      TableQuery[DegreeTable].forceInsertAll(degrees),
-      TableQuery[UserTable].forceInsertAll(employees ++ students),
-      TableQuery[SemesterTable].forceInsertAll(semesters),
-      TableQuery[RoomTable].forceInsertAll(rooms),
-      TableQuery[CourseTable].forceInsertAll(courses),
-      TableQuery[LabworkTable].forceInsertAll(sibling :: labworks)
-    )
+  protected override def dependencies = labworkData(all)
 }

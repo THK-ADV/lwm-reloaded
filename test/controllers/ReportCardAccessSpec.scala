@@ -1,7 +1,5 @@
 package controllers
 
-import java.sql.Date
-import java.sql.Time
 import java.util.UUID
 
 import scala.concurrent.Future
@@ -46,17 +44,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
   private val myRemark    = AnnotationDb(myCard.id, employees.head.id, "mine")
   private val remark      = AnnotationDb(foreignCard.id, manager.id, "foreign")
 
-  private def card(labwork: LabworkDb) =
-    ReportCardEntryDb(
-      owner.id,
-      labwork.id,
-      "Aufgabe 1",
-      Date.valueOf("2026-10-01"),
-      Time.valueOf("08:00:00"),
-      Time.valueOf("09:00:00"),
-      rooms.head.id,
-      0
-    )
+  private def card(labwork: LabworkDb) = cardOf(owner, labwork)
 
   // The group of a third labwork, which the stranger shares with another student.
   private val shared        = LabworkDb("shared", "", mine.semester, mine.course, mine.degree)
@@ -345,12 +333,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
     DBIO.seq(
-      TableQuery[DegreeTable].forceInsertAll(degrees),
-      TableQuery[UserTable].forceInsertAll(employees ++ List(owner, stranger, mate)),
-      TableQuery[SemesterTable].forceInsertAll(semesters),
-      TableQuery[RoomTable].forceInsertAll(rooms),
-      TableQuery[CourseTable].forceInsertAll(courses),
-      TableQuery[LabworkTable].forceInsertAll(shared :: labworks),
+      labworkData(shared :: labworks, List(owner, stranger, mate)),
       TableQuery[RoleTable].forceInsertAll(roles),
       TableQuery[AuthorityTable].forceInsertAll(
         AuthorityDb(admin.id, role(Admin)) :: AuthorityDb(manager.id, role(CourseManager), Some(mine.course)) ::

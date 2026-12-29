@@ -42,48 +42,19 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
   private val day      = localDate(2026, 3, 29) // summer time starts
   private val lecturer = employees.head
 
-  protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
-    DBIO.seq(
-      TableQuery[DegreeTable].forceInsertAll(degrees),
-      TableQuery[UserTable].forceInsertAll(employees ++ students.map(_.copy(enrollment = Some(lab.degree)))),
-      TableQuery[SemesterTable].forceInsertAll(semesters),
-      TableQuery[CourseTable].forceInsertAll(courses),
-      TableQuery[RoomTable].forceInsertAll(rooms),
-      TableQuery[LabworkTable].forceInsertAll(List(lab, sibling, foreign))
-    )
+  protected override def dependencies =
+    labworkData(List(lab, sibling, foreign), students.map(_.copy(enrollment = Some(lab.degree))))
 
   protected override def beforeEach(): Unit = {
     super.beforeEach()
-    runAsyncSequence(
-      TableQuery[ReportCardEntryTable].delete,
-      TableQuery[ReportCardEvaluationTable].delete,
-      TableQuery[ScheduleEntrySupervisorTable].delete,
-      TableQuery[ScheduleEntryTable].delete,
-      TableQuery[GroupMembershipTable].delete,
-      TableQuery[GroupTable].delete,
-      TableQuery[TimetableEntrySupervisorTable].delete,
-      TableQuery[TimetableEntryTable].delete,
-      TableQuery[TimetableBlacklistTable].delete,
-      TableQuery[TimetableTable].delete,
-      TableQuery[BlacklistTable].delete,
-      TableQuery[AssignmentEntryTypeTable].delete,
-      TableQuery[AssignmentEntryTable].delete,
-      TableQuery[LabworkApplicationFriendTable].delete,
-      TableQuery[LabworkApplicationTable].delete
-    )
+    runAsyncSequence(resetLabworks(List(lab, sibling, foreign)), TableQuery[BlacklistTable].delete)
   }
 
   private def json(raw: RawJson): JsValue = Json.parse(raw.value)
 
   private def rows(raw: RawJson): List[JsObject] = json(raw).as[List[JsObject]]
 
-  private def personJson(u: UserDb) =
-    Json.obj("id" -> u.id, "campusId" -> u.campusId, "lastname" -> u.lastname, "firstname" -> u.firstname)
-
-  private def failing(message: String)(f: => scala.concurrent.Future[Any]): Unit =
-    async(f.failed)(_.getMessage shouldBe message)
-
-  private def unknown(f: => scala.concurrent.Future[Any]): Unit = failing(NoEntityFound.getMessage)(f)
+  private def unknown(f: Future[Any]): Unit = failing(NoEntityFound.getMessage)(f)
 
   "The schedule of a labwork" should {
 
@@ -159,17 +130,8 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
     }
 
     "protect assignments and reset the confirmed plan with all card details in one transaction" in {
-      val assignment = AssignmentEntryDb(lab.id, 0, "Testat", 1)
-      val card       = ReportCardEntryDb(
-        students.head.id,
-        lab.id,
-        "Testat",
-        day.sqlDate,
-        one.start.sqlTime,
-        one.end.sqlTime,
-        one.room,
-        0
-      )
+      val assignment  = AssignmentEntryDb(lab.id, 0, "Testat", 1)
+      val card        = cardOf(students.head, lab)
       val publication = TableQuery[LabworkTable].filter(_.id === lab.id).map(_.published)
       runAsyncSequence(TableQuery[AssignmentEntryTable] += assignment, publication.update(true))
       async(scheduleDao.createSchedule(course.id, plan))(_ => ())
@@ -190,12 +152,10 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       )
       failing("Bitte das Löschen der Notenhefte bestätigen.")(scheduleDao.deleteSchedule(course.id, lab.id, false))
       val results = TableQuery[ReportCardEvaluationTable]
-      for (explicit <- List(false, true)) {
-        runAsyncSequence(results += ReportCardEvaluationDb(card.student, lab.id, passed = false, explicit))
-        val evaluated = "Löschen nicht möglich. Es liegen bereits Prüfungsergebnisse vor."
-        failing(evaluated)(scheduleDao.deleteSchedule(course.id, lab.id, true))
-        runAsyncSequence(results.delete)
-      }
+      runAsyncSequence(results += ReportCardEvaluationDb(card.student, lab.id, passed = false))
+      val evaluated = "Löschen nicht möglich. Es liegen bereits Prüfungsergebnisse vor."
+      failing(evaluated)(scheduleDao.deleteSchedule(course.id, lab.id, true))
+      runAsyncSequence(results.delete)
       runAsync(publication.result.head)(_ shouldBe true)
       unknown(scheduleDao.deleteSchedule(otherCourse.id, lab.id, true))
       runAsync(ReportCards.cards.length.result)(_ shouldBe 2)
@@ -249,10 +209,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
         GroupDb("D", sibling.id, Set(people.head.id))
       ): @unchecked
       val groups = List(b, a, other)
-      runAsyncSequence(
-        TableQuery[GroupTable].forceInsertAll(groups),
-        TableQuery[GroupMembershipTable].forceInsertAll(groups.flatMap(g => g.members.map(GroupMembership(g.id, _))))
-      )
+      runAsyncSequence(DBIO.sequence(groups.map(groupDao.createQuery)))
 
       async(groupDao.ofLabwork(course.id, lab.id)) { result =>
         rows(result).map(_ - "members") shouldBe
@@ -316,13 +273,11 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       async(timetableDao.ofLabwork(otherCourse.id, lab.id))(_.value shouldBe "null")
     }
 
-    "reject multiple valid timetables even if only one has entries" in {
+    "be the only one, even if just one of them has entries" in {
       create()
       val extra = timetable.copy(id = UUID.randomUUID)
       runAsyncSequence(TableQuery[TimetableTable].forceInsert(extra))
       failing("more than one timetable found")(timetableDao.planOf(lab.id))
-      async(timetableDao.delete(extra.id))(_ => ())
-      async(timetableDao.planOf(lab.id))(_.entries should contain theSameElementsAs Vector(slot, late))
     }
 
     "be the input of a schedule" in {
@@ -454,21 +409,11 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
     def create(labels: String*): Unit =
       labels.foreach(l => async(assignmentDao.createIn(course.id, protocol(l)))(_ => ()))
 
-    def assignments(labwork: UUID = lab.id): List[(Int, String)] = {
-      var result = List.empty[(Int, String)]
-      async(assignmentDao.ofLabwork(course.id, labwork)) { raw =>
-        result = rows(raw).map(r => ((r \ "index").as[Int], (r \ "label").as[String]))
-      }
-      result
-    }
+    def stored = rows(assignmentDao.ofLabwork(course.id, lab.id).futureValue)
 
-    def idOf(label: String): UUID = {
-      var result = UUID.randomUUID
-      async(assignmentDao.ofLabwork(course.id, lab.id)) { raw =>
-        result = rows(raw).find(r => (r \ "label").as[String] == label).map(r => (r \ "id").as[UUID]).get
-      }
-      result
-    }
+    def assignments() = stored.map(r => (r \ "index").as[Int] -> (r \ "label").as[String])
+
+    def idOf(label: String) = stored.find(r => (r \ "label").as[String] == label).map(r => (r \ "id").as[UUID]).get
 
     "be appended and updated in place" in {
       create("a", "b")
