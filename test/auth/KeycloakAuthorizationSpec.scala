@@ -9,7 +9,6 @@ import java.util.Base64
 
 import scala.concurrent.Future
 
-import base.AsyncSpec
 import database.helper.UserStatus._
 import keycloakapi.KeycloakUser
 import base.TestBaseDefinition
@@ -30,7 +29,7 @@ import play.api.libs.ws.WSRequest
 import play.api.libs.ws.WSResponse
 import play.api.test.FakeRequest
 
-final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinition with AsyncSpec {
+final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinition {
 
   private implicit val clock: Clock = Clock.systemUTC()
 
@@ -185,6 +184,12 @@ final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinitio
 
     "reject requests without bearer token" in {
       auth.authorized(FakeRequest()).failed.futureValue shouldBe a[Throwable]
+    }
+
+    "take the token from a complete bearer header only, regardless of capitalization" in {
+      def token(header: String) = auth.bearerToken(FakeRequest().withHeaders("Authorization" -> header))
+      token("bearer RANDOM_hash") shouldBe Some("RANDOM_hash")
+      for (header <- List("fake", "bearer", "bearer ")) token(header) shouldBe None
     }
   }
 }

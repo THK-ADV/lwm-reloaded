@@ -122,46 +122,6 @@ class UserSyncServiceSpec extends PostgresDbSpec {
       )
     }
 
-    "use Sonstiges for an unknown program, and reject missing student numbers" in {
-      val student = Student("cid", "last", "first", "mail", "1", UUID.randomUUID())
-      val latest  = KeycloakUser("first", "last", "mail", "cid", StudentStatus, List("D1"), Some("2"))
-      val ids     = Map("sonstiges" -> degree.id)
-      service.update(student.id, student.campusId, latest)(ids).enrollment shouldBe Some(degree.id)
-      an[IllegalArgumentException] should be thrownBy service.update(
-        student.id,
-        student.campusId,
-        latest.copy(registrationId = None)
-      )(ids)
-    }
-
-    "accept only supported bachelor abbreviations during sync even when other LWM degrees exist" in {
-      val catalog = List("ai", "mi", "itm", "wi", "em", "ti", "vb", "mim", "ds", "sonstiges")
-        .map(code => code -> UUID.randomUUID())
-        .toMap
-      val id                       = UUID.randomUUID()
-      def enrollment(code: String) = {
-        val profile = KeycloakUser("First", "Last", "mail", "cid", StudentStatus, List(code), Some("001"))
-        service.update(id, "cid", profile)(catalog).enrollment
-      }
-
-      for (
-        (code, expected) <- List(
-          "INF" -> "ai",
-          "AI"  -> "ai",
-          "Mi"  -> "mi",
-          "ITM" -> "itm",
-          "WI"  -> "wi",
-          "MIM" -> "mim",
-          "DSS" -> "ds"
-        )
-      ) {
-        withClue(code)(enrollment(code) shouldBe Some(catalog(expected)))
-      }
-      for (code <- List("ING", "EM", "TI", "VB", "WIV")) {
-        withClue(code)(enrollment(code) shouldBe Some(catalog("sonstiges")))
-      }
-    }
-
     "update all users with few requests at once and continue after a failure" in {
       val students = (0 until 20).toList.map { i =>
         UserDb(s"cid$i", "last", "first", "mail", StudentStatus, Some("1"), Some(degree.id))

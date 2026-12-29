@@ -10,8 +10,6 @@ import base.PostgresDbSpec
 final class EvaluationMigrationSpec extends PostgresDbSpec {
   import profile.api._
 
-  protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.seq()
-
   private def execute(connection: Connection)(sql: String): Unit =
     Using.resource(connection.createStatement()) { statement => statement.execute(sql); () }
 

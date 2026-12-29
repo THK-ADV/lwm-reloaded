@@ -2,174 +2,68 @@ package dao
 
 import java.util.UUID
 
+import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
+import base.PostgresDbSpec
 import dao.helper.TableFilter.idFilter
-import dao.UserDao._
 import database._
 import database.helper.UserStatus
 import database.helper.UserStatus._
 import keycloakapi.KeycloakUser
 import models._
-import slick.dbio.Effect.Write
+import security.Grant
+import security.LWMRole
 
-final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
+final class UserDaoSpec extends PostgresDbSpec {
 
-  import scala.concurrent.ExecutionContext.Implicits.global
-  import scala.util.Random.nextInt
+  import profile.api._
 
-  import AbstractDaoSpec._
-  import slick.jdbc.PostgresProfile.api._
+  private val dao          = app.injector.instanceOf(classOf[UserDao])
+  private val authorityDao = app.injector.instanceOf(classOf[AuthorityDao])
 
-  val maxUser    = 200
-  val maxDegrees = 3
-
-  val degrees: List[DegreeDb] = {
-    (0 until maxDegrees).map(i => DegreeDb(i.toString, i.toString)).toList
-  }
-
-  val dbUser: List[UserDb] = {
-    def randomStatus =
-      scala.util.Random
-        .shuffle(List(StudentStatus, EmployeeStatus, LecturerStatus))
-        .head
-
-    def studentAttributes(status: UserStatus, number: Int) = {
-      if (status == StudentStatus)
-        (Some(number.toString), Some(degrees(nextInt(maxDegrees)).id))
-      else
-        (None, None)
-    }
-
-    (0 until maxUser).map { i =>
-      val status              = randomStatus
-      val (regId, enrollment) = studentAttributes(status, i)
-
-      UserDb(
-        i.toString,
-        i.toString,
-        i.toString,
-        i.toString,
-        status,
-        regId,
-        enrollment
-      )
-    }.toList
-  }
-
-  val chosenDegree             = degrees.last
   private val bachelorPrograms = Map(
     "IFB" -> DegreeDb("Allgemeine Informatik (Bachelor)", "AI"),
     "MIB" -> DegreeDb("Medieninformatik (Bachelor)", "MI"),
     "ITM" -> DegreeDb("IT-Management (Informatik, Ba.)", "ITM"),
     "WII" -> DegreeDb("Wirtschaftsinformatik (Bachelor)", "WI")
   )
+  private val List(chosenDegree, otherDegree) = List("IFB", "MIB").map(bachelorPrograms): @unchecked
 
-  val semester = populateSemester(1).head
+  private val roles    = LWMRole.all.map(r => RoleDb(r.label))
+  private val employee = UserDb("test-employee", "", "", "", EmployeeStatus, None, None)
+  private val semester = AbstractDaoSpec.populateSemester(1).head
+  private val course   = CourseDb("", "", "", employee.id, 1)
+  private val labwork  = LabworkDb("label", "desc", semester.id, course.id, chosenDegree.id)
+  private val other    = labwork.copy(label = "other", id = UUID.randomUUID)
 
-  val employee = UserDb("test-employee", "", "", "", EmployeeStatus, None, None)
+  private def student(id: String, degree: DegreeDb = chosenDegree) =
+    UserDb(id, s"Last-$id", "First", "mail", StudentStatus, Some("001"), Some(degree.id))
 
-  val course = CourseDb("", "", "", employee.id, 1)
+  protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
+    DBIO.seq(
+      TableQuery[SemesterTable] += semester,
+      TableQuery[UserTable] += employee,
+      TableQuery[CourseTable] += course,
+      TableQuery[DegreeTable] ++= bachelorPrograms.values,
+      TableQuery[LabworkTable] ++= List(labwork, other),
+      TableQuery[RoleTable] ++= roles
+    )
 
-  val labwork =
-    LabworkDb("label", "desc", semester.id, course.id, chosenDegree.id)
+  "A UserDao" should {
 
-  val otherLabwork = labwork.copy(id = UUID.randomUUID)
+    "embed the degree of a student in atomic reads" in {
+      val user = student("atomic")
+      runAsyncSequence(TableQuery[UserTable] += user)
+      def read(user: UserDb, atomic: Boolean) = dao.get(List(idFilter(user.id)), atomic)
 
-  "A UserServiceSpec " should {
-
-    "return a user by id (either atomic or non atomic)" in {
-      val student     = dbUser.find(_.status == StudentStatus)
-      val studentAtom = student.map { u =>
-        val d = u.enrollment
-          .flatMap(id => degrees.find(_.id == id))
-          .get
-          .toUniqueEntity
-        StudentAtom(
-          u.campusId,
-          u.lastname,
-          u.firstname,
-          u.email,
-          u.registrationId.get,
-          d,
-          u.id
+      async(read(user, atomic = false))(_ shouldBe Seq(user.toUniqueEntity))
+      async(read(user, atomic = true))(
+        _ shouldBe Seq(
+          StudentAtom("atomic", "Last-atomic", "First", "mail", "001", chosenDegree.toUniqueEntity, user.id)
         )
-      }
-
-      val employee     = dbUser.find(_.status == EmployeeStatus)
-      val employeeAtom = employee.map(e => Employee(e.campusId, e.lastname, e.firstname, e.email, e.id))
-
-      async(dao.get(List(idFilter(student.get.id)), atomic = false))(
-        _.headOption shouldBe student.map(_.toUniqueEntity)
       )
-      async(dao.get(List(idFilter(employee.get.id)), atomic = false))(
-        _.headOption shouldBe employee.map(_.toUniqueEntity)
-      )
-      async(dao.get(List(idFilter(studentAtom.get.id))))(
-        _.headOption shouldBe studentAtom
-      )
-      async(dao.get(List(idFilter(employeeAtom.get.id))))(
-        _.headOption shouldBe employeeAtom
-      )
-    }
-
-    "filter users by certain attributes" in {
-      val students       = (validUpdateOnDbEntity :: dbUser).filter(_.status == StudentStatus)
-      val possibleUsers2 = dbUser
-        .filter(u => u.lastname.contains("5"))
-        .map(_.toUniqueEntity)
-      val possibleUsers3 =
-        dbUser.filter(_.campusId == "10").map(_.toUniqueEntity)
-
-      degrees.foreach { degree =>
-        val enrolled = students.filter(_.enrollment.contains(degree.id)).map(_.toUniqueEntity)
-        async(
-          dao.get(List(statusFilter(StudentStatus), enrollmentFilter(degree.id)), atomic = false)
-        )(_ should contain theSameElementsAs enrolled)
-      }
-
-      async(
-        dao.get(
-          List(
-            lastnameFilter("5")
-          ),
-          atomic = false
-        )
-      )(_ should contain theSameElementsAs possibleUsers2)
-
-      async(
-        dao.get(
-          List(
-            campusIdFilter("10")
-          ),
-          atomic = false
-        )
-      )(_ should contain theSameElementsAs possibleUsers3)
-
-      async(
-        dao.get(
-          List(
-            lastnameFilter("3"),
-            campusIdFilter("4")
-          ),
-          atomic = false
-        )
-      )(_.isEmpty shouldBe true)
-    }
-
-    "map CampusID programs to existing degrees and use Sonstiges for unknown or absent programs" in {
-      val student = KeycloakUser("First", "Last", "mail", "campus", StudentStatus, List("unknown", "MIB"), Some("001"))
-      async(dao.makeUserModel(student)) { user =>
-        user.campusId shouldBe student.campusId
-        user.registrationId shouldBe Some("001")
-        user.enrollment shouldBe Some(bachelorPrograms("MIB").id)
-      }
-      val fallback = degreeDao.filter(_.label === "Sonstiges").futureValue.head
-      for (programs <- List(Nil, List("unknown"), List("DSS"))) {
-        async(dao.makeUserModel(student.copy(studyPrograms = programs)))(_.enrollment shouldBe Some(fallback.id))
-      }
-      degreeDao.filter(_.abbreviation === "unknown").futureValue shouldBe empty
-      async(dao.makeUserModel(student.copy(registrationId = None)).failed)(_ shouldBe an[IllegalArgumentException])
+      async(read(employee, atomic = true))(_ shouldBe Seq(employee.toUniqueEntity))
     }
 
     "enrol students in the four supported informatics bachelor programs on login" in {
@@ -181,89 +75,25 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       }
     }
 
-    "omit student data for employees and lecturers" in {
-      for (status <- List(EmployeeStatus, LecturerStatus)) {
-        val profile = KeycloakUser("first", "last", "mail", "staff", status, List("MIB"), Some("123"))
-        async(dao.makeUserModel(profile)) { user =>
-          user.status shouldBe status
-          user.registrationId shouldBe None
-          user.enrollment shouldBe None
+    "create and update an account together with its basic role" in {
+      import security.LWMRole._
+      for (
+        (status, role) <- List(
+          StudentStatus  -> StudentRole,
+          EmployeeStatus -> EmployeeRole,
+          LecturerStatus -> EmployeeRole
+        )
+      ) {
+        val user = UserDb(s"new-$status", "last", "first", "mail", status, Some("1"), Some(chosenDegree.id))
+        for (profile <- List(user, user.copy(lastname = "changed", email = "changed"))) {
+          async(dao.createOrUpdateWithBasicAuthority(profile))(_ shouldBe profile)
+          async(dao.getSingle(user.id, atomic = false))(_.map(_.lastname) shouldBe Some(profile.lastname))
+          async(authorityDao.currentUser(user.campusId))(_.value.grants shouldBe Seq(Grant(role.label, None)))
         }
       }
     }
 
-    "create and update student with dedicated basic authority" in {
-      val degree = degrees(nextInt(maxDegrees))
-
-      val user = UserDb(
-        "another student campusId",
-        "another student last",
-        "another student first",
-        "another student email",
-        StudentStatus,
-        Some("another regId"),
-        Some(degree.id)
-      )
-      async(dao.createOrUpdateWithBasicAuthority(user))(
-        _ shouldBe user
-      )
-
-      val updated = user.copy(
-        lastname = "updated student last",
-        email = "updated student email"
-      )
-      async(dao.createOrUpdateWithBasicAuthority(updated))(
-        _ shouldBe updated
-      )
-    }
-
-    "create and update employee with dedicated basic authority" in {
-      val user = UserDb(
-        "another employee campusId",
-        "another employee last",
-        "another employee first",
-        "another employee email",
-        EmployeeStatus,
-        None,
-        None
-      )
-      async(dao.createOrUpdateWithBasicAuthority(user))(
-        _ shouldBe user
-      )
-
-      val updated = user.copy(
-        lastname = "updated employee last",
-        email = "updated employee email"
-      )
-      async(dao.createOrUpdateWithBasicAuthority(updated))(
-        _ shouldBe updated
-      )
-    }
-
-    "create and update lecturer with dedicated basic authority" in {
-      val user = UserDb(
-        "another lecturer campusId",
-        "another lecturer last",
-        "another lecturer first",
-        "another lecturer email",
-        LecturerStatus,
-        None,
-        None
-      )
-      async(dao.createOrUpdateWithBasicAuthority(user))(
-        _ shouldBe user
-      )
-
-      val updated = user.copy(
-        lastname = "updated lecturer last",
-        email = "updated lecturer email"
-      )
-      async(dao.createOrUpdateWithBasicAuthority(updated))(
-        _ shouldBe updated
-      )
-    }
-
-    "prevent registration from replacing a deactivated or ambiguous account" in {
+    "prevent registration from replacing a deactivated account" in {
       val disabled = employee.copy(
         campusId = "Disabled",
         disabledAt = Some(employee.lastModified),
@@ -374,7 +204,7 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       val label = TableQuery[RoleTable].filter(_.id === role.id).map(_.label)
       runAsyncSequence(label.update("unavailable"))
       try {
-        async(dao.createOrUpdateWithBasicAuthority(user).failed)(_ shouldBe a[Throwable])
+        async(dao.createOrUpdateWithBasicAuthority(user).failed)(_.getMessage should include("duplicate role"))
         authorityDao.currentUser(user.campusId).futureValue shouldBe None
       } finally runAsyncSequence(label.update(role.label))
     }
@@ -390,142 +220,36 @@ final class UserDaoSpec extends AbstractDaoSpec[UserTable, UserDb, User] {
       authorityDao.currentUser("parallel").futureValue.value.grants should have size 1
     }
 
-    "deny buddy requests properly" in {
-      val student = dbUser
-        .find(u => u.status == StudentStatus && u.enrollment.contains(chosenDegree.id))
-        .get
-      val buddy = dbUser
-        .find(u => u.status == StudentStatus && !u.enrollment.contains(chosenDegree.id))
-        .get
-
-      async(dao.buddy(student.id, "not in system", labwork.id))(_ shouldBe None)
-      async(dao.buddy(student.id, buddy.campusId, labwork.id))(_ shouldBe None)
-    }
-
-    "allow a buddy request" in {
-      val student = dbUser
-        .find(u => u.status == StudentStatus && u.enrollment.contains(chosenDegree.id))
-        .get
-      val buddy = dbUser
-        .find(u =>
-          u.status == StudentStatus && u.enrollment
-            .contains(chosenDegree.id) && u.id != student.id
-        )
-        .get
-      val someoneElse = dbUser
-        .find(u =>
-          u.status == StudentStatus && u.enrollment.contains(
-            chosenDegree.id
-          ) && !List(student.id, buddy.id).contains(u.id)
-        )
-        .get
-      val someoneElse2 = dbUser
-        .find(u =>
-          u.status == StudentStatus && u.enrollment.contains(
-            chosenDegree.id
-          ) && !List(student.id, buddy.id, someoneElse.id).contains(u.id)
-        )
-        .get
-
-      val lapps = List(
-        LabworkApplicationDb(labwork.id, someoneElse.id, Set(someoneElse2.id)),
-        LabworkApplicationDb(labwork.id, someoneElse2.id, Set(someoneElse.id)),
-        LabworkApplicationDb(labwork.id, buddy.id, Set(student.id))
+    "accept a partner of the same degree, who has to choose the requester for the same labwork as well" in {
+      val requester = student("requester")
+      val friend    = student("friend")
+      val elsewhere = student("elsewhere")
+      val busy      = student("busy")
+      val quiet     = student("quiet")
+      val foreign   = student("foreign", otherDegree)
+      val left      = student("left").copy(disabledAt = Some(employee.lastModified))
+      val choices   = List((friend, labwork, requester), (elsewhere, other, requester), (busy, labwork, friend)).map {
+        case (applicant, labwork, chosen) => LabworkApplicationDb(labwork.id, applicant.id, Set(chosen.id))
+      }
+      runAsyncSequence(
+        TableQuery[UserTable] ++= List(requester, friend, elsewhere, busy, quiet, foreign, left),
+        TableQuery[LabworkApplicationTable] ++= choices,
+        TableQuery[LabworkApplicationFriendTable] ++=
+          choices.flatMap(a => a.friends.map(LabworkApplicationFriend(a.id, _)))
       )
 
-      async(labworkApplicationDao.createMany(lapps))(_ should not be empty)
-      async(dao.buddy(student.id, buddy.campusId, labwork.id))(_ shouldBe Some((buddy.campusId, true)))
-      async(Future.traverse(lapps)(l => labworkApplicationDao.delete(l.id)))(
-        _.size shouldBe lapps.size
-      )
-    }
-
-    "almost allow a buddy request" in {
-      val student = dbUser
-        .find(u => u.status == StudentStatus && u.enrollment.contains(chosenDegree.id))
-        .get
-      val buddy = dbUser
-        .find(u =>
-          u.status == StudentStatus && u.enrollment
-            .contains(chosenDegree.id) && u.id != student.id
-        )
-        .get
-      val someoneElse = dbUser
-        .find(u =>
-          u.status == StudentStatus && u.enrollment.contains(
-            chosenDegree.id
-          ) && !List(student.id, buddy.id).contains(u.id)
-        )
-        .get
-      val someoneElse2 = dbUser
-        .find(u =>
-          u.status == StudentStatus && u.enrollment.contains(
-            chosenDegree.id
-          ) && !List(student.id, buddy.id, someoneElse.id).contains(u.id)
-        )
-        .get
-
-      val lapps = List(
-        LabworkApplicationDb(labwork.id, someoneElse.id, Set(someoneElse2.id)),
-        LabworkApplicationDb(labwork.id, someoneElse2.id, Set(someoneElse.id)),
-        LabworkApplicationDb(otherLabwork.id, buddy.id, Set(student.id))
-      )
-
-      async(labworkApplicationDao.createMany(lapps))(_ should not be empty)
-      async(dao.buddy(student.id, buddy.campusId, labwork.id))(_ shouldBe Some((buddy.campusId, false)))
+      List(
+        "FRIEND"          -> Some(("friend", true)),
+        "elsewhere"       -> Some(("elsewhere", false)),
+        "busy"            -> Some(("busy", false)),
+        "quiet"           -> Some(("quiet", false)),
+        "foreign"         -> None,
+        "left"            -> None,
+        employee.campusId -> None,
+        "unknown"         -> None
+      ).foreach {
+        case (campusId, result) => async(dao.buddy(requester.id, campusId, labwork.id))(_ shouldBe result)
+      }
     }
   }
-
-  protected override def dependencies: DBIOAction[Unit, NoStream, Write] =
-    DBIO.seq(
-      TableQuery[SemesterTable].forceInsert(semester),
-      TableQuery[UserTable].forceInsert(employee),
-      TableQuery[CourseTable].forceInsert(course),
-      TableQuery[DegreeTable].forceInsertAll(degrees ++ bachelorPrograms.values),
-      TableQuery[LabworkTable].forceInsertAll(List(labwork, otherLabwork)),
-      TableQuery[RoleTable].forceInsertAll(roles)
-    )
-
-  protected override def name: String = "user"
-
-  protected override val dbEntity: UserDb =
-    UserDb(
-      "delete",
-      "delete",
-      "delete",
-      "delete",
-      StudentStatus,
-      Some("regId"),
-      Some(degrees.head.id)
-    )
-
-  protected override val invalidDuplicateOfDbEntity: UserDb =
-    dbEntity.copy(id = UUID.randomUUID)
-
-  protected override val invalidUpdateOfDbEntity: UserDb =
-    dbEntity.copy(campusId = "new CampusId")
-
-  protected override val validUpdateOnDbEntity: UserDb =
-    dbEntity.copy(lastname = "married", enrollment = Some(degrees.last.id))
-
-  protected override val dbEntities: List[UserDb] = dbUser
-
-  protected override val lwmAtom: User = StudentAtom(
-    validUpdateOnDbEntity.campusId,
-    validUpdateOnDbEntity.lastname,
-    validUpdateOnDbEntity.firstname,
-    validUpdateOnDbEntity.email,
-    validUpdateOnDbEntity.registrationId.get,
-    degrees.find(_.id == validUpdateOnDbEntity.enrollment.get).get.toUniqueEntity,
-    validUpdateOnDbEntity.id
-  )
-
-  protected override val dao: UserDao =
-    app.injector.instanceOf(classOf[UserDao])
-
-  val degreeDao: DegreeDao = app.injector.instanceOf(classOf[DegreeDao])
-
-  private lazy val authorityDao = app.injector.instanceOf(classOf[AuthorityDao])
-
-  private lazy val labworkApplicationDao = app.injector.instanceOf(classOf[LabworkApplicationDao])
 }

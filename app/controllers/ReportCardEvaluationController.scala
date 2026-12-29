@@ -103,7 +103,8 @@ final class ReportCardEvaluationController @Inject() (
   /** Nobody decides on their own result. */
   private def decision(course: UUID, student: UUID)(f: Request[AnyContent] => Future[RawJson]) =
     restrictedContext(course)(Update).asyncAction { request =>
-      if (request.currentUser.exists(_.id != student)) f(request).rawResult else Future.successful(Forbidden)
+      if (request.currentUser.exists(_.id != student)) f(request).rawResult
+      else Future.successful(Forbidden(Json.obj("message" -> "nobody decides on their own result")))
     }
 
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {

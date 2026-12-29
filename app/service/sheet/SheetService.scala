@@ -12,6 +12,7 @@ import org.apache.poi.ss.usermodel.BorderStyle
 import org.apache.poi.ss.usermodel.FillPatternType
 import org.apache.poi.ss.usermodel.IndexedColors
 import org.apache.poi.ss.util.CellRangeAddress
+import org.apache.poi.ss.util.WorkbookUtil
 
 /** `width` is the share of the page. Columns without one divide what is left. */
 case class Column(title: String, width: Option[Double] = None)
@@ -27,7 +28,7 @@ object SheetService {
 
   def createSheet(sheet: Sheet)(custom: HSSFSheet => Unit = _ => ()): Try[ByteArrayOutputStream] =
     Using(new HSSFWorkbook()) { book =>
-      val target = book.createSheet(sheet.name)
+      val target = book.createSheet(WorkbookUtil.createSafeSheetName(sheet.name))
       target.getHeader.setLeft(sheet.left)
       target.getHeader.setCenter(sheet.center)
       target.getHeader.setRight(LocalDate.now.format(DateFormat))

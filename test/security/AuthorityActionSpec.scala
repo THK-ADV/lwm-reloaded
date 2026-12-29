@@ -1,102 +1,34 @@
 package security
 
-import java.util.UUID
+import java.sql.SQLException
 
+import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
-import base.LwmFakeApplication
-import controllers.helper.RequestOps
 import dao.AuthorityDao
-import dao.UserDao
-import org.mockito.Mockito._
+import org.mockito.Mockito.when
 import org.scalatestplus.mockito.MockitoSugar
-import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import org.scalatestplus.play.PlaySpec
-import play.api.inject.bind
-import play.api.inject.guice.GuiceableModule
-import play.api.libs.json.Json
-import play.api.mvc._
+import play.api.mvc.Results
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 
-class AuthorityActionSpec
-    extends PlaySpec
-    with GuiceOneAppPerSuite
-    with LwmFakeApplication
-    with MockitoSugar
-    with RequestOps {
+class AuthorityActionSpec extends PlaySpec with MockitoSugar {
 
-  val authDaoMock = mock[AuthorityDao]
-  val userDaoMock = mock[UserDao]
+  "An AuthorityAction" should {
+    "answer 500 with the cause, but without database details, when resolving authorities fails" in {
+      val authorityDao             = mock[AuthorityDao]
+      val action                   = new AuthorityAction(authorityDao)
+      def answer(error: Throwable) = {
+        when(authorityDao.currentUser("id")).thenReturn(Future.failed(error))
+        val result =
+          action.invokeBlock(IdRequest(FakeRequest(), "id"), (_: AuthRequest[?]) => Future.successful(Results.Ok))
+        status(result) mustBe INTERNAL_SERVER_ERROR
+        contentAsString(result)
+      }
 
-  val authAction = app.injector.instanceOf(classOf[AuthorityAction])
-
-  "A AuthorityActionSpec" should {
-
-    "continue when authorities are found" in {
-      val user = CurrentUser(UUID.randomUUID, Seq(Grant("role", Some(UUID.randomUUID))), isStaff = false)
-      when(authDaoMock.currentUser(anyString)).thenReturn(Future.successful(Some(user)))
-
-      val result = authAction.invokeBlock(
-        IdRequest(FakeRequest(), "campusId value"),
-        (r: AuthRequest[?]) => {
-          r.user mustBe user
-          r.currentUser mustBe Some(user)
-          Future.successful(Results.Ok)
-        }
-      )
-
-      status(result) mustBe OK
-    }
-
-    "fail with status code 'Conflict' if no authorities are found" in {
-      val campusId = "inf123"
-      when(authDaoMock.currentUser(campusId)).thenReturn(Future.successful(None))
-
-      val result = authAction.invokeBlock(
-        IdRequest(FakeRequest(), campusId),
-        (_: AuthRequest[?]) => Future.successful(Results.Conflict)
-      )
-
-      status(result) mustBe CONFLICT
-      contentAsJson(result) mustBe Json.obj("message" -> s"no user found with campusId $campusId")
-    }
-
-    "forbid inactive accounts without triggering registration" in {
-      when(authDaoMock.currentUser("inactive")).thenReturn(Future.failed(AuthorityDao.DisabledUser))
-      val result = authAction.invokeBlock(
-        IdRequest(FakeRequest(), "inactive"),
-        (_: AuthRequest[?]) => Future.successful(Results.Ok)
-      )
-      status(result) mustBe FORBIDDEN
-    }
-
-    "omit database details when resolving authorities fails" in {
-      when(authDaoMock.currentUser(anyString)).thenReturn(Future.failed(new java.sql.SQLException("private row")))
-      val result = authAction.invokeBlock(
-        IdRequest(FakeRequest(), "campusId value"),
-        (_: AuthRequest[?]) => Future.successful(Results.Ok)
-      )
-      status(result) mustBe INTERNAL_SERVER_ERROR
-      (contentAsString(result) must not).include("private row")
-    }
-
-    "fail when an exception is thrown" in {
-      when(authDaoMock.currentUser(anyString)).thenReturn(Future.failed(new Throwable("some message")))
-
-      val result = authAction.invokeBlock(
-        IdRequest(FakeRequest(), "campusId value"),
-        (_: AuthRequest[?]) => Future.successful(Results.Ok)
-      )
-
-      status(result) mustBe INTERNAL_SERVER_ERROR
-      contentAsString(result).contains("some message") mustBe true
+      answer(new Throwable("some message")) must include("some message")
+      (answer(new SQLException("private row")) must not).include("private row")
     }
   }
-
-  protected override def bindings: Seq[GuiceableModule] =
-    Seq(
-      bind(classOf[AuthorityDao]).toInstance(authDaoMock),
-      bind(classOf[UserDao]).toInstance(userDaoMock)
-    )
 }

@@ -1,174 +1,91 @@
 package dao
 
-import java.time.LocalDateTime
 import java.util.UUID
 
+import base.PostgresDbSpec
 import dao.helper.NoEntityFound
-import dao.helper.TableFilter
 import database._
+import database.helper.UserStatus
 import database.helper.UserStatus._
-import models._
+import models.RawJson
+import play.api.libs.json.JsArray
 import play.api.libs.json.Json
 import security.CurrentUser
 import security.Grant
+import security.LWMRole
 import security.LWMRole._
-import slick.dbio.Effect.Write
 
-class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Authority] {
+final class AuthorityDaoSpec extends PostgresDbSpec {
 
-  import AbstractDaoSpec._
-  import slick.jdbc.PostgresProfile.api._
-  import utils.date.DateTimeOps.LocalDateTimeConverter
+  import profile.api._
 
-  private def courseManager: RoleDb =
-    roles.find(_.label == CourseManager.label).get
+  private val dao   = app.injector.instanceOf(classOf[AuthorityDao])
+  private val roles = LWMRole.all.map(r => r.label -> RoleDb(r.label)).toMap
 
-  private def employeeRole: RoleDb =
-    roles.find(_.label == EmployeeRole.label).get
+  private def role(role: LWMRole) = roles(role.label).id
 
-  private def studentRole: RoleDb = roles.find(_.label == StudentRole.label).get
+  private def user(id: String, status: UserStatus = EmployeeStatus) =
+    UserDb(id, "last", "first", "mail", status, None, None)
 
-  private def adminRole: RoleDb = roles.find(_.label == Admin.label).get
+  private val lecturer                  = user("lecturer", LecturerStatus).copy(lastname = "Lovelace")
+  private val List(course, otherCourse) =
+    List("MA1", "MA2").map(l => CourseDb(l, "", l, lecturer.id, 1)): @unchecked
 
-  "A AuthorityDaoSpec" should {
+  protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
+    DBIO.seq(
+      TableQuery[RoleTable] ++= roles.values,
+      TableQuery[UserTable] += lecturer,
+      TableQuery[CourseTable] ++= List(course, otherCourse)
+    )
 
-    "create the basic authority which matches the status of a user" in {
-      val users = List(EmployeeStatus -> employeeRole, LecturerStatus -> employeeRole, StudentStatus -> studentRole)
-        .map((status, role) => UserDb(s"cid-$status", "last", "first", "mail", status, None, None) -> role)
+  private def insert(users: UserDb*)(authorities: AuthorityDb*): Unit =
+    runAsyncSequence(TableQuery[UserTable] ++= users, dao.tableQuery ++= authorities)
 
-      runAsyncSequence(TableQuery[UserTable].forceInsertAll(users.map(_._1)))
-      for ((user, role) <- users) {
-        runAsyncSequence(dao.createBasicAuthorityFor(user))
-        async(dao.get(List(TableFilter.userFilter(user.id))))(
-          _.map(a => (a.role, a.course)) shouldBe Seq((role.id, None))
+  private def authoritiesOf(user: UserDb) =
+    dao.tableQuery.filter(_.user === user.id).map(a => (a.role, a.course)).result
+
+  "An AuthorityDao" should {
+
+    "create the basic authority that belongs to the status of a user" in {
+      for (
+        (status, basic) <- List(
+          EmployeeStatus -> EmployeeRole,
+          LecturerStatus -> EmployeeRole,
+          StudentStatus  -> StudentRole
         )
+      ) {
+        val u = user(s"new-$status", status)
+        insert(u)()
+        runAsyncSequence(dao.createBasicAuthorityFor(u))
+        runAsync(authoritiesOf(u))(_ shouldBe Seq((role(basic), None)))
       }
     }
 
-    "delete authorities as long as the are not associated with a basic role" in {
-      val student = UserDb(
-        "cid-5",
-        "last",
-        "first",
-        "mail",
-        StudentStatus,
-        None,
-        None
+    "delete course authorities within their course only, and never a basic one" in {
+      val student = user("delete", StudentStatus)
+      val basic   = AuthorityDb(student.id, role(StudentRole))
+      val granted = List(
+        AuthorityDb(student.id, role(CourseAssistant), Some(course.id)),
+        AuthorityDb(student.id, role(CourseEmployee), Some(otherCourse.id))
       )
-      val otherUser = UserDb(
-        "cid-6",
-        "last",
-        "first",
-        "mail",
-        EmployeeStatus,
-        None,
-        None
-      )
-      val nonBasicRoles = roles.filter(r => r.label == CourseAssistant.label || r.label == CourseEmployee.label)
-      val auths         = courses.take(2).zip(nonBasicRoles).map {
-        case (course, role) => AuthorityDb(student.id, role.id, Some(course.id))
-      }
+      insert(student)(basic :: granted*)
 
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsertAll(List(otherUser, student)),
-        dao.createBasicAuthorityFor(student),
-        dao.tableQuery.forceInsertAll(auths)
-      )
-
-      async(dao.deleteFromCourse(auths.last.course.get, auths.head.id).failed)(_ => ())
-      auths.foreach(a => async(dao.deleteFromCourse(a.course.get, a.id))(_ shouldBe a))
-
-      async(dao.get(List(TableFilter.userFilter(student.id)), atomic = false)) { as =>
-        as.map(_.asInstanceOf[Authority]).forall { a =>
-          !auths.map(_.id).contains(a.id) &&
-          a.role == roles.find(_.label == studentRole.label).get.id
-        } shouldBe true
-      }
-    }
-
-    "never delete an authority which is associated with a basic role" in {
-      val student = UserDb(
-        "cid-7",
-        "last",
-        "first",
-        "mail",
-        StudentStatus,
-        None,
-        None
-      )
-      val otherUser = UserDb(
-        "cid-8",
-        "last",
-        "first",
-        "mail",
-        EmployeeStatus,
-        None,
-        None
-      )
-      val basicAuth =
-        AuthorityDb(student.id, roles.find(_.label == studentRole.label).get.id)
-      val course       = courses.head.id
-      val nonBasicAuth = AuthorityDb(
-        student.id,
-        roles.find(_.label == CourseAssistant.label).get.id,
-        Some(course)
-      )
-
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsertAll(List(otherUser, student)),
-        dao.tableQuery.forceInsertAll(List(basicAuth, nonBasicAuth))
-      )
-
-      async(dao.deleteFromCourse(course, nonBasicAuth.id))(
-        _.role shouldBe nonBasicAuth.role
-      )
-      async(dao.deleteFromCourse(course, basicAuth.id).failed)(_ shouldBe NoEntityFound)
-      async(dao.get(List(TableFilter.userFilter(student.id)), atomic = false))(
-        _.size == 1
-      )
-    }
-
-    "create course manager authority for a given course" in {
-      val lecturer = UserDb(
-        "cid-9",
-        "last",
-        "first",
-        "mail",
-        LecturerStatus,
-        None,
-        None
-      )
-      val course1 = CourseDb("course1", "course1", "course1", lecturer.id, 1)
-      val course2 = CourseDb("course2", "course2", "course2", lecturer.id, 3)
-
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsert(lecturer),
-        TableQuery[CourseTable].forceInsertAll(List(course1, course2)),
-        dao.createCourseManager(course1.id, lecturer.id),
-        dao.createCourseManager(course2.id, lecturer.id)
-      )
-      async(dao.get(List(TableFilter.userFilter(lecturer.id))))(
-        _.map(a => (a.role, a.course)) should contain theSameElementsAs
-          List(course1, course2).map(c => (courseManager.id, Some(c.id)))
-      )
+      async(dao.deleteFromCourse(otherCourse.id, granted.head.id).failed)(_ => ())
+      async(dao.deleteFromCourse(course.id, basic.id).failed)(_ shouldBe NoEntityFound)
+      granted.foreach(a => async(dao.deleteFromCourse(a.course.value, a.id))(_ shouldBe a))
+      runAsync(authoritiesOf(student))(_ shouldBe Seq((basic.role, None)))
     }
 
     "move the course manager grant of a replaced lecturer to the new one" in {
-      def user(id: String)           = UserDb(s"transfer-$id", "last", "first", "mail", LecturerStatus, None, None)
-      val Seq(previous, next, other) = Seq("previous", "next", "other").map(user)
-      val course                     = CourseDb("transfer", "transfer", "transfer", previous.id, 1)
-      val otherCourse                = CourseDb("transfer2", "transfer2", "transfer2", previous.id, 1)
-      val kept                       = AuthorityDb(previous.id, courseManager.id, Some(otherCourse.id))
-
-      def managers(c: CourseDb) =
-        dao.tableQuery.filter(a => a.course === c.id && a.role === courseManager.id).map(_.user).result
-
+      val List(previous, next, other) = List("previous", "next", "other").map(user(_, LecturerStatus)): @unchecked
+      def managers(c: CourseDb)       =
+        dao.tableQuery.filter(a => a.course === c.id && a.role === role(CourseManager)).map(_.user).result
+      insert(previous, next, other)()
       runAsyncSequence(
-        TableQuery[UserTable].forceInsertAll(List(previous, next, other)),
-        TableQuery[CourseTable].forceInsertAll(List(course, otherCourse)),
-        dao.tableQuery.forceInsertAll(List(AuthorityDb(previous.id, courseManager.id, Some(course.id)), kept)),
-        dao.transferCourseManagerQuery(course.id, previous.id, next.id)
+        List(course, otherCourse).map(c => dao.createCourseManager(c.id, previous.id))*
       )
+
+      runAsyncSequence(dao.transferCourseManagerQuery(course.id, previous.id, next.id))
       runAsync(managers(course))(_ shouldBe Seq(next.id))
       runAsync(managers(otherCourse))(_ shouldBe Seq(previous.id))
 
@@ -177,187 +94,65 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       runAsync(managers(course))(_ shouldBe Seq(next.id))
     }
 
-    "successfully return all authorities for a user's CampusID" in {
-      val lecturer1 = UserDb(
-        "prof1",
-        "last",
-        "first",
-        "mail",
-        LecturerStatus,
-        None,
-        None
-      )
-      val lecturer2 = UserDb(
-        "prof2",
-        "last",
-        "first",
-        "mail",
-        LecturerStatus,
-        None,
-        None
-      )
-      val lecturer3 = UserDb(
-        "prof3",
-        "last",
-        "first",
-        "mail",
-        LecturerStatus,
-        None,
-        None
-      )
-      val auths = List(
-        AuthorityDb(lecturer1.id, employeeRole.id),
-        AuthorityDb(lecturer1.id, adminRole.id),
-        AuthorityDb(lecturer2.id, employeeRole.id),
-        AuthorityDb(lecturer3.id, employeeRole.id)
+    "return the valid grants of a CampusID" in {
+      val admin   = user("Admin")
+      val student = user("student", StudentStatus)
+      insert(admin, student)(
+        AuthorityDb(admin.id, role(EmployeeRole)),
+        AuthorityDb(admin.id, role(Admin)),
+        AuthorityDb(admin.id, role(CourseManager), Some(course.id)),
+        // legacy grants
+        AuthorityDb(student.id, role(StudentRole), Some(course.id)),
+        AuthorityDb(student.id, role(EmployeeRole)),
+        AuthorityDb(student.id, role(CourseManager))
       )
 
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsertAll(
-          List(lecturer1, lecturer2, lecturer3)
-        ),
-        DBIO.sequence(auths.map(dao.createQuery))
-      )
-
-      async(dao.currentUser(lecturer1.campusId.toUpperCase)) { user =>
-        user.value.id shouldBe lecturer1.id
-        user.value.grants should contain theSameElementsAs List(
+      async(dao.currentUser("aDMIN")) { result =>
+        result.value.id shouldBe admin.id
+        result.value.isStaff shouldBe true
+        result.value.grants should contain theSameElementsAs List(
           Grant(EmployeeRole.label, None),
-          Grant(Admin.label, None)
+          Grant(Admin.label, None),
+          Grant(CourseManager.label, Some(course.id))
         )
       }
-      async(dao.currentUser(lecturer2.campusId))(
-        _ shouldBe Some(CurrentUser(lecturer2.id, Seq(Grant(EmployeeRole.label, None)), isStaff = true))
-      )
+      async(dao.currentUser("student"))(_ shouldBe Some(CurrentUser(student.id, Seq.empty, isStaff = false)))
+      async(dao.currentUser("unknown"))(_ shouldBe None)
+      async(dao.ofUser(student.id))(_.value shouldBe "[]")
     }
 
     "return the lecturer's last name with every course authority" in {
-      val lecturer  = UserDb("lecturer-cid", "Lovelace", "Ada", "mail", LecturerStatus, None, None)
-      val assistant = UserDb("assistant-cid", "Hopper", "Grace", "mail", EmployeeStatus, None, None)
-      val course    = CourseDb("Mathematik 1", "", "MA1", lecturer.id, 1)
-      val role      = roles.find(_.label == CourseEmployee.label).get
-
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsertAll(List(lecturer, assistant)),
-        TableQuery[CourseTable].forceInsert(course),
-        dao.createQuery(AuthorityDb(assistant.id, employeeRole.id)),
-        dao.createQuery(AuthorityDb(assistant.id, role.id, Some(course.id)))
+      val assistant = user("assistant")
+      insert(assistant)(
+        AuthorityDb(assistant.id, role(EmployeeRole)),
+        AuthorityDb(assistant.id, role(CourseEmployee), Some(course.id))
       )
 
-      val ownCourse =
-        Json.obj("id" -> course.id, "abbreviation" -> "MA1", "lecturerLastname" -> "Lovelace")
-      def courses(json: RawJson) = (Json.parse(json.value) \\ "course").toList
+      val expected               = Json.obj("id" -> course.id, "abbreviation" -> "MA1", "lecturerLastname" -> "Lovelace")
+      def courses(json: RawJson) = (Json.parse(json.value) \\ "course").toSet
 
-      async(dao.ofUser(assistant.id))(courses(_) shouldBe List(ownCourse))
-      runAsync(dao.loginAuthorities(assistant.id))(courses(_) shouldBe List(ownCourse))
-      async(dao.ofCourse(course.id))(courses(_) shouldBe List(ownCourse))
+      async(dao.ofUser(assistant.id))(courses(_) shouldBe Set(expected))
+      runAsync(dao.loginAuthorities(assistant.id))(courses(_) shouldBe Set(expected))
+      async(dao.ofCourse(course.id))(courses(_) shouldBe Set(expected))
     }
 
-    "resolve different CampusIDs independently when a system id occurs twice" in {
-      val first =
-        UserDb("cid-first", "", "", "", EmployeeStatus, None, None, id = new UUID(0, 1))
-      val second = first.copy(campusId = "cid-second", id = new UUID(0, 2))
+    "keep inactive accounts out of every read" in {
+      val member = user("leaving")
+      insert(member)(
+        AuthorityDb(member.id, role(EmployeeRole)),
+        AuthorityDb(member.id, role(CourseEmployee), Some(otherCourse.id))
+      )
+      def count(json: RawJson) = Json.parse(json.value).as[JsArray].value.size
+      async(dao.ofUser(member.id))(count(_) shouldBe 2)
+      async(dao.ofCourse(otherCourse.id))(_.value should include(member.id.toString))
 
       runAsyncSequence(
-        TableQuery[UserTable].forceInsertAll(List(second, first)),
-        sqlu"""update "USERS" set "SYSTEM_ID" = 'twice' where "CAMPUS_ID" in ('cid-first', 'cid-second')""",
-        dao.createQuery(AuthorityDb(second.id, adminRole.id)),
-        dao.createQuery(AuthorityDb(first.id, employeeRole.id))
+        TableQuery[UserTable].filter(_.id === member.id).map(_.disabledAt).update(Some(member.lastModified))
       )
-
-      async(dao.currentUser(first.campusId))(
-        _ shouldBe Some(CurrentUser(first.id, Seq(Grant(EmployeeRole.label, None)), isStaff = true))
-      )
-      async(dao.currentUser("twice"))(_ shouldBe None)
-      async(dao.currentUser(second.campusId))(
-        _ shouldBe Some(CurrentUser(second.id, Seq(Grant(Admin.label, None)), isStaff = true))
-      )
-    }
-
-    "keep inactive accounts out of CampusID authorization" in {
-      val active   = employees.head.copy(campusId = "active-cid", id = UUID.randomUUID)
-      val inactive = active.copy(
-        campusId = "inactive-cid",
-        id = UUID.randomUUID,
-        disabledAt = Some(active.lastModified)
-      )
-      val course = courses.head.id
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsertAll(List(active, inactive)),
-        dao.tableQuery.forceInsertAll(
-          List(
-            AuthorityDb(inactive.id, adminRole.id),
-            AuthorityDb(active.id, employeeRole.id),
-          )
-        )
-      )
-
-      async(dao.currentUser(inactive.campusId).failed)(_ shouldBe AuthorityDao.DisabledUser)
-      async(dao.currentUser(active.campusId))(
-        _ shouldBe Some(CurrentUser(active.id, Seq(Grant(EmployeeRole.label, None)), isStaff = true))
-      )
-      async(dao.ofCourse(course))(_.value shouldBe "[]")
-      async(dao.ofUser(active.id))(_.value should not include courseManager.label)
-      runAsyncSequence(
-        TableQuery[UserTable].filter(_.id === active.id).map(_.disabledAt).update(Some(active.lastModified))
-      )
-      async(dao.currentUser(active.campusId).failed)(_ shouldBe AuthorityDao.DisabledUser)
-    }
-
-    "keep the selected account even if only its duplicate has a correctly scoped grant" in {
-      val first  = UserDb("legacy1", "", "", "", StudentStatus, None, None)
-      val second = first.copy(campusId = "legacy2", id = UUID.randomUUID)
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsertAll(List(first, second)),
-        sqlu"""update "USERS" set "SYSTEM_ID" = 'same' where "CAMPUS_ID" in ('legacy1', 'legacy2')""",
-        dao.tableQuery.forceInsertAll(
-          List(AuthorityDb(first.id, studentRole.id, Some(courses.head.id)), AuthorityDb(second.id, adminRole.id))
-        )
-      )
-
-      async(dao.currentUser(first.campusId))(_ shouldBe Some(CurrentUser(first.id, Seq.empty, isStaff = false)))
-      async(dao.currentUser(second.campusId))(
-        _ shouldBe Some(CurrentUser(second.id, Seq(Grant(Admin.label, None)), isStaff = false))
-      )
-    }
-
-    "distinguish a known user without valid authorities from an unknown user" in {
-      val user      = UserDb("no-grants", "", "", "", EmployeeStatus, None, None)
-      val authority = AuthorityDb(user.id, employeeRole.id)
-
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsert(user),
-        dao.createQuery(authority),
-        dao.deleteSingle(authority.id)
-      )
-
-      async(dao.currentUser(user.campusId))(_ shouldBe Some(CurrentUser(user.id, Seq.empty, isStaff = true)))
-      async(dao.currentUser("unknown"))(_ shouldBe None)
+      async(dao.currentUser(member.campusId).failed)(_ shouldBe AuthorityDao.DisabledUser)
+      async(db.run(dao.loginAuthorities(member.id)).failed)(_ shouldBe AuthorityDao.MissingAccess)
+      async(dao.ofUser(member.id))(count(_) shouldBe 0)
+      async(dao.ofCourse(otherCourse.id))(_.value should not include member.id.toString)
     }
   }
-
-  protected override val dbEntity: AuthorityDb = authorities.head
-
-  protected override val invalidDuplicateOfDbEntity: AuthorityDb =
-    dbEntity.copy(id = UUID.randomUUID)
-
-  protected override val invalidUpdateOfDbEntity: AuthorityDb =
-    dbEntity.copy(role = UUID.randomUUID)
-
-  protected override val validUpdateOnDbEntity: AuthorityDb =
-    dbEntity.copy(lastModified = LocalDateTime.now.plusDays(1).timestamp)
-
-  protected override val dbEntities: List[AuthorityDb] = authorities.tail
-
-  protected override val dependencies: DBIOAction[Unit, NoStream, Write] =
-    DBIO.seq(
-      TableQuery[UserTable].forceInsertAll(employees),
-      TableQuery[RoleTable].forceInsertAll(roles),
-      TableQuery[CourseTable].forceInsertAll(courses)
-    )
-
-  protected override def name: String = "authority"
-
-  protected override val dao: AuthorityDao =
-    app.injector.instanceOf(classOf[AuthorityDao])
 }

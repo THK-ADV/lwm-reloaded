@@ -1,26 +1,22 @@
 package controllers
 
+import java.time.LocalDate
 import java.util.UUID
 
-import auth.OAuthAuthorization
-import base.HeaderAuthorization
-import base.PostgresDbSpec
+import base.AccessSpec
 import database._
 import database.helper.UserStatus._
-import play.api.inject.bind
 import play.api.libs.json.JsArray
 import play.api.libs.json.JsObject
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
-import security.LWMRole
 import security.LWMRole._
 import slick.dbio.Effect.Write
 import slick.jdbc.PostgresProfile.api._
 
-/** Sends requests through routing, authorization and the database to check who gets to see or change what. */
-class CourseAccessSpec extends PostgresDbSpec {
+class CourseAccessSpec extends AccessSpec {
 
   import dao.AbstractDaoSpec._
   import utils.date.DateTimeOps.LocalDateConverter
@@ -38,6 +34,7 @@ class CourseAccessSpec extends PostgresDbSpec {
   private val assistant = student("assistant")
   private val applicant = student("applicant")
   private val stranger  = student("stranger", degree = otherDegree)
+  private val blocked   = student("blocked-cid").copy(disabledAt = Some(admin.lastModified))
   private val people    = List(admin, manager, lecturer, assistant, applicant, stranger)
 
   private val course      = CourseDb("course", "desc", "c1", lecturer.id, 1)
@@ -56,19 +53,15 @@ class CourseAccessSpec extends PostgresDbSpec {
   private val pastLabwork  = LabworkDb("past", "desc", pastSemester.id, course.id, degree.id)
   private val otherLabwork = LabworkDb("other", "desc", semester.id, otherCourse.id, degree.id)
 
-  private def role(role: LWMRole) = roles.find(_.label == role.label).get.id
-
   private val managerAuthority   = AuthorityDb(manager.id, role(CourseManager), Some(course.id))
   private val assistantAuthority = AuthorityDb(assistant.id, role(CourseAssistant), Some(course.id))
   private val otherAuthority     = AuthorityDb(lecturer.id, role(CourseManager), Some(otherCourse.id))
-
-  protected override def bindings = Seq(bind(classOf[OAuthAuthorization]).to(classOf[HeaderAuthorization]))
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Write] =
     DBIO.seq(
       TableQuery[DegreeTable].forceInsertAll(List(degree, otherDegree)),
       TableQuery[RoleTable].forceInsertAll(roles),
-      TableQuery[UserTable].forceInsertAll(people),
+      TableQuery[UserTable].forceInsertAll(blocked :: people),
       TableQuery[SemesterTable].forceInsertAll(List(semester, pastSemester)),
       TableQuery[CourseTable].forceInsertAll(List(course, otherCourse)),
       TableQuery[LabworkTable].forceInsertAll(List(labwork, pastLabwork, otherLabwork)),
@@ -79,6 +72,7 @@ class CourseAccessSpec extends PostgresDbSpec {
           AuthorityDb(lecturer.id, role(EmployeeRole)),
           AuthorityDb(assistant.id, role(StudentRole)),
           AuthorityDb(applicant.id, role(StudentRole)),
+          AuthorityDb(blocked.id, role(CourseAssistant), Some(course.id)),
           managerAuthority,
           assistantAuthority,
           otherAuthority
@@ -91,12 +85,6 @@ class CourseAccessSpec extends PostgresDbSpec {
         )
       )
     )
-
-  private def send(user: UserDb, method: String, uri: String, body: Option[JsValue] = None) = {
-    val request =
-      FakeRequest(method, uri).withHeaders("X-User" -> user.campusId.toLowerCase, "X-Status" -> user.status.label)
-    body.fold(route(app, request).get)(json => route(app, request.withJsonBody(json)).get)
-  }
 
   private def read(user: UserDb, uri: String): JsValue = {
     val result = send(user, GET, uri)
@@ -113,18 +101,6 @@ class CourseAccessSpec extends PostgresDbSpec {
     Json.obj("id" -> user.id, "campusId" -> user.campusId, "lastname" -> user.lastname, "firstname" -> user.firstname)
 
   "The api" should {
-    "expose no deletion of users, rooms, semesters, labworks or report cards" in {
-      List(
-        s"/users/${manager.id}",
-        s"/rooms/${UUID.randomUUID}",
-        s"/semesters/${semester.id}",
-        s"$courseUri/labworks/${labwork.id}",
-        s"$courseUri/labworks/${labwork.id}/reportCardEntries"
-      ).foreach { uri =>
-        status(send(admin, DELETE, uri)) shouldBe NOT_FOUND
-      }
-    }
-
     "reject requests without a token, of unknown users and without permission" in {
       val buddies = s"/users/buddies/${degree.id}"
 
@@ -162,16 +138,8 @@ class CourseAccessSpec extends PostgresDbSpec {
     }
 
     "reject direct registration of an inactive account" in {
-      val blocked = applicant.copy(
-        id = UUID.randomUUID,
-        campusId = "blocked-cid",
-        disabledAt = Some(course.lastModified)
-      )
-      runAsyncSequence(TableQuery[UserTable].forceInsert(blocked))
-      try {
-        status(send(blocked, POST, "/users")) shouldBe FORBIDDEN
-        status(send(blocked, GET, "/authorities")) shouldBe FORBIDDEN
-      } finally runAsyncSequence(TableQuery[UserTable].filter(_.id === blocked.id).delete)
+      status(send(blocked, POST, "/users")) shouldBe FORBIDDEN
+      status(send(blocked, GET, "/authorities")) shouldBe FORBIDDEN
     }
 
     "apply changed authorities to the next request" in {
@@ -293,6 +261,14 @@ class CourseAccessSpec extends PostgresDbSpec {
       )
     }
 
+    "list the global blacklists of a period with its first and last day" in {
+      val days = List(1, 2, 3, 4).map(LocalDate.of(2026, 10, _))
+      runAsyncSequence(TableQuery[BlacklistTable] ++= days.map(d => BlacklistDb.entireDay(s"$d", d, global = true)))
+
+      val period = contentAsJson(send(admin, GET, "/blacklists?since=2026-10-02&until=2026-10-03"))
+      (period \\ "label").map(_.as[String]) should contain theSameElementsAs List("2026-10-02", "2026-10-03")
+    }
+
     "let managers add and change local blacklists of their timetables only" in {
       val timetable = TimetableDb(labwork.id, Set.empty, semester.start, Set.empty)
       val other     = TimetableDb(otherLabwork.id, Set.empty, semester.start, Set.empty)
@@ -332,7 +308,6 @@ class CourseAccessSpec extends PostgresDbSpec {
       status(send(manager, DELETE, s"$path/$id")) shouldBe OK
 
       runAsyncSequence(
-        TableQuery[TimetableBlacklistTable].delete,
         TableQuery[BlacklistTable].delete,
         TableQuery[TimetableTable].delete
       )

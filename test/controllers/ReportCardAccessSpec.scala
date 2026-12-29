@@ -1,32 +1,21 @@
 package controllers
 
-import java.sql.Date
-import java.sql.Time
 import java.util.UUID
 
-import scala.concurrent.Future
-
-import auth.OAuthAuthorization
-import base.HeaderAuthorization
-import base.PostgresDbSpec
+import base.AccessSpec
 import dao.AbstractDaoSpec._
 import database._
 import models.SharedRules
-import play.api.inject.bind
-import play.api.inject.guice.GuiceableModule
 import play.api.libs.json.JsNumber
 import play.api.libs.json.JsObject
 import play.api.libs.json.JsString
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
-import play.api.mvc.Result
-import play.api.test.FakeRequest
 import play.api.test.Helpers._
-import security.LWMRole
 import security.LWMRole._
 
 /** Requests from a course may neither read nor change the report cards of another one. */
-final class ReportCardAccessSpec extends PostgresDbSpec {
+final class ReportCardAccessSpec extends AccessSpec {
 
   import profile.api._
 
@@ -46,17 +35,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
   private val myRemark    = AnnotationDb(myCard.id, employees.head.id, "mine")
   private val remark      = AnnotationDb(foreignCard.id, manager.id, "foreign")
 
-  private def card(labwork: LabworkDb) =
-    ReportCardEntryDb(
-      owner.id,
-      labwork.id,
-      "Aufgabe 1",
-      Date.valueOf("2026-10-01"),
-      Time.valueOf("08:00:00"),
-      Time.valueOf("09:00:00"),
-      rooms.head.id,
-      0
-    )
+  private def card(labwork: LabworkDb) = cardOf(owner, labwork)
 
   // The group of a third labwork, which the stranger shares with another student.
   private val shared        = LabworkDb("shared", "", mine.semester, mine.course, mine.degree)
@@ -64,14 +43,6 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
   private val group         = GroupDb("A", shared.id, Set.empty)
   private val strangersCard = card(shared).copy(student = stranger.id)
   private val element       = AssignmentEntryDb(shared.id, 0, "Aufgabe 1", 1)
-
-  private def role(role: LWMRole) = roles.find(_.label == role.label).get.id
-
-  private def send(user: UserDb, method: String, uri: String, body: Option[JsValue] = None): Future[Result] = {
-    val request = FakeRequest(method, uri)
-      .withHeaders("X-User" -> user.campusId, "X-First" -> user.firstname, "X-Status" -> user.status.label)
-    body.fold(route(app, request).get)(json => route(app, request.withJsonBody(json)).get)
-  }
 
   private val testat = Json.obj("entryType" -> "Testat", "bool" -> true, "int" -> 0)
 
@@ -147,9 +118,7 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
 
     "keep rules and results within the course" in {
       for ((method, uri, body) <- evaluationRequests(mine.course, foreign.id, owner.id))
-        withClue(s"$method $uri")(
-          status(send(manager, method, uri, body)) should (be(BAD_REQUEST).or(be(NOT_FOUND)))
-        )
+        withClue(s"$method $uri")(status(send(manager, method, uri, body)) shouldBe BAD_REQUEST)
       contentAsJson(
         send(manager, GET, s"/courses/${mine.course}/labworks/${foreign.id}/reportCardEvaluations")
       ) shouldBe Json.arr()
@@ -199,14 +168,28 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
       )
       try {
         status(send(owner, PUT, s"$root/reportCardEntryTypes/${myType.id}", Some(testat))) shouldBe NOT_FOUND
-        status(send(owner, PUT, batchPath, batch(mate.id, owner.id))) shouldBe FORBIDDEN
-        status(send(owner, PUT, s"$root/evaluateExplicit", explicit(owner.id))) shouldBe FORBIDDEN
-        status(send(owner, PUT, s"$decision/${owner.id}", Some(Json.obj("passed" -> true)))) shouldBe FORBIDDEN
-        status(send(owner, DELETE, s"$decision/${owner.id}")) shouldBe FORBIDDEN
+        List(
+          send(owner, PUT, batchPath, batch(mate.id, owner.id)),
+          send(owner, PUT, s"$root/evaluateExplicit", explicit(owner.id)),
+          send(
+            owner,
+            PUT,
+            s"$root/removeFromGroup",
+            Some(Json.obj("student" -> owner.id, "labwork" -> mine.id, "group" -> team.id))
+          ),
+          send(owner, PUT, s"$decision/${owner.id}", Some(Json.obj("passed" -> true))),
+          send(owner, DELETE, s"$decision/${owner.id}")
+        ).foreach { denied =>
+          status(denied) shouldBe FORBIDDEN
+          contentAsJson(denied) shouldBe Json.obj("message" -> "nobody decides on their own result")
+        }
         status(send(owner, PUT, s"$root/evaluationRules", Some(rulesFor(mine.id)))) shouldBe OK
         contentAsJson(
           send(owner, POST, s"$root/reportCardEvaluations?overwrite=true", Some(rulesFor(mine.id)))
         ) shouldBe Json.obj("passed" -> 0, "failed" -> 1)
+        contentType(send(owner, GET, s"$root/labworks/${mine.id}/groups/sheet")) shouldBe Some(
+          "application/vnd.ms-excel"
+        )
         runAsync(types.result)(_ should contain theSameElementsAs List(myType, otherType))
         runAsync(TableQuery[ReportCardEvaluationTable].map(_.user).result)(_ shouldBe Seq(mate.id))
 
@@ -259,7 +242,8 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
         case (method, uri, body) => status(send(manager, method, uri, Some(body))) shouldBe NOT_FOUND
       }
       requests(mine.course, myCard, myType).foreach {
-        case (method, uri, body) => status(send(manager, method, uri, Some(body))) should (be(OK).or(be(CREATED)))
+        case (method, uri, body) =>
+          status(send(manager, method, uri, Some(body))) shouldBe (if (method == PUT) OK else CREATED)
       }
 
       val annotations = s"/courses/${mine.course}/annotations/${remark.id}"
@@ -340,17 +324,9 @@ final class ReportCardAccessSpec extends PostgresDbSpec {
     }
   }
 
-  protected override def bindings: Seq[GuiceableModule] =
-    Seq(bind(classOf[OAuthAuthorization]).to(classOf[HeaderAuthorization]))
-
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
     DBIO.seq(
-      TableQuery[DegreeTable].forceInsertAll(degrees),
-      TableQuery[UserTable].forceInsertAll(employees ++ List(owner, stranger, mate)),
-      TableQuery[SemesterTable].forceInsertAll(semesters),
-      TableQuery[RoomTable].forceInsertAll(rooms),
-      TableQuery[CourseTable].forceInsertAll(courses),
-      TableQuery[LabworkTable].forceInsertAll(shared :: labworks),
+      labworkData(shared :: labworks, List(owner, stranger, mate)),
       TableQuery[RoleTable].forceInsertAll(roles),
       TableQuery[AuthorityTable].forceInsertAll(
         AuthorityDb(admin.id, role(Admin)) :: AuthorityDb(manager.id, role(CourseManager), Some(mine.course)) ::

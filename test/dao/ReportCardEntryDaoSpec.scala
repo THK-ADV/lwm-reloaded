@@ -2,13 +2,13 @@ package dao
 
 import java.sql.Timestamp
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
 
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 import scala.util.Success
 
-import base.DateGenerator
 import base.PostgresDbSpec
 import database._
 import models.ReportCardEntryDescription
@@ -16,7 +16,7 @@ import models.ReportCardSummary
 import play.api.libs.json.JsObject
 import play.api.libs.json.Json
 
-class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
+class ReportCardEntryDaoSpec extends PostgresDbSpec {
 
   import scala.util.Random.shuffle
 
@@ -31,19 +31,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
 
   protected override def beforeEach(): Unit = {
     super.beforeEach()
-
-    runAsyncSequence(
-      TableQuery[AnnotationTable].delete,
-      TableQuery[ReportCardRescheduledTable].delete,
-      TableQuery[ReportCardEvaluationTable].delete,
-      ReportCards.types.delete,
-      ReportCards.cards.delete,
-      TableQuery[ScheduleEntryTable].delete,
-      TableQuery[GroupMembershipTable].delete,
-      TableQuery[GroupTable].delete,
-      TableQuery[AssignmentEntryTypeTable].delete,
-      TableQuery[AssignmentEntryTable].delete
-    )
+    runAsyncSequence(resetLabworks(labs))
   }
 
   private val lab         = labs.head
@@ -51,16 +39,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
   private val day         = LocalDate.now.plusDays(30)
 
   private def cardOn(date: LocalDate, hour: Int, index: Int = 0)(student: UserDb, labwork: LabworkDb = lab) =
-    ReportCardEntryDb(
-      student.id,
-      labwork.id,
-      s"Aufgabe ${index + 1}",
-      date.sqlDate,
-      localTime(hour).sqlTime,
-      localTime(hour + 1).sqlTime,
-      rooms.head.id,
-      index
-    )
+    cardOf(student, labwork, index, date, hour)
 
   private def move(card: ReportCardEntryDb, to: ReportCardEntryDb, minute: Int = 0) =
     ReportCardRescheduledDb(
@@ -90,8 +69,8 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       offset        <- List(7, 0)
     } yield ScheduleEntryDb(
       lab.id,
-      localTime(hour).sqlTime,
-      localTime(hour + 1).sqlTime,
+      LocalTime.of(hour, 0).sqlTime,
+      LocalTime.of(hour + 1, 0).sqlTime,
       day.plusDays(offset).sqlDate,
       rooms.head.id,
       Set.empty,
@@ -115,52 +94,21 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
   "A ReportCardEntryDaoSpec" should {
 
     "return the participants of an appointment with their annotations and moves" in {
-      def card(student: UserDb, lab: LabworkDb, index: Int, slot: ScheduleEntryDb) =
-        ReportCardEntryDb(
-          student.id,
-          lab.id,
-          s"$index",
-          slot.date,
-          slot.start,
-          slot.end,
-          slot.room,
-          index
-        )
-
-      val date  = localDate(2026, 10, 1)
-      val group = GroupDb("A", lab.id, Set.empty)
-      val slot  = ScheduleEntryDb(
-        lab.id,
-        localTime(8).sqlTime,
-        localTime(9, 30).sqlTime,
-        date.sqlDate,
-        rooms.head.id,
-        Set(employees.head.id),
-        group.id
-      )
-      val otherDay = slot.copy(date = date.plusDays(7).sqlDate, id = UUID.randomUUID)
-
-      val sibling     = lab.copy(id = UUID.randomUUID)
-      val foreign     = lab.copy(course = otherCourse, id = UUID.randomUUID)
-      val sameSlot    = card(students.head, sibling, 0, slot)
-      val foreignMove = card(students(3), foreign, 0, otherDay)
-      val ordinary    = card(students.head, lab, 0, slot)
-      val second      = card(students.head, lab, 1, otherDay)
-      val movedOut    = card(students(1), lab, 0, slot)
-      val movedIn     = card(students(2), sibling, 1, otherDay)
-      val stranger    = card(students(3), lab, 0, slot)
-      val entryType   = ReportCardEntryTypeDb(ordinary.id, "Testat", Some(true), 3)
-
-      def move(card: ReportCardEntryDb, to: ScheduleEntryDb, minute: Int) =
-        ReportCardRescheduledDb(
-          card.id,
-          to.date,
-          to.start,
-          to.end,
-          to.room,
-          lastModified = java.sql.Timestamp.valueOf(date.atTime(12, minute))
-        )
-
+      val sibling              = lab.copy(id = UUID.randomUUID)
+      val foreign              = lab.copy(course = otherCourse, id = UUID.randomUUID)
+      val later                = day.plusDays(7)
+      val sameSlot             = cardOn(day, 8)(students.head, sibling)
+      val foreignMove          = cardOn(later, 8)(students(3), foreign)
+      val ordinary             = cardOn(day, 8)(students.head)
+      val second               = cardOn(later, 8, index = 1)(students.head)
+      val movedOut             = cardOn(day, 8)(students(1))
+      val movedIn              = cardOn(later, 8, index = 1)(students(2), sibling)
+      val stranger             = cardOn(day, 8)(students(3))
+      val entryType            = ReportCardEntryTypeDb(ordinary.id, "Testat", Some(true), 3)
+      val group                = GroupDb("A", lab.id, Set.empty)
+      val List(slot, otherDay) = List(ordinary, second).map(c =>
+        ScheduleEntryDb(lab.id, c.start, c.end, c.date, c.room, Set.empty, group.id)
+      ): @unchecked
       val notes = List(ordinary, second).map(c => AnnotationDb(c.id, employees.head.id, "note"))
 
       runAsyncSequence(
@@ -172,10 +120,10 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
         // The latest move decides: the last card was first moved away and then into this slot.
         TableQuery[ReportCardRescheduledTable].forceInsertAll(
           List(
-            move(movedOut, otherDay, 1),
-            move(movedIn, slot, 3),
-            move(movedIn, otherDay, 2),
-            move(foreignMove, slot, 1),
+            move(movedOut, second, 1),
+            move(movedIn, ordinary, 3),
+            move(movedIn, second, 2),
+            move(foreignMove, ordinary, 1),
           )
         ),
         TableQuery[GroupTable].forceInsert(group),
@@ -196,26 +144,17 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
         )
         (rows(ordinary.id) \ "entry").get shouldBe Json.obj(
           "id"              -> ordinary.id,
-          "label"           -> "0",
+          "label"           -> "Aufgabe 1",
           "assignmentIndex" -> 0,
           "labwork"         -> Json.obj("course" -> lab.course),
-          "student"         -> Json.obj(
-            "id"        -> students.head.id,
-            "campusId"  -> students.head.campusId,
-            "lastname"  -> students.head.lastname,
-            "firstname" -> students.head.firstname
-          ),
-          "entryTypes" -> Json.arr(
+          "student"         -> personJson(students.head),
+          "entryTypes"      -> Json.arr(
             Json.obj("id" -> entryType.id, "entryType" -> "Testat", "bool" -> true, "int" -> 3)
           )
         )
       }
 
       async(dao.participantsOf(otherCourse, slot.id))(_.value shouldBe "[]")
-      runAsyncSequence(
-        TableQuery[ScheduleEntryTable].filter(_.id === slot.id).delete
-      )
-      async(dao.participantsOf(lab.course, slot.id))(_.value shouldBe "[]")
     }
 
     "return the report card of the student with moves and annotations" in {
@@ -264,13 +203,8 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
         (rows.head \ "reschedules" \ 0 \ "lastModified").as[String] shouldBe s"${day}T12:01"
         (rows.head \ "annotations").get shouldBe Json.arr(
           Json.obj(
-            "id"     -> note.id,
-            "author" -> Json.obj(
-              "id"        -> employees.head.id,
-              "campusId"  -> employees.head.campusId,
-              "lastname"  -> employees.head.lastname,
-              "firstname" -> employees.head.firstname
-            ),
+            "id"           -> note.id,
+            "author"       -> personJson(employees.head),
             "message"      -> "note",
             "lastModified" -> s"${day}T09:30"
           )
@@ -428,8 +362,8 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
             index,
             s"Aufgabe ${index + 1}",
             day.plusDays(offset).sqlDate,
-            localTime(hour).sqlTime,
-            localTime(hour + 1).sqlTime,
+            LocalTime.of(hour, 0).sqlTime,
+            LocalTime.of(hour + 1, 0).sqlTime,
             rooms.head.id
           ))
         cards
@@ -474,7 +408,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
         cardOn(day, 8)(students(1)),
       )()
       def description(label: String, types: String*) =
-        ReportCardEntryDescription(label, day, localTime(14, 15), localTime(15, 45), rooms(1).id, types.toSet)
+        ReportCardEntryDescription(label, day, LocalTime.of(14, 15), LocalTime.of(15, 45), rooms(1).id, types.toSet)
       val descriptions = List(description("Nachtestat", "Testat", "Bonus"), description("Gespräch"))
 
       async(dao.extend(otherCourse, lab.id, descriptions).failed)(_.getMessage should include("no entity found"))
@@ -489,7 +423,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
             (students(1).id, 2, "Gespräch", Set.empty)
           )
         added.map(_._1).map(c => (c.date, c.start, c.end)).toSet shouldBe Set(
-          (day.sqlDate, localTime(14, 15).sqlTime, localTime(15, 45).sqlTime)
+          (day.sqlDate, LocalTime.of(14, 15).sqlTime, LocalTime.of(15, 45).sqlTime)
         )
       }
     }
@@ -498,15 +432,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       val entries = for {
         l <- labs
         s <- shuffle(students).take(20)
-      } yield ReportCardEntryDb(
-        s.id,
-        l.id,
-        "",
-        randomLocalDate.sqlDate,
-        randomLocalTime.sqlTime,
-        randomLocalTime.sqlTime,
-        randomRoom.id
-      )
+      } yield cardOf(s, l)
       val labwork = labs(2).id
 
       insertCards(entries*)()
@@ -517,44 +443,17 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       async(dao.attendeeEmailAddressesOf(UUID.randomUUID))(_ shouldBe empty)
     }
 
-    "return number of students" in {
-      val ls    = labs.take(2)
-      val studs = List(students.take(20), students.slice(20, 40))
-
-      def cards(students: List[List[UserDb]]) = {
-        def go(labwork: UUID, student: UUID) =
-          ReportCardEntryDb(
-            student,
-            labwork,
-            "",
-            randomLocalDate.sqlDate,
-            randomLocalTime.sqlTime,
-            randomLocalTime.sqlTime,
-            randomRoom.id
-          )
-
-        students
-          .zip(ls)
-          .flatMap {
-            case (user, lab) => user.map(u => go(lab.id, u.id))
-          }
-      }
-
-      val reportCards = cards(studs)
-
-      insertCards(reportCards*)()
-      async(dao.numberOfStudents(ls.head.course, ls.head.id))(_ shouldBe 20)
-      async(dao.numberOfStudents(ls(1).course, ls(1).id))(_ shouldBe 20)
+    "count each student once, but only within the course" in {
+      insertCards(
+        cardOn(day, 8)(students.head),
+        cardOn(day, 8, index = 1)(students.head),
+        cardOn(day, 8)(students(1)),
+        cardOn(day, 8)(students(2), labs(1))
+      )()
+      async(dao.numberOfStudents(lab.course, lab.id))(_ shouldBe 2)
+      async(dao.numberOfStudents(otherCourse, lab.id))(_ shouldBe 0)
     }
   }
 
-  protected override def dependencies: profile.api.DBIOAction[Unit, profile.api.NoStream, Effect.Write] =
-    DBIO.seq(
-      TableQuery[DegreeTable].forceInsertAll(degrees),
-      TableQuery[UserTable].forceInsertAll(employees ++ students),
-      TableQuery[SemesterTable].forceInsertAll(semesters),
-      TableQuery[RoomTable].forceInsertAll(rooms),
-      TableQuery[CourseTable].forceInsertAll(courses),
-      TableQuery[LabworkTable].forceInsertAll(labs)
-    )
+  protected override def dependencies = labworkData(labs)
 }

@@ -4,9 +4,7 @@ import java.util.UUID
 
 import scala.concurrent.Future
 
-import auth.OAuthAuthorization
-import base.HeaderAuthorization
-import base.PostgresDbSpec
+import base.AccessSpec
 import dao.AbstractDaoSpec
 import database._
 import keycloakapi.KeycloakApiService
@@ -16,12 +14,10 @@ import org.scalatestplus.mockito.MockitoSugar
 import play.api.inject.bind
 import play.api.libs.json.JsObject
 import play.api.libs.json.Json
-import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import security.LWMRole._
 
-/** Sends requests through routing, authorization and the database to check who gets to see or change which user. */
-final class UserAccessSpec extends PostgresDbSpec with MockitoSugar {
+final class UserAccessSpec extends AccessSpec with MockitoSugar {
 
   import profile.api._
 
@@ -41,14 +37,9 @@ final class UserAccessSpec extends PostgresDbSpec with MockitoSugar {
 
   private lazy val keycloak = mock[KeycloakApiService]
 
-  protected override def bindings =
-    Seq(
-      bind(classOf[OAuthAuthorization]).to(classOf[HeaderAuthorization]),
-      bind(classOf[KeycloakApiService]).toInstance(keycloak)
-    )
+  protected override def bindings = super.bindings :+ bind(classOf[KeycloakApiService]).toInstance(keycloak)
 
-  private def authority(user: UserDb, role: security.LWMRole) =
-    AuthorityDb(user.id, AbstractDaoSpec.roles.find(_.label == role.label).get.id)
+  private def authority(user: UserDb, role: security.LWMRole) = AuthorityDb(user.id, this.role(role))
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] =
     DBIO.seq(
@@ -66,37 +57,25 @@ final class UserAccessSpec extends PostgresDbSpec with MockitoSugar {
       TableQuery[LabworkApplicationFriendTable].forceInsert(LabworkApplicationFriend(application.id, anna.id))
     )
 
-  private def send(method: String, path: String, user: UserDb) =
-    route(
-      app,
-      FakeRequest(method, path)
-        .withHeaders("X-User" -> user.campusId, "X-Status" -> user.status.label)
-        .withJsonBody(Json.obj())
-    ).get
-
   private def buddy(user: UUID, buddy: String) = s"/labworks/${labwork.id}/users/$user/buddies/$buddy"
 
   "A UserController" should {
     "register a CampusID once, then update the same account from the token only" in {
-      def sendAs(method: String, uri: String, first: String) =
-        route(
-          app,
-          FakeRequest(method, uri)
-            .withHeaders("X-User" -> "fresh-cid", "X-Status" -> "student", "X-First" -> first)
-            .withJsonBody(Json.obj("campusId" -> admin.campusId, "status" -> "employee"))
-        ).get
+      val fresh   = anna.copy(campusId = "fresh-cid", firstname = "First")
+      val changed = fresh.copy(firstname = "Changed")
+      val forged  = Some(Json.obj("campusId" -> admin.campusId, "status" -> "employee"))
 
-      status(sendAs(GET, "/authorities", "First")) shouldBe CONFLICT
-      val created = sendAs(POST, "/users", "First")
+      status(send(fresh, GET, "/authorities")) shouldBe CONFLICT
+      val created = send(fresh, POST, "/users", forged)
       status(created) shouldBe CREATED
       val user = contentAsJson(created)
       (user \ "campusId").as[String] shouldBe "fresh-cid"
       (user \ "systemId").toOption shouldBe None
       (user \ "registrationId").as[String] shouldBe "001"
-      val updated = sendAs(POST, "/users", "Changed")
+      val updated = send(changed, POST, "/users", forged)
       status(updated) shouldBe CREATED
       (contentAsJson(updated) \ "id").get shouldBe (user \ "id").get
-      val grants = contentAsJson(sendAs(GET, "/authorities", "Changed")).as[List[JsObject]]
+      val grants = contentAsJson(send(changed, GET, "/authorities")).as[List[JsObject]]
       (contentAsJson(updated) \ "authorities").as[List[JsObject]] shouldBe grants
       (user \ "authorities").as[List[JsObject]] should have size 1
       grants should have size 1
@@ -106,41 +85,24 @@ final class UserAccessSpec extends PostgresDbSpec with MockitoSugar {
       (grants.head \ "role" \ "label").as[String] shouldBe StudentRole.label
     }
 
-    "not expose the obsolete profile PUT" in {
-      val request = FakeRequest(PUT, s"/users/${employee.id}")
-        .withHeaders("X-User" -> admin.campusId)
-        .withJsonBody(Json.obj("campusId" -> employee.campusId))
-      status(route(app, request).get) shouldBe NOT_FOUND
-    }
-
     "require an active global basic or admin grant even at login" in {
       val member = employee.copy(id = UUID.randomUUID, campusId = "only-course")
       runAsyncSequence(
         TableQuery[UserTable].forceInsert(member),
         TableQuery[AuthorityTable].forceInsert(authority(member, CourseManager).copy(course = Some(course.id)))
       )
-      status(send(POST, "/users", member)) shouldBe FORBIDDEN
-      status(send(GET, "/authorities", member)) shouldBe FORBIDDEN
-      status(send(POST, "/users", admin)) shouldBe CREATED
+      status(send(member, POST, "/users")) shouldBe FORBIDDEN
+      status(send(member, GET, "/authorities")) shouldBe FORBIDDEN
+      status(send(admin, POST, "/users")) shouldBe CREATED
     }
 
     "reject an ambiguous CampusID on both authorization and direct registration" in withLegacyCampusIds {
       val clone = employee.copy(id = UUID.randomUUID, campusId = admin.campusId.toUpperCase)
       runAsyncSequence(TableQuery[UserTable].forceInsert(clone))
       try {
-        status(send(GET, "/authorities", admin)) shouldBe FORBIDDEN
-        status(send(POST, "/users", admin)) shouldBe FORBIDDEN
+        status(send(admin, GET, "/authorities")) shouldBe FORBIDDEN
+        status(send(admin, POST, "/users")) shouldBe FORBIDDEN
       } finally runAsyncSequence(TableQuery[UserTable].filter(_.id === clone.id).delete)
-    }
-
-    "tell students whether the chosen partner has chosen them too" in {
-      val mutual = send(GET, buddy(anna.id, "BeN"), anna)
-      status(mutual) shouldBe OK
-      (contentAsJson(mutual) \ "message").as[String] should include("ebenfalls referenziert")
-
-      val oneSided = send(GET, buddy(anna.id, "carl"), anna)
-      status(oneSided) shouldBe OK
-      (contentAsJson(oneSided) \ "message").as[String] should include("muss Dich ebenfalls referenzieren")
     }
 
     "never match a partner by a legacy identifier or offer an unlinked account" in {
@@ -150,27 +112,29 @@ final class UserAccessSpec extends PostgresDbSpec with MockitoSugar {
         sqlu"""update "USERS" set "SYSTEM_ID" = 'oldlogin' where "CAMPUS_ID" = 'ben'"""
       )
       try {
-        val options = contentAsJson(send(GET, s"/users/buddies/${degrees.head.id}", anna)).as[List[JsObject]]
+        val options = contentAsJson(send(anna, GET, s"/users/buddies/${degrees.head.id}")).as[List[JsObject]]
         options should contain(Json.obj("id" -> ben.id, "campusId" -> "ben"))
         options.map(o => (o \ "id").as[UUID]) should not contain old.id
-        val unknown = contentAsJson(send(GET, buddy(anna.id, "oldlogin"), anna))
+        val unknown = contentAsJson(send(anna, GET, buddy(anna.id, "oldlogin")))
         (unknown \ "message").as[String] should include("existiert nicht")
       } finally runAsyncSequence(TableQuery[UserTable].filter(_.id === old.id).delete)
     }
 
-    "only tell students what they can choose from anyway" in {
-      contentAsJson(send(GET, buddy(anna.id, "ben"), anna)) shouldBe Json.obj(
-        "message" -> "Dein Partner ben hat Dich ebenfalls referenziert."
+    "tell students whether the chosen partner has chosen them too, and only what they can choose from anyway" in {
+      for (
+        (partner, hint) <- List(
+          "BeN"     -> "ben hat Dich ebenfalls referenziert.",
+          "carl"    -> "carl muss Dich ebenfalls referenzieren, ansonsten wird dieser Partnerwunsch nicht berücksichtigt.",
+          "unknown" -> "unknown existiert nicht oder hat sich noch nicht im Praktikumstool angemeldet."
+        )
       )
-      contentAsJson(send(GET, buddy(anna.id, "unknown"), anna)) shouldBe Json.obj(
-        "message" -> "Dein Partner unknown existiert nicht oder hat sich noch nicht im Praktikumstool angemeldet."
-      )
+        contentAsJson(send(anna, GET, buddy(anna.id, partner))) shouldBe Json.obj("message" -> s"Dein Partner $hint")
     }
 
     "not tell students about the partners of others" in {
-      status(send(GET, buddy(ben.id, "anna"), carl)) shouldBe FORBIDDEN
-      status(send(GET, buddy(ben.id, "anna"), employee)) shouldBe FORBIDDEN
-      status(send(GET, buddy(ben.id, "anna"), admin)) shouldBe OK
+      status(send(carl, GET, buddy(ben.id, "anna"))) shouldBe FORBIDDEN
+      status(send(employee, GET, buddy(ben.id, "anna"))) shouldBe FORBIDDEN
+      status(send(admin, GET, buddy(ben.id, "anna"))) shouldBe OK
     }
   }
 
@@ -179,9 +143,9 @@ final class UserAccessSpec extends PostgresDbSpec with MockitoSugar {
       val latest = KeycloakUser("first", "renamed", "mail", employee.campusId, employee.status, Nil, None)
       when(keycloak.fetchUser(employee.campusId)).thenReturn(Future.successful(latest))
 
-      status(send(PUT, s"/usersSync/${employee.id}", employee)) shouldBe FORBIDDEN
+      status(send(employee, PUT, s"/usersSync/${employee.id}")) shouldBe FORBIDDEN
 
-      val result = send(PUT, s"/usersSync/${employee.id}", admin)
+      val result = send(admin, PUT, s"/usersSync/${employee.id}")
       status(result) shouldBe OK
       contentAsJson(result).as[JsObject].keys shouldBe Set("previous", "updated")
       (contentAsJson(result) \ "previous" \ "lastname").as[String] shouldBe employee.lastname

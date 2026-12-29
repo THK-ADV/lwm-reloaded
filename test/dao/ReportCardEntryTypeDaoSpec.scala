@@ -17,29 +17,13 @@ final class ReportCardEntryTypeDaoSpec extends PostgresDbSpec {
   "A ReportCardEntryTypeDao" should {
     val labwork  = labworks.head
     val other    = labworks.find(_.course != labwork.course).get
-    val date     = java.sql.Date.valueOf("2026-10-01")
-    val time     = java.sql.Time.valueOf("08:00:00")
     val testat   = AssignmentEntryType.Certificate.entryType
     val bonus    = AssignmentEntryType.Bonus.entryType
     val exercise = AssignmentEntryDb(labwork.id, 0, "Aufgabe 1", 1)
 
-    def card(student: UserDb, labwork: LabworkDb, index: Int) =
-      ReportCardEntryDb(
-        student.id,
-        labwork.id,
-        s"Aufgabe ${index + 1}",
-        date,
-        time,
-        time,
-        rooms.head.id,
-        index
-      )
-
     def reset(cards: List[ReportCardEntryDb], entryTypes: List[ReportCardEntryTypeDb]) =
       runAsyncSequence(
-        types.delete,
-        TableQuery[ReportCardEntryTable].delete,
-        TableQuery[AssignmentEntryTable].delete,
+        resetLabworks(),
         TableQuery[AssignmentEntryTable].forceInsert(exercise),
         TableQuery[ReportCardEntryTable].forceInsertAll(cards),
         types.forceInsertAll(entryTypes)
@@ -52,7 +36,7 @@ final class ReportCardEntryTypeDaoSpec extends PostgresDbSpec {
       }
 
     "grade an entry type of the course, including a reset" in {
-      val entry  = card(students.head, labwork, 0)
+      val entry  = cardOf(students.head, labwork, 0)
       val graded = ReportCardEntryTypeDb(entry.id, testat, Some(true), 3)
       reset(List(entry), List(graded))
 
@@ -66,10 +50,10 @@ final class ReportCardEntryTypeDaoSpec extends PostgresDbSpec {
     }
 
     "grade the cards which the given students have for an assignment" in {
-      val graded       = card(students.head, labwork, 0)
-      val nextExercise = card(students.head, labwork, 1)
-      val notSelected  = card(students(1), labwork, 0)
-      val otherLabwork = card(students.head, other, 0)
+      val graded       = cardOf(students.head, labwork, 0)
+      val nextExercise = cardOf(students.head, labwork, 1)
+      val notSelected  = cardOf(students(1), labwork, 0)
+      val otherLabwork = cardOf(students.head, other, 0)
       val cards        = List(graded, nextExercise, notSelected, otherLabwork)
       val testats      = cards.map(c => ReportCardEntryTypeDb(c.id, testat))
       val points       = ReportCardEntryTypeDb(graded.id, bonus, None, 1)
@@ -91,13 +75,5 @@ final class ReportCardEntryTypeDaoSpec extends PostgresDbSpec {
     }
   }
 
-  protected override def dependencies =
-    DBIO.seq(
-      TableQuery[DegreeTable].forceInsertAll(degrees),
-      TableQuery[UserTable].forceInsertAll(employees ++ students),
-      TableQuery[SemesterTable].forceInsertAll(semesters),
-      TableQuery[CourseTable].forceInsertAll(courses),
-      TableQuery[LabworkTable].forceInsertAll(labworks),
-      TableQuery[RoomTable].forceInsertAll(rooms)
-    )
+  protected override def dependencies = labworkData()
 }

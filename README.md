@@ -8,12 +8,12 @@ Use JDK 25 like CI and Docker.
 
 ```sh
 sbt check                                       # what CI runs
-sbt 'testOnly dao.LabworkApplicationDaoSpec'    # one suite
+sbt 'testOnly dao.LabworkChainDaoSpec'          # one suite
 sbt format                                      # applies Scalafix and Scalafmt
 ```
 
 The first run downloads native PostgreSQL 19 binaries. Docker, a database or credentials are not needed.
-Use `DatabaseSpec` or `PostgresDbSpec` for database tests and `LwmFakeApplication` for Play integration tests.
+Use `PostgresDbSpec` for database tests and `LwmFakeApplication` for Play integration tests.
 They share one PostgreSQL process per run, and each application gets a fresh database.
 
 ## Database schema

@@ -45,8 +45,13 @@ final class LwmServiceController @Inject() (
 
   def removeStudentFromGroup(course: UUID) =
     restrictedContext(course)(Delete).asyncAction { request =>
-      changed[GroupChangeRequest](request) { r =>
-        serviceDao.removeStudentFromGroup(course, r.student, r.labwork, r.group)
+      parseJson[GroupChangeRequest](request).flatMap { r =>
+        // The marks go with the membership.
+        exceptOwn(request, r.student)(
+          serviceDao
+            .removeStudentFromGroup(course, r.student, r.labwork, r.group)
+            .map(n => ok(Json.obj("reportCardEntries" -> n)))
+        )
       }
     }
 
@@ -60,13 +65,17 @@ final class LwmServiceController @Inject() (
   def evaluateExplicit(course: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       parseJson[ExplicitEvaluationRequest](request).flatMap { r =>
-        if (request.currentUser.exists(_.id != r.student))
+        exceptOwn(request, r.student)(
           serviceDao
             .evaluateExplicit(course, r.student, r.labwork, r.group, r.kind)
             .map(n => ok(Json.obj("evaluations" -> n)))
-        else Future.successful(Forbidden)
+        )
       }
     }
+
+  private def exceptOwn(request: Request[AnyContent], student: UUID)(result: => Future[Result]): Future[Result] =
+    if (request.currentUser.exists(_.id != student)) result
+    else Future.successful(Forbidden(Json.obj("message" -> "nobody decides on their own result")))
 
   def mergeUsers() =
     contextFrom(Update).asyncAction { request =>

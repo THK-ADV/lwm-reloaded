@@ -23,5 +23,13 @@ class SheetServiceSpec extends AnyWordSpec with TestBaseDefinition {
         data.getRow(data.getLastRowNum).getCell(0).getStringCellValue shouldBe rows.last.head
       }
     }
+
+    "accept labwork names with characters Excel forbids" in {
+      val res = SheetService.createSheet(Sheet("Gruppen für AP1 / Mi [A]", "", "", List(Column("#")), Nil))()
+
+      Using.resource(new HSSFWorkbook(res.success.value.toInputStream))(
+        _.getSheetName(0) shouldBe "Gruppen für AP1   Mi  A "
+      )
+    }
   }
 }

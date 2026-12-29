@@ -2,38 +2,25 @@ package service
 
 import java.time.LocalDate
 
-import base.DateGenerator
 import base.TestBaseDefinition
-import database.BlacklistDb
 import org.scalatest.wordspec.AnyWordSpec
+import service.BlacklistService.fromRange
+import utils.date.DateTimeOps._
 
-final class BlacklistServiceSpec extends AnyWordSpec with TestBaseDefinition with DateGenerator {
-
-  import service.BlacklistService._
+final class BlacklistServiceSpec extends AnyWordSpec with TestBaseDefinition {
 
   "A BlacklistServiceSpec" should {
-    "create blacklists by a range of dates" in {
-      def create(d: LocalDate) = BlacklistDb.entireDay("test", d, global = true)
-
-      def normalize(b: BlacklistDb) = (b.label, b.date, b.start, b.end, b.global)
-
-      val start = localDate(2019, 1, 28)
-      val end   = localDate(2019, 2, 5)
-
+    "block every day of a range including its end" in {
+      val start  = LocalDate.of(2019, 1, 28)
+      val end    = LocalDate.of(2019, 2, 5)
       val result = fromRange("test", start, end)
-      val dest   = List(
-        create(localDate(2019, 1, 28)),
-        create(localDate(2019, 1, 29)),
-        create(localDate(2019, 1, 30)),
-        create(localDate(2019, 1, 31)),
-        create(localDate(2019, 2, 1)),
-        create(localDate(2019, 2, 2)),
-        create(localDate(2019, 2, 3)),
-        create(localDate(2019, 2, 4)),
-        create(localDate(2019, 2, 5)),
-      )
 
-      result.map(normalize) shouldBe dest.map(normalize)
+      result.map(_.date.localDate) shouldBe
+        (28 to 31).map(LocalDate.of(2019, 1, _)) ++ (1 to 5).map(LocalDate.of(2019, 2, _))
+      result.map(b => (b.label, b.start.toString, b.end.toString, b.global)).distinct shouldBe
+        List(("test", "00:00:00", "23:59:59", true))
+      fromRange("test", start, start) should have size 1
+      fromRange("test", end, start) shouldBe empty
     }
   }
 }
