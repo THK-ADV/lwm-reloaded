@@ -44,8 +44,7 @@ matriculation number for past results.
 lwm-ui register the user once. `PUT /usersSync/:id` refreshes one account from Keycloak, `?preview=true` only shows
 the change, and `PUT /usersSync` refreshes all linked accounts.
 
-`PUT /service/mergeUsers` takes the UUIDs of two accounts. The retained `origin` must have a CampusID, and `drop` must
-not have a role in a course. `POST /users/resolveByName` returns CampusIDs, `POST /users/byCampusIds` accounts.
+`POST /users/resolveByName` returns CampusIDs, `POST /users/byCampusIds` accounts.
 
 ## Benchmarks
 

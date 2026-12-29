@@ -10,8 +10,6 @@ import controllers.serviceResource.ExplicitEvaluationType
 import dao.helper.JsonSql
 import dao.helper.TableFilter
 import database._
-import database.helper.UserStatus
-import models._
 import slick.jdbc.PostgresProfile.api._
 
 trait LwmServiceDao {
@@ -39,19 +37,12 @@ trait LwmServiceDao {
       group: UUID,
       kind: ExplicitEvaluationType
   ): Future[Int]
-
-  def mergeUser(origin: UUID, drop: UUID): Future[List[String]]
-
-  def duplicateStudents(): Future[Map[String, Seq[Student]]]
-
-  def usersWithoutRegistrationId(): Future[Seq[Student]]
 }
 
 final class LwmServiceDaoImpl @Inject() (
     db: Database,
     labworkApplicationDao: LabworkApplicationDao,
     groupDao: GroupDao,
-    userDao: UserDao,
     implicit val ctx: ExecutionContext
 ) extends LwmServiceDao {
 
@@ -218,129 +209,4 @@ final class LwmServiceDaoImpl @Inject() (
       where s."STUDENT" = $from and c."ID" = t."ID"
     """
   }
-
-  /**
-   * Moves everything of the dropped student to the origin and deletes the dropped account, or changes nothing. Fails if
-   * the account has a course role or more than a basic role, if both took part in the same labwork, or if another
-   * reference such as a written annotation remains.
-   */
-  def mergeUser(origin: UUID, drop: UUID): Future[List[String]] = {
-    import dao.helper.JsonSql._
-
-    val merge =
-      for {
-        _ <- ensure(origin != drop, "origin and drop must be different users")
-        // Writers lock a labwork before foreign keys take locks on users. Follow that order and
-        // sort both sets so overlapping merges cannot acquire the same rows in opposite orders.
-        _ <- sql"""
-          select "ID" from "LABWORK" where "ID" in (
-            select "LABWORK" from "LABWORKAPPLICATIONS" where "APPLICANT" in ($origin, $drop)
-            union all
-            select "LABWORK" from "REPORT_CARD_ENTRY" where "STUDENT" in ($origin, $drop)
-            union all
-            select "LABWORK" from "REPORT_CARD_EVALUATION" where "STUDENT" in ($origin, $drop)
-            union all
-            select g."LABWORK" from "GROUP_MEMBERSHIP" m join "GROUP" g on g."ID" = m."GROUP"
-            where m."STUDENT" in ($origin, $drop)
-          ) order by "ID" for no key update""".as[UUID]
-        users <- sql"""
-          select "ID", "CAMPUS_ID" from "USERS" where "ID" in ($origin, $drop) and "DISABLED_AT" is null
-          order by "ID" for update""".as[(UUID, Option[String])]
-        _ <- ensure(users.size == 2, "both accounts must still be active")
-        _ <- ensure(
-          users.exists { case (id, campusId) => id == origin && campusId.isDefined },
-          "the retained account must have a CampusID"
-        )
-        protectedGrants <- sql"""
-          select exists (select from "AUTHORITIES" a join "ROLES" r on r."ID" = a."ROLE"
-            where a."USER" = $drop and
-              (a."COURSE" is not null or r."LABEL" not in
-                (${security.LWMRole.StudentRole.label}, ${security.LWMRole.EmployeeRole.label})))""".as[Boolean].head
-        _ <- ensure(!protectedGrants, s"$drop is still related to a course or has privileged access")
-
-        conflicts <- sql"""
-          select distinct l."LABEL" || ' (' || s."ABBREVIATION" || ')' from (
-            select "LABWORK" from "LABWORKAPPLICATIONS"
-            where "APPLICANT" in ($origin, $drop)
-            group by "LABWORK" having count(distinct "APPLICANT") > 1
-            union all
-            select "LABWORK" from "REPORT_CARD_ENTRY"
-            where "STUDENT" in ($origin, $drop)
-            group by "LABWORK" having count(distinct "STUDENT") > 1
-            union all
-            select "LABWORK" from "REPORT_CARD_EVALUATION"
-            where "STUDENT" in ($origin, $drop)
-            group by "LABWORK" having count(distinct "STUDENT") > 1
-            union all
-            select g."LABWORK" from "GROUP_MEMBERSHIP" m join "GROUP" g on g."ID" = m."GROUP"
-            where m."STUDENT" in ($origin, $drop)
-            group by g."LABWORK" having count(distinct m."STUDENT") > 1 and count(distinct g."ID") > 1
-          ) c
-          join "LABWORK" l on l."ID" = c."LABWORK"
-          join "SEMESTERS" s on s."ID" = l."SEMESTER"
-          order by 1""".as[String]
-        _ <- ensure(
-          conflicts.isEmpty,
-          s"$origin and $drop both took part in ${conflicts.mkString(", ")}"
-        )
-
-        // Nobody is their own friend or a friend twice after the merge.
-        _ <- sqlu"""
-          delete from "LABWORKAPPLICATION_FRIEND" f using "LABWORKAPPLICATIONS" a
-          where a."ID" = f."LABWORKAPPLICATION" and (
-            (a."APPLICANT" in ($origin, $drop) and f."FRIEND" in ($origin, $drop))
-            or (f."FRIEND" = $drop and exists (select from "LABWORKAPPLICATION_FRIEND" o
-              where o."LABWORKAPPLICATION" = a."ID" and o."FRIEND" = $origin))
-          )"""
-        friends <- sqlu"""update "LABWORKAPPLICATION_FRIEND" set "FRIEND" = $origin where "FRIEND" = $drop"""
-        apps    <- sqlu"""
-          update "LABWORKAPPLICATIONS" set "APPLICANT" = $origin, "LAST_MODIFIED" = localtimestamp
-          where "APPLICANT" = $drop"""
-
-        _ <- sqlu"""
-          delete from "GROUP_MEMBERSHIP" m where m."STUDENT" = $drop
-          and exists (select from "GROUP_MEMBERSHIP" o where o."GROUP" = m."GROUP" and o."STUDENT" = $origin)"""
-        groups <- sqlu"""update "GROUP_MEMBERSHIP" set "STUDENT" = $origin where "STUDENT" = $drop"""
-
-        cards <- sqlu"""
-          update "REPORT_CARD_ENTRY" set "STUDENT" = $origin, "LAST_MODIFIED" = localtimestamp
-          where "STUDENT" = $drop"""
-        // The date of a result tells the examination office when the student passed.
-        evals <- sqlu"""update "REPORT_CARD_EVALUATION" set "STUDENT" = $origin where "STUDENT" = $drop"""
-
-        auths <- sqlu"""delete from "AUTHORITIES" where "USER" = $drop"""
-        users <- sqlu"""delete from "USERS" where "ID" = $drop"""
-      } yield List(
-        s"mergeApps $apps",
-        s"mergeFriends $friends",
-        s"mergeGroups $groups",
-        s"mergeReportCards $cards",
-        s"mergeEvals $evals",
-        s"deleteAuths $auths",
-        s"deleteStudents $users"
-      )
-
-    db.run(merge.transactionally)
-  }
-
-  override def duplicateStudents(): Future[Map[String, Seq[Student]]] = {
-    val registered = userDao.rows
-      .filter(UserDao.statusFilter(UserStatus.StudentStatus))
-      .filterNot(withoutRegistrationId)
-    val duplicates =
-      registered.groupBy(_.registrationId).map((id, users) => (id, users.length)).filter(_._2 > 1).map(_._1)
-
-    students(registered.filter(_.registrationId.in(duplicates))).map(_.groupBy(_.registrationId))
-  }
-
-  override def usersWithoutRegistrationId(): Future[Seq[Student]] =
-    students(
-      userDao.rows.filter(UserDao.statusFilter(UserStatus.StudentStatus)).filter(withoutRegistrationId)
-    )
-
-  private def students(query: Query[UserTable, UserDb, Seq]): Future[Seq[Student]] =
-    db.run(query.result).map(_.map(_.toUniqueEntity).collect { case s: Student => s })
-
-  private def withoutRegistrationId(user: UserTable): Rep[Boolean] =
-    user.registrationId.getOrElse("").inSet(Set("", "0000000000"))
 }

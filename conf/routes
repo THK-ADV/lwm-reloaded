@@ -151,6 +151,3 @@ PUT           /courses/:c/insertIntoGroup                                      c
 PUT           /courses/:c/removeFromGroup                                      controllers.serviceResource.LwmServiceController.removeStudentFromGroup(c: java.util.UUID)
 PUT           /courses/:c/moveToGroup                                          controllers.serviceResource.LwmServiceController.moveStudentToGroup(c: java.util.UUID)
 PUT           /courses/:c/evaluateExplicit                                     controllers.serviceResource.LwmServiceController.evaluateExplicit(c: java.util.UUID)
-PUT           /service/mergeUsers                                              controllers.serviceResource.LwmServiceController.mergeUsers()
-GET           /service/duplicateUsers                                          controllers.serviceResource.LwmServiceController.duplicateUsers()
-GET           /service/usersWithoutRegistrationId                              controllers.serviceResource.LwmServiceController.usersWithoutRegistrationId()

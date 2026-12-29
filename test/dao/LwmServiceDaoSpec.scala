@@ -6,16 +6,14 @@ import base.PostgresDbSpec
 import controllers.serviceResource.ExplicitEvaluationType
 import dao.helper.NoEntityFound
 import database._
-import database.helper.UserStatus.StudentStatus
 
 final class LwmServiceDaoSpec extends PostgresDbSpec {
-  import scala.concurrent.ExecutionContext.Implicits.global
 
   import AbstractDaoSpec._
   import profile.api._
 
-  private val dao         = app.injector.instanceOf(classOf[LwmServiceDao])
-  private val groupDao    = app.injector.instanceOf(classOf[GroupDao])
+  private val dao = app.injector.instanceOf(classOf[LwmServiceDao])
+  app.injector.instanceOf(classOf[GroupDao])
   private val members     = TableQuery[GroupMembershipTable]
   private val cards       = TableQuery[ReportCardEntryTable]
   private val types       = TableQuery[ReportCardEntryTypeTable]
@@ -185,164 +183,6 @@ final class LwmServiceDaoSpec extends PostgresDbSpec {
       async(dao.evaluateExplicit(lab.course, first.id, lab.id, groupB.id, ExplicitEvaluationType.Fire))(_ shouldBe 1)
       runAsync(evaluations.map(e => (e.user, e.passed, e.explicit)).result)(_ shouldBe Seq((first.id, false, true)))
       participation(first)()(applications = 0)
-    }
-  }
-
-  "The consolidation of accounts" should {
-
-    "merge a dropped student into the origin" in {
-      def student(id: String) = UserDb(id, "", "", "", StudentStatus, Some(id), Some(degrees.head.id))
-
-      // An unlinked account can only be selected by its UUID.
-      val origin       = student("merge")
-      val drop         = student("MERGE").copy(campusId = UserDb.MissingCampusId)
-      val friend       = student("friend")
-      val role         = RoleDb(security.LWMRole.StudentRole.label)
-      val lab          = labworks.head.id
-      val shared       = GroupDb("shared", lab, Set(origin.id, drop.id))
-      val own          = GroupDb("own", labworks(1).id, Set(drop.id, friend.id))
-      val dropped      = LabworkApplicationDb(lab, drop.id, Set(origin.id, friend.id))
-      val friendOfBoth = LabworkApplicationDb(lab, friend.id, Set(origin.id, drop.id))
-      val card         = cardOf(drop, labworks(1))
-      val passedOn     = java.sql.Timestamp.valueOf("2020-01-01 12:30:00")
-      val eval         = ReportCardEvaluationDb(drop.id, lab, passed = true, explicit = true, passedOn)
-
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsertAll(List(origin, drop, friend)),
-        TableQuery[RoleTable].forceInsert(role),
-        TableQuery[AuthorityTable].forceInsert(AuthorityDb(drop.id, role.id)),
-        DBIO.sequence(List(shared, own).map(groupDao.createQuery)),
-        TableQuery[LabworkApplicationTable].forceInsertAll(List(dropped, friendOfBoth)),
-        TableQuery[LabworkApplicationFriendTable].forceInsertAll(
-          List(dropped, friendOfBoth).flatMap(a => a.friends.map(LabworkApplicationFriend(a.id, _)))
-        ),
-        cards += card,
-        TableQuery[ReportCardEvaluationTable].forceInsert(eval)
-      )
-
-      async(dao.mergeUser(drop.id, origin.id).failed)(_.getMessage should include("must have a CampusID"))
-      async(dao.mergeUser(origin.id, drop.id))(
-        _ shouldBe List(
-          "mergeApps 1",
-          "mergeFriends 0",
-          "mergeGroups 1",
-          "mergeReportCards 1",
-          "mergeEvals 1",
-          "deleteAuths 1",
-          "deleteStudents 1"
-        )
-      )
-
-      def friendsOf(app: LabworkApplicationDb) =
-        TableQuery[LabworkApplicationFriendTable].filter(_.labworkApplication === app.id).map(_.user).result
-      def membersOf(group: GroupDb) =
-        TableQuery[GroupMembershipTable].filter(_.group === group.id).map(_.user).result
-
-      runAsync(friendsOf(dropped))(_ shouldBe Seq(friend.id))
-      runAsync(friendsOf(friendOfBoth))(_ shouldBe Seq(origin.id))
-      runAsync(membersOf(shared))(_ shouldBe Seq(origin.id))
-      runAsync(membersOf(own))(_ should contain theSameElementsAs Seq(origin.id, friend.id))
-      runAsync(TableQuery[ReportCardEntryTable].filter(_.id === card.id).map(_.user).result)(_ shouldBe Seq(origin.id))
-      runAsync(TableQuery[ReportCardEvaluationTable].filter(_.user === origin.id).result)(
-        _ shouldBe Seq(eval.copy(student = origin.id))
-      )
-      runAsync(TableQuery[UserTable].filter(_.id === drop.id).exists.result)(_ shouldBe false)
-    }
-
-    "preserve a global administrator on the dropped account and refuse the merge" in {
-      val admin = employees.head.copy(id = UUID.randomUUID, campusId = UserDb.MissingCampusId)
-      val role  = RoleDb(security.LWMRole.Admin.label)
-      val grant = AuthorityDb(admin.id, role.id)
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsert(admin),
-        TableQuery[RoleTable].forceInsert(role),
-        TableQuery[AuthorityTable].forceInsert(grant)
-      )
-      async(dao.mergeUser(students.head.id, admin.id).failed)(_.getMessage should include("privileged access"))
-      runAsync(TableQuery[AuthorityTable].filter(_.id === grant.id).exists.result)(_ shouldBe true)
-    }
-
-    "change nothing if a student can't be dropped" in {
-      val origin      = UserDb("origin", "", "", "", StudentStatus, Some("1"), Some(degrees.head.id))
-      val drop        = origin.copy(campusId = "drop", id = UUID.randomUUID)
-      val role        = RoleDb("drop")
-      val authority   = AuthorityDb(drop.id, role.id, Some(courses.head.id))
-      val application = LabworkApplicationDb(labworks.head.id, drop.id, Set.empty)
-
-      runAsyncSequence(
-        TableQuery[UserTable].forceInsertAll(List(origin, drop)),
-        TableQuery[RoleTable].forceInsert(role),
-        TableQuery[AuthorityTable].forceInsert(authority),
-        TableQuery[LabworkApplicationTable].forceInsert(application)
-      )
-
-      async(dao.mergeUser(origin.id, drop.id).failed)(_.getMessage should include("related to a course"))
-      async(dao.mergeUser(origin.id, origin.id).failed)(_.getMessage should include("different users"))
-      runAsync(TableQuery[LabworkApplicationTable].filter(_.id === application.id).map(_.user).result)(
-        _ shouldBe Seq(drop.id)
-      )
-    }
-
-    "change nothing if both accounts took part in the same labwork" in {
-      val origin = UserDb("both1", "", "", "", StudentStatus, Some("2"), Some(degrees.head.id))
-      val drop   = origin.copy(campusId = "both2", id = UUID.randomUUID)
-      val both   = List(origin, drop)
-      val lab    = labworks.head
-      val abbr   = semesters.find(_.id == lab.semester).get.abbreviation
-
-      runAsyncSequence(TableQuery[UserTable].forceInsertAll(both))
-
-      def refused(write: DBIO[Any], undo: DBIO[Any]): Unit = {
-        runAsyncSequence(write.map(_ => ()))
-        async(dao.mergeUser(origin.id, drop.id).failed)(
-          _.getMessage shouldBe s"${origin.id} and ${drop.id} both took part in ${lab.label} ($abbr)"
-        )
-        runAsyncSequence(undo.map(_ => ()))
-      }
-
-      val applications = both.map(u => LabworkApplicationDb(lab.id, u.id, Set.empty))
-      refused(
-        TableQuery[LabworkApplicationTable].forceInsertAll(applications),
-        TableQuery[LabworkApplicationTable].filter(_.id.inSet(applications.map(_.id))).delete
-      )
-      val cards = both.map(cardOf(_, lab))
-      refused(
-        TableQuery[ReportCardEntryTable].forceInsertAll(cards),
-        TableQuery[ReportCardEntryTable].filter(_.id.inSet(cards.map(_.id))).delete
-      )
-      val evaluations = both.map(u => ReportCardEvaluationDb(u.id, lab.id, passed = true))
-      refused(
-        TableQuery[ReportCardEvaluationTable].forceInsertAll(evaluations),
-        TableQuery[ReportCardEvaluationTable].filter(_.user.inSet(both.map(_.id))).delete
-      )
-      val groups = both.map(u => GroupDb(u.campusId, lab.id, Set(u.id)))
-      refused(
-        DBIO.sequence(groups.map(groupDao.createQuery)),
-        groupDao.groupMembershipQuery.filter(_.group.inSet(groups.map(_.id))).delete
-      )
-
-      async(dao.mergeUser(origin.id, drop.id))(_ should contain("deleteStudents 1"))
-    }
-
-    "find students with the same or without a registration id" in {
-      def student(id: String, registrationId: String) =
-        UserDb(id, "", "", "", StudentStatus, Some(registrationId), Some(degrees.head.id))
-
-      val duplicates = List(student("dup1", "4711"), student("dup2", "4711"))
-      val inactive   = student("dup3", "4711").copy(disabledAt = Some(duplicates.head.lastModified))
-      val without    = List(student("none1", "0000000000"), student("none2", "0000000000"))
-
-      runAsyncSequence(TableQuery[UserTable].forceInsertAll(inactive :: duplicates ++ without))
-
-      async(dao.duplicateStudents()) { found =>
-        found.keySet should not contain "0000000000"
-        found("4711").map(_.id) should contain theSameElementsAs duplicates.map(_.id)
-        found.values.forall(_.size > 1) shouldBe true
-      }
-      async(dao.usersWithoutRegistrationId()) { found =>
-        found.map(_.id) should contain allElementsOf without.map(_.id)
-        found.map(_.registrationId).toSet should contain noneOf ("4711", "1")
-      }
     }
   }
 }

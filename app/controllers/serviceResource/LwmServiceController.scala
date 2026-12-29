@@ -11,7 +11,6 @@ import controllers.helper.RequestOps
 import controllers.helper.ResultOps
 import controllers.helper.SecureControllerContext
 import dao.LwmServiceDao
-import play.api.libs.functional.syntax._
 import play.api.libs.json._
 import play.api.libs.json.Reads
 import play.api.mvc.AbstractController
@@ -19,7 +18,6 @@ import play.api.mvc.AnyContent
 import play.api.mvc.ControllerComponents
 import play.api.mvc.Request
 import play.api.mvc.Result
-import security.LWMRole.Admin
 import security.LWMRole.CourseEmployee
 import security.LWMRole.CourseManager
 import security.LWMRole.God
@@ -77,24 +75,6 @@ final class LwmServiceController @Inject() (
     if (request.currentUser.exists(_.id != student)) result
     else Future.successful(Forbidden(Json.obj("message" -> "nobody decides on their own result")))
 
-  def mergeUsers() =
-    contextFrom(Update).asyncAction { request =>
-      (for {
-        (origin, drop) <- parseJson(request)(using (__ \ "origin").read[UUID].and((__ \ "drop").read[UUID]).tupled)
-        res            <- serviceDao.mergeUser(origin, drop)
-      } yield res).jsonResult
-    }
-
-  def duplicateUsers() =
-    contextFrom(Get).asyncAction { _ =>
-      serviceDao.duplicateStudents().jsonResult
-    }
-
-  def usersWithoutRegistrationId() =
-    contextFrom(Get).asyncAction { _ =>
-      serviceDao.usersWithoutRegistrationId().jsonResult
-    }
-
   /** Answers with the number of changed report card entries. */
   private def changed[A: Reads](request: Request[AnyContent])(f: A => Future[Int]): Future[Result] =
     parseJson[A](request).flatMap(f).map(n => ok(Json.obj("reportCardEntries" -> n)))
@@ -103,10 +83,5 @@ final class LwmServiceController @Inject() (
     case Update          => SecureBlock(restrictionId, List(CourseEmployee, CourseManager))
     case Create | Delete => SecureBlock(restrictionId, List(CourseManager))
     case _               => PartialSecureBlock(List(God))
-  }
-
-  protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
-    case Update => PartialSecureBlock(List(Admin))
-    case Get    => PartialSecureBlock(List(Admin))
   }
 }
