@@ -301,7 +301,7 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       }
     }
 
-    "fail removing a student from an existing group if he has no valid application" in {
+    "remove a student from an existing group whose application was deleted before" in {
       val labwork = labworks.head
       val student = newStudent(labwork.degree)
       var groups  = createGroups
@@ -312,11 +312,8 @@ class LwmServiceDaoSpec extends PostgresDbSpec with DateGenerator {
       async(db.run(TableQuery[UserTable].insertOrUpdate(student)))(_ => ())
       async(groupDap.createMany(groups))(_ => ())
 
-      async(
-        dao.removeStudentFromGroup(labwork.course, student.id, labwork.id, group.id).failed
-      ) { error =>
-        error.getMessage shouldBe NoEntityFound.getMessage
-      }
+      async(dao.removeStudentFromGroup(labwork.course, student.id, labwork.id, group.id))(_ shouldBe 0)
+      groupsOf(student.id, labwork.id)(_ shouldBe empty)
     }
 
     "fail removing a student from an existing group if he would be the last one" in {

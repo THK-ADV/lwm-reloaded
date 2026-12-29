@@ -83,19 +83,19 @@ trait AssignmentEntryDao extends TableDao[AssignmentEntryTable, AssignmentEntryD
     import JsonSql.setUuid
 
     transaction(for {
-      labwork <- rows.filter(e => e.id === id && e.memberOfCourse(course)).map(_.labwork).result.headOption
-      _       <- labwork.fold[DBIO[Unit]](DBIO.failed(NoEntityFound))(lockPlan(course, _))
+      labwork <- LabworkScope.one(rows.filter(e => e.id === id && e.memberOfCourse(course)).map(_.labwork).result)
+      _       <- lockPlan(course, labwork)
       removed <- rows.filter(_.id === id).delete
       _       <- if (removed == 0) DBIO.failed(NoEntityFound) else DBIO.unit
       _       <- sqlu"""
         update "ASSIGNMENT_ENTRY" a set "INDEX" = o.index
         from (
           select "ID", row_number() over (order by "INDEX") - 1 as index from "ASSIGNMENT_ENTRY"
-          where "LABWORK" = ${labwork.get}
+          where "LABWORK" = $labwork
         ) o
         where a."ID" = o."ID" and a."INDEX" <> o.index
       """
-    } yield labwork.get).flatMap(ofLabwork(course, _))
+    } yield labwork).flatMap(ofLabwork(course, _))
   }
 
   /** Copies the assignments of another labwork of the course into a labwork that has none. */

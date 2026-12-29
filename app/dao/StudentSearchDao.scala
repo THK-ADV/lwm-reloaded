@@ -1,7 +1,5 @@
 package dao
 
-import java.sql.Date
-import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 
@@ -31,9 +29,7 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
 
   import JsonSql._
 
-  override def reportCards(user: UUID, student: UUID): Future[RawJson] = {
-    val today = Date.valueOf(LocalDate.now)
-
+  override def reportCards(user: UUID, student: UUID): Future[RawJson] =
     db.run(sql"""
       with viewer as materialized (
         select u."STATUS", s."ID" as "SEMESTER",
@@ -47,7 +43,7 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
           ) as courses
         from "USERS" u cross join "SEMESTERS" s
         where u."ID" = $user and u."DISABLED_AT" is null
-          and $today between s."START" and s."END"
+          and current_date between s."START" and s."END"
         limit 1
       ), visible_labworks as materialized (
         select l."ID", l."COURSE", l."SEMESTER", l."LABEL" from "LABWORK" l cross join viewer
@@ -104,5 +100,4 @@ final class StudentSearchDaoImpl @Inject() (db: Database, private implicit val e
       )
     """.as[RawJson].headOption)
       .map(_.getOrElse(throw new NoSuchElementException(s"no student $student, no current semester or no permission")))
-  }
 }

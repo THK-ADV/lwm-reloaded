@@ -8,7 +8,6 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import dao.helper.JsonSql
-import dao.helper.NoEntityFound
 import dao.helper.TableFilter
 import database._
 import models._
@@ -123,10 +122,9 @@ trait TimetableDao extends WriteDao[TimetableTable, TimetableDb] {
 
   /** Fails unless the timetable belongs to the course and serializes changes to its labwork. */
   private def lock(course: UUID, timetable: UUID): DBIO[Unit] =
-    filterBy(List(idFilter(timetable), courseFilter(course))).map(_.labwork).result.headOption.flatMap {
-      case Some(labwork) => LabworkScope.lock(course, labwork)
-      case None          => DBIO.failed(NoEntityFound)
-    }
+    LabworkScope
+      .one(filterBy(List(idFilter(timetable), courseFilter(course))).map(_.labwork).result)
+      .flatMap(LabworkScope.lock(course, _))
 
   private def touch(timetable: UUID) =
     rows.filter(_.id === timetable).map(_.lastModified).update(LocalDateTime.now.timestamp)

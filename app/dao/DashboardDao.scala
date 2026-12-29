@@ -1,7 +1,5 @@
 package dao
 
-import java.sql.Date
-import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 
@@ -127,16 +125,14 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
       where e."STUDENT" = viewer."ID"
     )"""
 
-  override def dashboard(user: UUID, ownEntriesOnly: Boolean): Future[RawJson] = {
-    val today = Date.valueOf(LocalDate.now)
-
+  override def dashboard(user: UUID, ownEntriesOnly: Boolean): Future[RawJson] =
     db.run(sql"""
       with viewer as materialized (
         select u."ID", u."STATUS", u."ENROLLMENT", $ownEntriesOnly as own_entries_only, s."ID" as "SEMESTER",
           json_build_object('label', s."LABEL", 'start', s."START", 'end', s."END") as semester
         from "USERS" u cross join "SEMESTERS" s
         where u."ID" = $user and u."DISABLED_AT" is null
-          and $today between s."START" and s."END"
+          and current_date between s."START" and s."END"
         limit 1
       )
       select case when viewer."STATUS" = ${StudentStatus.label} then json_build_object(
@@ -154,5 +150,4 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
       from viewer
     """.as[RawJson].headOption)
       .map(_.getOrElse(throw new NoSuchElementException(s"no user $user or no current semester")))
-  }
 }

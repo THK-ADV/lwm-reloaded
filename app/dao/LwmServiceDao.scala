@@ -85,9 +85,7 @@ final class LwmServiceDaoImpl @Inject() (
       _ <- LabworkScope.ensureUnevaluated(labwork, Some(student))
       _ <- ensureRemaining(group, "removal")
       _ <- leave(student, group)
-      _ <- labworkApplicationDao.deleteSingleQuery(
-        labworkApplicationDao.filterBy(List(labworkFilter(labwork), userFilter(student)))
-      )
+      _ <- labworkApplicationDao.tableQuery.filter(a => a.labwork === labwork && a.user === student).delete
       removed <- cards.delete
     } yield removed)
   }

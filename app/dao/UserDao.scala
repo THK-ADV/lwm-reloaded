@@ -127,7 +127,7 @@ final class UserDaoImpl @Inject() (
           select a."APPLICANT" from "LABWORKAPPLICATIONS" a join "LABWORK" l on l."ID" = a."LABWORK"
           where l."COURSE" = any($courses)
             and (not $currentOnly or l."SEMESTER" in (
-              select "ID" from "SEMESTERS" where ${java.sql.Date.valueOf(java.time.LocalDate.now)} between "START" and "END"
+              select "ID" from "SEMESTERS" where current_date between "START" and "END"
             ))
         )
       ) p

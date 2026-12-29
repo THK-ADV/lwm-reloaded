@@ -69,10 +69,7 @@ trait LabworkApplicationDao extends WriteDao[LabworkApplicationTable, LabworkApp
       where a."ID" = ${application.id}
     """.as[RawJson].head
 
-    val lock = course match {
-      case Some(id) => LabworkScope.lock(id, application.labwork)
-      case None     => LabworkScope.lockRegistration(application.labwork, application.friends + application.applicant)
-    }
+    val lock = LabworkScope.lock(course, application.labwork, application.friends + application.applicant)
     transaction(lock >> action(application) >> json)
   }
 
