@@ -8,16 +8,17 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.util.Try
 
-import dao._
+import controllers.helper._
+import dao.UserDao
 import database.helper.UserStatus
 import database.UserDb
-import database.UserTable
 import models._
 import models.helper.Allowed
 import models.helper.Almost
 import models.helper.Denied
 import models.helper.NotExisting
 import play.api.libs.json._
+import play.api.mvc.AbstractController
 import play.api.mvc.ControllerComponents
 import play.api.mvc.Result
 import security.LWMRole._
@@ -26,20 +27,21 @@ import security.SecurityActionChain
 @Singleton
 final class UserController @Inject() (
     cc: ControllerComponents,
-    val abstractDao: UserDao,
+    userDao: UserDao,
     val securedAction: SecurityActionChain,
     implicit val ctx: ExecutionContext
-) extends AbstractQueryController[UserTable, UserDb, User](cc) {
+) extends AbstractController(cc)
+    with SecureControllerContext
+    with ResultOps
+    with RequestOps {
 
   import utils.Ops._
-
-  protected implicit override val writes: Writes[User] = User.writes
 
   def createFromToken() =
     securedAction.authorizationAction.async { request =>
       val result = for {
         token <- request.userToken.toFuture
-        login <- abstractDao.login(token.profile)
+        login <- userDao.login(token.profile)
       } yield {
         val (user, authorities) = login
         Json.toJson(user).as[JsObject] + ("authorities" -> Json.parse(authorities.value))
@@ -57,7 +59,7 @@ final class UserController @Inject() (
     }
 
   private def buddyHint(labwork: UUID, student: UUID, buddy: String): Future[Result] =
-    abstractDao.buddyResult(student, buddy, labwork).map { result =>
+    userDao.buddyResult(student, buddy, labwork).map { result =>
       def hint(status: String, partner: Option[User], message: String, kind: String = result.toString) =
         ok(
           Json.obj(
@@ -92,7 +94,7 @@ final class UserController @Inject() (
       for {
         text <- request.body.asText.toFuture
         campusIds = lines(text).map(_.toLowerCase(java.util.Locale.ROOT))
-        users <- abstractDao.getByCampusIds(campusIds)
+        users <- userDao.getByCampusIds(campusIds)
       } yield {
         val byCampusId = users.groupBy(_.campusId.toLowerCase(java.util.Locale.ROOT)).collect {
           case (id, Seq(user)) => id -> user
@@ -115,7 +117,7 @@ final class UserController @Inject() (
           val parts = line.split(",")
           (parts.head.trim, parts.last.trim)
         }
-        students <- abstractDao.studentsByLastname(names.map(_._1))
+        students <- userDao.studentsByLastname(names.map(_._1))
       } yield {
         val byName           = students.groupBy(s => (s.lastname, s.firstname))
         val (unknown, known) = names.partitionMap(name =>
@@ -138,12 +140,14 @@ final class UserController @Inject() (
   def buddies(degree: UUID) =
     PartialSecureBlock(List(StudentRole)).asyncAction { request =>
       request.currentUser.toFuture.flatMap { user =>
-        abstractDao.buddies(degree, Option.unless(user.isAuthorized(None, List(Admin)))(user.id))
+        userDao.buddies(degree, Option.unless(user.isAuthorized(None, List(Admin)))(user.id))
       }.rawResult
     }
 
+  def get(id: UUID) = contextFrom(Get).asyncAction(_ => userDao.getSingle(id).jsonResult(id.toString))
+
   def overview() =
-    contextFrom(GetAll).asyncAction(_ => abstractDao.overview().rawResult)
+    contextFrom(GetAll).asyncAction(_ => userDao.overview().rawResult)
 
   def people(status: List[String], degree: Option[UUID]) =
     contextFrom(GetAll).asyncAction(_ => findPeople(status, degree))
@@ -154,7 +158,7 @@ final class UserController @Inject() (
   private def findPeople(status: List[String], degree: Option[UUID]): Future[Result] =
     (for {
       status <- Future.fromTry(Try(status.map(UserStatus(_).get)))
-      people <- abstractDao.people(status, degree)
+      people <- userDao.people(status, degree)
     } yield people).rawResult
 
   /** The students of every course the current user is related to. */
@@ -162,7 +166,7 @@ final class UserController @Inject() (
     restrictedContext(course)(Get).asyncAction { request =>
       (for {
         user     <- request.currentUser.toFuture
-        students <- abstractDao.studentsOf(
+        students <- userDao.studentsOf(
           user.courses,
           currentOnly = !user.isStaff && !user.isAuthorized(None, List(Admin))
         )
@@ -170,20 +174,11 @@ final class UserController @Inject() (
     }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
-    case Get    => PartialSecureBlock(List(Admin))
-    case GetAll => PartialSecureBlock(List(Admin))
-    case Update => PartialSecureBlock(List(Admin))
-    case _      => PartialSecureBlock(List(God))
+    case _ => PartialSecureBlock(List(Admin))
   }
 
-  protected override def restrictedContext(
-      restrictionId: UUID
-  ): PartialFunction[Rule, SecureContext] = {
-    case Get =>
-      SecureBlock(
-        restrictionId,
-        List(CourseAssistant, CourseEmployee, CourseManager)
-      )
+  protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
+    case Get    => SecureBlock(restrictionId, List(CourseAssistant, CourseEmployee, CourseManager))
     case GetAll => SecureBlock(restrictionId, List(CourseManager))
   }
 }

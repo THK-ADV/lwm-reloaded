@@ -11,8 +11,6 @@ import security.LWMRole.CourseRelatedRole
 import security.SecurityActionChain
 
 trait SecureControllerContext {
-  self: BaseController =>
-
   protected final def forbiddenAction(): PartialFunction[Rule, SecureContext] = {
     case _ => PartialSecureBlock(List(LWMRole.God))
   }
@@ -29,15 +27,12 @@ trait SecureControllerContext {
       this match {
         case SecureBlock(id, roles)    => securedAction.securedAsync(Some(id), roles)(block)
         case PartialSecureBlock(roles) => securedAction.securedAsync(None, roles)(block)
-        case NonSecureBlock            => Action.async(block)
       }
   }
 
   case class SecureBlock(restrictionRef: UUID, roles: List[CourseRelatedRole]) extends SecureContext
 
   case class PartialSecureBlock(roles: List[BasicRole]) extends SecureContext
-
-  case object NonSecureBlock extends SecureContext
 
   sealed trait Rule
 
