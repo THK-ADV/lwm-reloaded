@@ -23,13 +23,6 @@ class CourseDaoSpec extends AbstractDaoSpec[CourseTable, CourseDb, CourseLike] {
       )
     }
 
-    "filter courses by semester index" in {
-      val semesterIndexFilter = List(CourseDao.semesterIndexFilter(2))
-      async(dao.get(semesterIndexFilter, atomic = false))(
-        _ should contain theSameElementsAs dbEntities.filter(_.semesterIndex == 2).map(_.toUniqueEntity)
-      )
-    }
-
     "filter courses by abbreviation" in {
       val abbreviationFilter = List(TableFilter.abbreviationFilter("4"))
       async(dao.get(abbreviationFilter, atomic = false))(
@@ -37,31 +30,6 @@ class CourseDaoSpec extends AbstractDaoSpec[CourseTable, CourseDb, CourseLike] {
       )
     }
 
-    "filter courses by abbreviation and semester index" in {
-      val abbreviationAndSemesterIndexFilter = List(
-        TableFilter.abbreviationFilter("5"),
-        CourseDao.semesterIndexFilter(2)
-      )
-
-      async(dao.get(abbreviationAndSemesterIndexFilter, atomic = false))(
-        _ should contain theSameElementsAs dbEntities
-          .filter(c => c.abbreviation == "5" && c.semesterIndex == 2)
-          .map(_.toUniqueEntity)
-      )
-    }
-
-    "filter courses by label and semester" in {
-      val labelAndSemesterIndexFilter = List(
-        TableFilter.labelFilterEquals("six"),
-        CourseDao.semesterIndexFilter(6)
-      )
-
-      async(dao.get(labelAndSemesterIndexFilter, atomic = false))(
-        _ should contain theSameElementsAs dbEntities
-          .filter(course => course.label == "six" && course.semesterIndex == 6)
-          .map(_.toUniqueEntity)
-      )
-    }
   }
 
   private val privateEmployees = populateEmployees(2, prefix = "extra-")

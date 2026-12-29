@@ -4,10 +4,6 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-import scala.util.Failure
-import scala.util.Success
-import scala.util.Try
-
 import dao.RoleDao
 import database.RoleDb
 import database.RoleTable
@@ -17,12 +13,6 @@ import play.api.mvc.ControllerComponents
 import security.LWMRole.CourseManager
 import security.SecurityActionChain
 
-object RoleController {
-  lazy val labelAttribute     = "label"
-  lazy val selectAttribute    = "select"
-  lazy val courseRelatedValue = "courseRelated"
-}
-
 @Singleton
 final class RoleController @Inject() (
     cc: ControllerComponents,
@@ -30,24 +20,12 @@ final class RoleController @Inject() (
     val securedAction: SecurityActionChain
 ) extends AbstractQueryController[RoleTable, RoleDb, Role](cc) {
 
-  import RoleController._
+  import scala.concurrent.ExecutionContext.Implicits.global
 
   protected implicit override val writes: Writes[Role] = Role.writes
 
-  protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] =
-    (attribute, value) match {
-      case (`labelAttribute`, l)                     => l.makeLabelEqualsFilter
-      case (`selectAttribute`, `courseRelatedValue`) => Success(RoleDao.courseRelated)
-      case (`selectAttribute`, other)                =>
-        Failure(new Throwable(s"Value of [$selectAttribute] must be [$courseRelatedValue], but was $other"))
-      case _ =>
-        Failure(new Throwable(s"Unknown attribute $attribute"))
-    }
-
   def allFrom(course: UUID) =
-    restrictedContext(course)(GetAll).asyncAction { request =>
-      all(NonSecureBlock)(request)
-    }
+    restrictedContext(course)(GetAll).asyncAction(_ => abstractDao.get(List(RoleDao.courseRelated)).jsonResult)
 
   protected override def restrictedContext(restrictionId: UUID): PartialFunction[Rule, SecureContext] = {
     case GetAll => SecureBlock(restrictionId, List(CourseManager))

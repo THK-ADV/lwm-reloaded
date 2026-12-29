@@ -27,8 +27,7 @@ final class QueryController @Inject() (
 ) extends AbstractController(cc)
     with JsonParser
     with ResultOps
-    with SecureControllerContext
-    with AttributeFilter {
+    with SecureControllerContext {
 
   implicit val readsOp: Reads[Operator] = json =>
     json
@@ -75,9 +74,8 @@ final class QueryController @Inject() (
     contextFrom(Create).asyncAction { implicit request =>
       val result = for {
         expr <- parseJson[Expression](request)
-        query  = queryEngine.query(expr)
-        atomic = isAtomic(default = false)
-        users <- userDao.filter(query, atomic)
+        query = queryEngine.query(expr)
+        users <- userDao.filter(query, atomic = false)
       } yield users
 
       result.jsonResult

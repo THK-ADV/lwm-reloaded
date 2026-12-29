@@ -6,7 +6,6 @@ import java.sql.Timestamp
 import java.util.UUID
 
 import slick.jdbc.PostgresProfile.api._
-import slick.lifted.Rep
 
 trait UniqueTable {
   self: Table[?] =>
@@ -14,7 +13,6 @@ trait UniqueTable {
 
   def lastModified = column[Timestamp]("LAST_MODIFIED")
 
-  final def lastModifiedSince(timestamp: Timestamp): Rep[Boolean] = lastModified >= timestamp
 }
 
 trait UserIdTable {

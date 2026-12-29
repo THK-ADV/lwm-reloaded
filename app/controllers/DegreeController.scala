@@ -5,9 +5,6 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-import scala.util.Failure
-import scala.util.Try
-
 import dao._
 import database.DegreeDb
 import database.DegreeTable
@@ -22,11 +19,6 @@ import play.api.libs.json.Writes
 import play.api.mvc.ControllerComponents
 import security.SecurityActionChain
 
-object DegreeController {
-  lazy val labelAttribute        = "label"
-  lazy val abbreviationAttribute = "abbreviation"
-}
-
 @Singleton
 final class DegreeController @Inject() (
     cc: ControllerComponents,
@@ -35,18 +27,10 @@ final class DegreeController @Inject() (
 ) extends AbstractCRUDController[DegreeProtocol, DegreeTable, DegreeDb, Degree](cc) {
 
   import utils.date.DateTimeOps.LocalDateTimeConverter
-  import DegreeController._
 
   protected implicit override val writes: Writes[Degree] = Degree.writes
 
   protected implicit override val reads: Reads[DegreeProtocol] = DegreeProtocol.reads
-
-  protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] =
-    (attribute, value) match {
-      case (`labelAttribute`, l)        => l.makeLabelEqualsFilter
-      case (`abbreviationAttribute`, a) => a.makeAbbrevFilter
-      case _                            => Failure(new Throwable(s"Unknown attribute $attribute"))
-    }
 
   protected override def toDbModel(protocol: DegreeProtocol, existingId: Option[UUID]): DegreeDb =
     DegreeDb(

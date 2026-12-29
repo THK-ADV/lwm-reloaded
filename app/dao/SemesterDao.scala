@@ -20,10 +20,6 @@ object SemesterDao extends TableFilter[SemesterTable] {
   def startFilter(start: LocalDate): TableFilterPredicate = _.start === start.sqlDate
 
   def endFilter(end: LocalDate): TableFilterPredicate = _.end === end.sqlDate
-
-  def sinceFilter(date: LocalDate): TableFilterPredicate = _.start >= date.sqlDate
-
-  def untilFilter(date: LocalDate): TableFilterPredicate = _.end <= date.sqlDate
 }
 
 trait SemesterDao extends AbstractDao[SemesterTable, SemesterDb, Semester] {

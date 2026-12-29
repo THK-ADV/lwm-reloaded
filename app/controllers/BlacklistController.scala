@@ -5,11 +5,9 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-import scala.util.Try
-
-import controllers.helper.TimeRangeTableFilter
 import controllers.BlacklistController.BlacklistRangeCreationRequest
-import dao._
+import dao.helper.TableFilter
+import dao.BlacklistDao
 import database.BlacklistDb
 import database.BlacklistTable
 import models.Blacklist
@@ -22,11 +20,12 @@ import security.LWMRole.Admin
 import security.LWMRole.EmployeeRole
 import security.SecurityActionChain
 import service.BlacklistApiService
+import slick.jdbc.PostgresProfile.api._
+import utils.date.DateTimeOps.LocalDateConverter
+import utils.date.DateTimeOps.LocalTimeConverter
+import utils.date.DateTimeOps.StringConverter
 
 object BlacklistController {
-  lazy val globalAttribute = "global"
-  lazy val labelAttribute  = "label"
-
   case class BlacklistRangeCreationRequest(label: String, start: LocalDate, end: LocalDate)
 
 }
@@ -37,14 +36,28 @@ final class BlacklistController @Inject() (
     val abstractDao: BlacklistDao,
     val blacklistService: BlacklistApiService,
     val securedAction: SecurityActionChain
-) extends AbstractCRUDController[BlacklistProtocol, BlacklistTable, BlacklistDb, Blacklist](cc)
-    with TimeRangeTableFilter[BlacklistTable] {
+) extends AbstractCRUDController[BlacklistProtocol, BlacklistTable, BlacklistDb, Blacklist](cc) {
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
   protected implicit override val writes: Writes[Blacklist] = Blacklist.writes
 
   protected implicit override val reads: Reads[BlacklistProtocol] = BlacklistProtocol.reads
+
+  def all(global: Option[Boolean], since: Option[String], until: Option[String]) =
+    contextFrom(GetAll).asyncAction { _ =>
+      def date(value: Option[String]) = value.map(_.localDate.get.sqlDate)
+
+      abstractDao
+        .get(
+          List[Option[BlacklistTable => Rep[Boolean]]](
+            global.map(BlacklistDao.globalFilter),
+            date(since).map(TableFilter.sinceFilter),
+            date(until).map(TableFilter.untilFilter)
+          ).flatten
+        )
+        .jsonResult
+    }
 
   def createFor(year: Int) =
     contextFrom(Create).asyncAction { implicit request =>
@@ -75,19 +88,7 @@ final class BlacklistController @Inject() (
       } yield created.map(_.toUniqueEntity)).jsonResult
     }
 
-  protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] = {
-    import BlacklistController._
-    import dao.BlacklistDao._
-
-    (attribute, value) match {
-      case (`globalAttribute`, g) => g.boolean.map(globalFilter)
-      case (`labelAttribute`, l)  => l.makeLabelEqualsFilter
-      case _                      => makeTimeRangeFilter(attribute, value)
-    }
-  }
-
   protected override def toDbModel(protocol: BlacklistProtocol, existingId: Option[UUID]): BlacklistDb = {
-    import utils.date.DateTimeOps.{ LocalDateConverter, LocalTimeConverter }
     BlacklistDb(
       protocol.label,
       protocol.date.sqlDate,

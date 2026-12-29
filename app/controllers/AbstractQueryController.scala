@@ -2,13 +2,7 @@ package controllers
 
 import java.util.UUID
 
-import scala.concurrent.Future
-import scala.util.Failure
-import scala.util.Success
-import scala.util.Try
-
 import controllers.helper._
-import dao.helper.TableFilter
 import dao.EntityDao
 import database._
 import models.UniqueDbEntity
@@ -16,7 +10,6 @@ import models.UniqueEntity
 import play.api.libs.json._
 import play.api.mvc._
 import slick.jdbc.PostgresProfile.api._
-import slick.lifted.Rep
 
 abstract class AbstractQueryController[T <: Table[
   DbModel
@@ -24,9 +17,7 @@ abstract class AbstractQueryController[T <: Table[
     extends AbstractController(cc)
     with SecureControllerContext
     with ResultOps
-    with AttributeFilter
     with RequestOps
-    with TableFilter[T]
     with JsonParser {
 
   import scala.concurrent.ExecutionContext.Implicits.global
@@ -35,54 +26,9 @@ abstract class AbstractQueryController[T <: Table[
 
   protected def abstractDao: EntityDao[T, DbModel, LwmModel]
 
-  protected def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] =
-    Failure(new Throwable(s"no filter for $attribute and $value"))
-
-  protected final def responseModel(id: UUID, model: => LwmModel)(
-      implicit request: Request[AnyContent]
-  ): Future[LwmModel] =
-    if (isAtomic(default = false)) abstractDao.getSingle(id).filter(_.isDefined).map(_.get)
-    else Future.successful(model)
-
   def all(secureContext: SecureContext = contextFrom(GetAll)) =
-    secureContext.asyncAction { implicit request =>
-      allWithFilter { (filter, defaults) =>
-        abstractDao.get(filter, defaults.atomic, defaults.lastModified).jsonResult
-      }
-    }
-
-  protected def allWithFilter(
-      f: (List[TableFilterPredicate], DefaultAttributes) => Future[Result]
-  )(implicit request: Request[AnyContent]): Future[Result] = {
-    val (queryString, defaults) = extractAttributes(request.queryString)
-    val filters                 = Try {
-      queryString.iterator.collect {
-        case (attribute, values) if values.nonEmpty => makeTableFilter(attribute, values.head).get
-      }.toList
-    }
-    Future.fromTry(filters).flatMap(f(_, defaults))
-  }
+    secureContext.asyncAction(_ => abstractDao.get().jsonResult)
 
   def get(id: UUID, secureContext: SecureContext = contextFrom(Get)) =
-    secureContext.asyncAction { implicit request =>
-      abstractDao.getSingle(id, isAtomic(default = true)).jsonResult(id.toString)
-    }
-
-  protected implicit class AbstractTableFilter(string: String) {
-
-    import dao.helper.TableFilter._
-
-    def uuid: Try[UUID] = Try(UUID.fromString(string))
-
-    def boolean: Try[Boolean] = Try(string.toBoolean)
-
-    def int: Try[Int] = Try(string.toInt)
-
-    def makeLabelEqualsFilter[A <: LabelTable]: Try[A => Rep[Boolean]] = Success(labelFilterEquals(string))
-
-    def makeAbbrevFilter[A <: AbbreviationTable]: Try[A => Rep[Boolean]] = Success(abbreviationFilter(string))
-
-    def makeUserFilter[A <: UserIdTable]: Try[A => Rep[Boolean]] = string.uuid.map(userFilter)
-  }
-
+    secureContext.asyncAction(_ => abstractDao.getSingle(id).jsonResult(id.toString))
 }

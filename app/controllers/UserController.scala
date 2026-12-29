@@ -87,10 +87,8 @@ final class UserController @Inject() (
       }
     }
 
-  def getByCampusIds() =
+  def getByCampusIds(map: Option[String]) =
     contextFrom(Update).asyncAction { request =>
-      val map = valueOf(request.queryString)("map")
-
       for {
         text <- request.body.asText.toFuture
         campusIds = lines(text).map(_.toLowerCase(java.util.Locale.ROOT))

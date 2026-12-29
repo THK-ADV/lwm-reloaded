@@ -5,9 +5,6 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-import scala.util.Failure
-import scala.util.Try
-
 import dao._
 import database.SemesterDb
 import database.SemesterTable
@@ -21,15 +18,6 @@ import security.LWMRole.EmployeeRole
 import security.LWMRole.StudentRole
 import security.SecurityActionChain
 
-object SemesterController {
-  lazy val startAttribute        = "start"
-  lazy val endAttribute          = "end"
-  lazy val sinceAttribute        = "since"
-  lazy val untilAttribute        = "until"
-  lazy val labelAttribute        = "label"
-  lazy val abbreviationAttribute = "abbreviation"
-}
-
 @Singleton
 final class SemesterController @Inject() (
     cc: ControllerComponents,
@@ -37,26 +25,12 @@ final class SemesterController @Inject() (
     val securedAction: SecurityActionChain
 ) extends AbstractCRUDController[SemesterProtocol, SemesterTable, SemesterDb, Semester](cc) {
 
-  import SemesterController._
-  import dao.SemesterDao._
   import utils.date.DateTimeOps.LocalDateConverter
   import utils.date.DateTimeOps.LocalDateTimeConverter
-  import utils.date.DateTimeOps.StringConverter
 
   protected implicit override val writes: Writes[Semester] = Semester.writes
 
   protected implicit override val reads: Reads[SemesterProtocol] = SemesterProtocol.reads
-
-  protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] =
-    (attribute, value) match {
-      case (`startAttribute`, s)        => s.localDate.map(startFilter)
-      case (`endAttribute`, e)          => e.localDate.map(endFilter)
-      case (`sinceAttribute`, s)        => s.localDate.map(sinceFilter)
-      case (`untilAttribute`, u)        => u.localDate.map(untilFilter)
-      case (`labelAttribute`, l)        => l.makeLabelEqualsFilter
-      case (`abbreviationAttribute`, a) => a.makeAbbrevFilter
-      case _                            => Failure(new Throwable(s"Unknown attribute $attribute"))
-    }
 
   protected override def toDbModel(protocol: SemesterProtocol, existingId: Option[UUID]): SemesterDb =
     SemesterDb(

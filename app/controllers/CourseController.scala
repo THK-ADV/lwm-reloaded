@@ -5,9 +5,6 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-import scala.util.Failure
-import scala.util.Try
-
 import dao._
 import database.CourseDb
 import database.CourseTable
@@ -18,14 +15,8 @@ import play.api.libs.json.Writes
 import play.api.mvc.ControllerComponents
 import security.LWMRole._
 import security.SecurityActionChain
+import utils.Ops.OptionOps
 import slick.dbio.DBIO
-
-object CourseController {
-  lazy val labelAttribute         = "label"
-  lazy val abbreviationAttribute  = "abbreviation"
-  lazy val lecturerAttribute      = "lecturer"
-  lazy val semesterIndexAttribute = "semesterIndex"
-}
 
 @Singleton
 final class CourseController @Inject() (
@@ -37,8 +28,6 @@ final class CourseController @Inject() (
 
   import scala.concurrent.ExecutionContext.Implicits.global
 
-  import CourseController._
-  import dao.CourseDao._
   import utils.date.DateTimeOps.LocalDateTimeConverter
 
   protected implicit override val writes: Writes[CourseLike] = CourseLike.writes
@@ -72,6 +61,8 @@ final class CourseController @Inject() (
       ).jsonResult
     }
 
+  protected override def responseModel(saved: CourseDb) = abstractDao.getSingle(saved.id).flatMap(_.toFuture)
+
   protected override def toDbModel(protocol: CourseProtocol, existingId: Option[UUID]): CourseDb =
     CourseDb(
       protocol.label,
@@ -82,15 +73,6 @@ final class CourseController @Inject() (
       LocalDateTime.now.timestamp,
       existingId.getOrElse(UUID.randomUUID)
     )
-
-  protected override def makeTableFilter(attribute: String, value: String): Try[TableFilterPredicate] =
-    (attribute, value) match {
-      case (`labelAttribute`, l)         => l.makeLabelEqualsFilter
-      case (`abbreviationAttribute`, a)  => a.makeAbbrevFilter
-      case (`semesterIndexAttribute`, s) => s.int.map(semesterIndexFilter)
-      case (`lecturerAttribute`, l)      => l.makeUserFilter
-      case _                             => Failure(new Throwable(s"Unknown attribute $attribute"))
-    }
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case Get    => PartialSecureBlock(List(EmployeeRole, StudentRole))

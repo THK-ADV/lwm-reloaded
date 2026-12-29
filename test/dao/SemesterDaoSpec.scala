@@ -5,9 +5,7 @@ import java.time.LocalDate
 import base.DatabaseSpec
 import base.DateGenerator
 import dao.SemesterDao.endFilter
-import dao.SemesterDao.sinceFilter
 import dao.SemesterDao.startFilter
-import dao.SemesterDao.untilFilter
 import database.SemesterDb
 import slick.jdbc.JdbcProfile
 import slick.jdbc.PostgresProfile.api._
@@ -69,50 +67,6 @@ class SemesterDaoSpec extends DatabaseSpec with DateGenerator {
 
       async(dao.get(List(startFilter(localDate(2019, 5, 9)))))(_ shouldBe empty)
       async(dao.get(List(endFilter(localDate(2017, 1, 30)))))(_ shouldBe empty)
-    }
-
-    "filter semester since and until start date" in {
-      val now = LocalDate.now
-
-      val semesters = (now.getYear - 10 until now.getYear + 10).map { i =>
-        createSemester(i.toString, i, 1, 1, i, 11, 30, i, 12, 1)
-      }.toList
-
-      async(dao.createMany(semesters))(_ => ())
-
-      val since1 = now.minusYears(3)
-      async(dao.get(List(sinceFilter(since1)))) { semestersSince =>
-        semestersSince should contain theSameElementsAs semesters
-          .filter(s => s.start.localDate == since1 || s.start.localDate.isAfter(since1))
-          .map(_.toUniqueEntity)
-      }
-
-      val since2 = now.minusYears(11)
-      async(dao.get(List(sinceFilter(since2)))) { semestersSince =>
-        semestersSince should contain theSameElementsAs semesters.map(_.toUniqueEntity)
-      }
-
-      val since3 = now.plusYears(11)
-      async(dao.get(List(sinceFilter(since3)))) { semestersSince =>
-        semestersSince shouldBe empty
-      }
-
-      val until1 = now.minusYears(3)
-      async(dao.get(List(untilFilter(until1)))) { semesterUntil =>
-        semesterUntil should contain theSameElementsAs semesters
-          .filter(s => s.end.localDate == since1 || s.end.localDate.isBefore(until1))
-          .map(_.toUniqueEntity)
-      }
-
-      val until2 = now.plusYears(11)
-      async(dao.get(List(untilFilter(until2)))) { semesterUntil =>
-        semesterUntil should contain theSameElementsAs semesters.map(_.toUniqueEntity)
-      }
-
-      val until3 = now.minusYears(11)
-      async(dao.get(List(untilFilter(until3)))) { semesterUntil =>
-        semesterUntil shouldBe empty
-      }
     }
   }
 }

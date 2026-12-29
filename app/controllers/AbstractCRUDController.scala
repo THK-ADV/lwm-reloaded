@@ -25,6 +25,9 @@ abstract class AbstractCRUDController[Protocol, T <: Table[
 
   private def toLwmModel(dbModel: DbModel): LwmModel = dbModel.toUniqueEntity.asInstanceOf[LwmModel]
 
+  /** What a client gets after a write. */
+  protected def responseModel(saved: DbModel): Future[LwmModel] = Future.successful(toLwmModel(saved))
+
   protected def parsed(id: Option[UUID], action: DbModel => Future[DbModel])(
       implicit request: Request[AnyContent]
   ): Future[LwmModel] = {
@@ -32,7 +35,7 @@ abstract class AbstractCRUDController[Protocol, T <: Table[
       protocol <- parseJson(request)(using reads)
       dbModel = toDbModel(protocol, id)
       result <- action(dbModel)
-      model  <- responseModel(result.id, toLwmModel(result))
+      model  <- responseModel(result)
     } yield model
   }
 
