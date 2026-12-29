@@ -12,10 +12,6 @@ import database.BlacklistTable
 import models.Blacklist
 import slick.jdbc.PostgresProfile.api._
 
-object BlacklistDao extends TableFilter[BlacklistTable] {
-  def globalFilter(global: Boolean): TableFilterPredicate = _.global === global
-}
-
 trait BlacklistDao extends AbstractDao[BlacklistTable, BlacklistDb, Blacklist] {
 
   import TableFilter.labelFilterEquals

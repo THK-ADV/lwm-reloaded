@@ -30,10 +30,5 @@ final class SecurityActionChain @Inject() (
       .async(block)
 
   private val insufficientPermissions =
-    Forbidden(
-      Json.obj(
-        "status"  -> "KO",
-        "message" -> "Insufficient permissions for given action"
-      )
-    )
+    Forbidden(Json.obj("message" -> "Insufficient permissions for given action"))
 }

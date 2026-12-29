@@ -16,7 +16,7 @@ case class Blacklist(
     id: UUID = UUID.randomUUID
 ) extends UniqueEntity
 
-case class BlacklistProtocol(label: String, date: LocalDate, start: LocalTime, end: LocalTime, global: Boolean)
+case class BlacklistProtocol(label: String, date: LocalDate, start: LocalTime, end: LocalTime)
 
 object Blacklist {
 

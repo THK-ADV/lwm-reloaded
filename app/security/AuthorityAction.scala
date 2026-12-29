@@ -26,29 +26,14 @@ class AuthorityAction @Inject() (authorityDao: AuthorityDao)(implicit val execut
       .currentUser(request.campusId)
       .map {
         case Some(user) if request.userToken.exists(t => user.isStaff != t.profile.status.isStaff) =>
-          Left(Conflict(Json.obj("status" -> "KO", "message" -> "CampusID profile changed")))
+          Left(Conflict(Json.obj("message" -> "CampusID profile changed")))
         case Some(user) => Right(AuthRequest(request.withCurrentUser(user), user))
         case None       =>
-          Left(
-            Conflict(
-              Json.obj(
-                "status"  -> "KO",
-                "message" -> s"no user found with campusId ${request.campusId}"
-              )
-            )
-          )
+          Left(Conflict(Json.obj("message" -> s"no user found with campusId ${request.campusId}")))
       }
       .recover {
         case denied: AuthorityDao.AccountDenied =>
-          Left(Forbidden(Json.obj("status" -> "KO", "message" -> denied.getMessage)))
-        case t => Left(error(ResultOps.clientMessage(t)))
+          Left(Forbidden(Json.obj("message" -> denied.getMessage)))
+        case t => Left(InternalServerError(Json.obj("message" -> ResultOps.clientMessage(t))))
       }
-
-  private def error(message: String): Result =
-    InternalServerError(
-      Json.obj(
-        "status"  -> "KO",
-        "message" -> message
-      )
-    )
 }

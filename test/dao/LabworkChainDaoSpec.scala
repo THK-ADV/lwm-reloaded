@@ -405,9 +405,6 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       failing("the timetable already blocks this label or slot")(
         timetableDao.addBlacklist(course.id, timetable.id, again.copy(label = "other", id = UUID.randomUUID))
       )
-      failing("only local blacklists can be added to a timetable")(
-        timetableDao.addBlacklist(course.id, timetable.id, again.copy(label = "x", global = true))
-      )
       unknown(timetableDao.addBlacklist(otherCourse.id, timetable.id, again.copy(label = "x")))
       runAsync(TableQuery[BlacklistTable].filter(_.label === "exam").length.result)(_ shouldBe 2)
     }
@@ -490,7 +487,9 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
 
     "close the gap of a removed assignment" in {
       create("a", "b", "c", "d")
-      async(assignmentDao.removeFrom(course.id, idOf("b")))(_ => ())
+      async(assignmentDao.removeFrom(course.id, idOf("b")))(raw =>
+        (json(raw) \\ "label").map(_.as[String]) should not contain "b"
+      )
       assignments() shouldBe List(0 -> "a", 1 -> "c", 2 -> "d")
       create("e")
       assignments().last shouldBe (3 -> "e")

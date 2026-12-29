@@ -50,14 +50,14 @@ final class BlacklistController @Inject() (
     with ResultOps
     with JsonParser {
 
-  def all(global: Option[Boolean], since: Option[String], until: Option[String]) =
+  def all(since: Option[String], until: Option[String]) =
     contextFrom(GetAll).asyncAction { _ =>
       def date(value: Option[String]) = value.map(_.localDate.get.sqlDate)
 
       blacklistDao
         .get(
           List[Option[BlacklistTable => Rep[Boolean]]](
-            global.map(BlacklistDao.globalFilter),
+            Some(_.global),
             date(since).map(TableFilter.sinceFilter),
             date(until).map(TableFilter.untilFilter)
           ).flatten
@@ -102,7 +102,7 @@ final class BlacklistController @Inject() (
 
   private def blacklist(request: Request[AnyContent], id: UUID): Future[BlacklistDb] =
     parseJson[BlacklistProtocol](request)
-      .map(p => BlacklistDb(p.label, p.date.sqlDate, p.start.sqlTime, p.end.sqlTime, p.global, id = id))
+      .map(p => BlacklistDb(p.label, p.date.sqlDate, p.start.sqlTime, p.end.sqlTime, global = true, id = id))
 
   protected override def contextFrom: PartialFunction[Rule, SecureContext] = {
     case Get | GetAll => PartialSecureBlock(List(EmployeeRole))

@@ -77,8 +77,8 @@ trait AssignmentEntryDao extends TableDao[AssignmentEntryTable, AssignmentEntryD
       json <- entry(id)
     } yield json)
 
-  /** Removes an assignment and closes the gap. */
-  def removeFrom(course: UUID, id: UUID): Future[Unit] = {
+  /** Removes an assignment, closes the gap and answers the remaining plan. */
+  def removeFrom(course: UUID, id: UUID): Future[RawJson] = {
     import database.LwmPostgresProfile.api.actionBasedSQLInterpolation
     import JsonSql.setUuid
 
@@ -95,7 +95,7 @@ trait AssignmentEntryDao extends TableDao[AssignmentEntryTable, AssignmentEntryD
         ) o
         where a."ID" = o."ID" and a."INDEX" <> o.index
       """
-    } yield ())
+    } yield labwork.get).flatMap(ofLabwork(course, _))
   }
 
   /** Copies the assignments of another labwork of the course into a labwork that has none. */

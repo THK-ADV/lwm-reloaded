@@ -68,10 +68,10 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
   private val labworksToApplyFor =
     """(
       select coalesce(json_agg(json_build_object('id', l."ID", 'label', l."LABEL", 'description', l."DESCRIPTION",
-        'subscribable', l."SUBSCRIBABLE", 'published', l."PUBLISHED", 'degree', json_build_object('id', l."DEGREE")
+        'subscribable', l."SUBSCRIBABLE", 'degree', json_build_object('id', l."DEGREE")
       ) order by l."LABEL"), '[]')
       from "LABWORK" l
-      where l."SEMESTER" = viewer."SEMESTER" and l."DEGREE" = viewer."ENROLLMENT"
+      where l."SEMESTER" = viewer."SEMESTER" and l."DEGREE" = viewer."ENROLLMENT" and not l."PUBLISHED"
     )"""
 
   private val labworkApplications =

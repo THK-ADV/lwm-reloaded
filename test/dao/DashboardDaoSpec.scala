@@ -131,15 +131,6 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
             "label"        -> "open",
             "description"  -> "text",
             "subscribable" -> true,
-            "published"    -> false,
-            "degree"       -> Json.obj("id" -> degree.id)
-          ),
-          Json.obj(
-            "id"           -> published.id,
-            "label"        -> "published",
-            "description"  -> "text",
-            "subscribable" -> false,
-            "published"    -> true,
             "degree"       -> Json.obj("id" -> degree.id)
           )
         )

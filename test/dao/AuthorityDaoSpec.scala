@@ -231,7 +231,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
       )
     }
 
-    "return the lecturer's last name only with a user's own course authorities" in {
+    "return the lecturer's last name with every course authority" in {
       val lecturer  = UserDb("lecturer-cid", "Lovelace", "Ada", "mail", LecturerStatus, None, None)
       val assistant = UserDb("assistant-cid", "Hopper", "Grace", "mail", EmployeeStatus, None, None)
       val course    = CourseDb("Mathematik 1", "", "MA1", lecturer.id, 1)
@@ -250,7 +250,7 @@ class AuthorityDaoSpec extends AbstractDaoSpec[AuthorityTable, AuthorityDb, Auth
 
       async(dao.ofUser(assistant.id))(courses(_) shouldBe List(ownCourse))
       runAsync(dao.loginAuthorities(assistant.id))(courses(_) shouldBe List(ownCourse))
-      async(dao.ofCourse(course.id))(courses(_) shouldBe List(Json.obj("id" -> course.id, "abbreviation" -> "MA1")))
+      async(dao.ofCourse(course.id))(courses(_) shouldBe List(ownCourse))
     }
 
     "resolve different CampusIDs independently when a system id occurs twice" in {

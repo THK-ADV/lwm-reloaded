@@ -50,7 +50,7 @@ final class UserController @Inject() (
     PartialSecureBlock(List(StudentRole)).asyncAction { request =>
       request.currentUser.toFuture.flatMap { user =>
         if (user.id == student || user.isAuthorized(course = None, List(Admin))) buddyHint(labwork, student, buddy)
-        else Future.successful(Forbidden(Json.obj("status" -> "KO", "message" -> "Insufficient permissions")))
+        else Future.successful(Forbidden(Json.obj("message" -> "Insufficient permissions")))
       }
     }
 
@@ -126,8 +126,8 @@ final class UserController @Inject() (
   def overview() =
     contextFrom(GetAll).asyncAction(_ => userDao.overview().rawResult)
 
-  def people(status: List[String], degree: Option[UUID]) =
-    contextFrom(GetAll).asyncAction(_ => findPeople(status, degree))
+  def people(status: List[String]) =
+    contextFrom(GetAll).asyncAction(_ => findPeople(status, None))
 
   def peopleFrom(course: UUID, status: List[String], degree: Option[UUID]) =
     restrictedContext(course)(GetAll).asyncAction(_ => findPeople(status, degree))

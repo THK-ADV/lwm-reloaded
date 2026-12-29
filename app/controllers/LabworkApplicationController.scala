@@ -78,10 +78,7 @@ final class LabworkApplicationController @Inject() (
       case _                                              =>
         Future.successful(
           Unauthorized(
-            Json.obj(
-              "status"  -> "KO",
-              "message" -> s"${request.campusId.getOrElse("")} is unauthorized for the current action"
-            )
+            Json.obj("message" -> s"${request.campusId.getOrElse("")} is unauthorized for the current action")
           )
         )
     }

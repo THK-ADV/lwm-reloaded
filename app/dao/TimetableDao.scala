@@ -71,7 +71,7 @@ trait TimetableDao extends WriteDao[TimetableTable, TimetableDb] {
   def addBlacklist(course: UUID, timetable: UUID, blacklist: BlacklistDb): Future[RawJson] =
     transaction(for {
       _      <- lock(course, timetable)
-      _      <- ensureLocalAndUnique(timetable, blacklist)
+      _      <- ensureUnique(timetable, blacklist)
       _      <- blacklistQuery += blacklist
       _      <- timetableBlacklistQuery += TimetableBlacklist(timetable, blacklist.id)
       _      <- touch(timetable)
@@ -91,7 +91,7 @@ trait TimetableDao extends WriteDao[TimetableTable, TimetableDb] {
 
     transaction(for {
       _       <- lock(course, timetable)
-      _       <- ensureLocalAndUnique(timetable, blacklist)
+      _       <- ensureUnique(timetable, blacklist)
       shared  <- elsewhere.exists.result
       _       <- ensure(!shared, "blacklist is also used by another course")
       updated <- blacklistQuery
@@ -132,7 +132,7 @@ trait TimetableDao extends WriteDao[TimetableTable, TimetableDb] {
     rows.filter(_.id === timetable).map(_.lastModified).update(LocalDateTime.now.timestamp)
 
   /** Another blacklist of the timetable on the same day must neither share the label nor the time slot. */
-  private def ensureLocalAndUnique(timetable: UUID, blacklist: BlacklistDb): DBIO[Unit] = {
+  private def ensureUnique(timetable: UUID, blacklist: BlacklistDb): DBIO[Unit] = {
     val conflicts = timetableBlacklistQuery
       .filter(_.timetable === timetable)
       .join(blacklistQuery)
@@ -143,8 +143,7 @@ trait TimetableDao extends WriteDao[TimetableTable, TimetableDb] {
           (b.label === blacklist.label || b.start === blacklist.start && b.end === blacklist.end)
       }
 
-    ensure(!blacklist.global, "only local blacklists can be added to a timetable") >>
-      conflicts.exists.result.flatMap(exists => ensure(!exists, "the timetable already blocks this label or slot"))
+    conflicts.exists.result.flatMap(exists => ensure(!exists, "the timetable already blocks this label or slot"))
   }
 
   private def json(timetable: UUID): DBIO[RawJson] = {
