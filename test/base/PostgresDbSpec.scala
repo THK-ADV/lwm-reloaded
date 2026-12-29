@@ -5,6 +5,7 @@ import scala.concurrent.Future
 import scala.util.Using
 
 import org.scalatest.wordspec.AnyWordSpec
+import org.scalatest.Assertion
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
 import slick.jdbc.PostgresProfile.api.Database
 
@@ -20,7 +21,7 @@ abstract class PostgresDbSpec
 
   protected def dependencies: DBIOAction[Unit, NoStream, Effect.Write] = DBIO.successful(())
 
-  protected final def runAsync[R](action: DBIOAction[R, NoStream, Nothing])(assert: R => Unit): Unit =
+  protected final def runAsync[R](action: DBIOAction[R, NoStream, Nothing])(assert: R => Assertion | Unit): Unit =
     async(db.run(action))(assert)
 
   protected final def runAsyncSequence[R](args: DBIO[R]*): Unit =

@@ -2,13 +2,13 @@ package dao
 
 import java.sql.Timestamp
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
 
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 import scala.util.Success
 
-import base.DateGenerator
 import base.PostgresDbSpec
 import database._
 import models.ReportCardEntryDescription
@@ -16,7 +16,7 @@ import models.ReportCardSummary
 import play.api.libs.json.JsObject
 import play.api.libs.json.Json
 
-class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
+class ReportCardEntryDaoSpec extends PostgresDbSpec {
 
   import scala.util.Random.shuffle
 
@@ -69,8 +69,8 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       offset        <- List(7, 0)
     } yield ScheduleEntryDb(
       lab.id,
-      localTime(hour).sqlTime,
-      localTime(hour + 1).sqlTime,
+      LocalTime.of(hour, 0).sqlTime,
+      LocalTime.of(hour + 1, 0).sqlTime,
       day.plusDays(offset).sqlDate,
       rooms.head.id,
       Set.empty,
@@ -362,8 +362,8 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
             index,
             s"Aufgabe ${index + 1}",
             day.plusDays(offset).sqlDate,
-            localTime(hour).sqlTime,
-            localTime(hour + 1).sqlTime,
+            LocalTime.of(hour, 0).sqlTime,
+            LocalTime.of(hour + 1, 0).sqlTime,
             rooms.head.id
           ))
         cards
@@ -408,7 +408,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
         cardOn(day, 8)(students(1)),
       )()
       def description(label: String, types: String*) =
-        ReportCardEntryDescription(label, day, localTime(14, 15), localTime(15, 45), rooms(1).id, types.toSet)
+        ReportCardEntryDescription(label, day, LocalTime.of(14, 15), LocalTime.of(15, 45), rooms(1).id, types.toSet)
       val descriptions = List(description("Nachtestat", "Testat", "Bonus"), description("Gespräch"))
 
       async(dao.extend(otherCourse, lab.id, descriptions).failed)(_.getMessage should include("no entity found"))
@@ -423,7 +423,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
             (students(1).id, 2, "Gespräch", Set.empty)
           )
         added.map(_._1).map(c => (c.date, c.start, c.end)).toSet shouldBe Set(
-          (day.sqlDate, localTime(14, 15).sqlTime, localTime(15, 45).sqlTime)
+          (day.sqlDate, LocalTime.of(14, 15).sqlTime, LocalTime.of(15, 45).sqlTime)
         )
       }
     }
@@ -432,15 +432,7 @@ class ReportCardEntryDaoSpec extends PostgresDbSpec with DateGenerator {
       val entries = for {
         l <- labs
         s <- shuffle(students).take(20)
-      } yield ReportCardEntryDb(
-        s.id,
-        l.id,
-        "",
-        randomLocalDate.sqlDate,
-        randomLocalTime.sqlTime,
-        randomLocalTime.sqlTime,
-        rooms.head.id
-      )
+      } yield cardOf(s, l)
       val labwork = labs(2).id
 
       insertCards(entries*)()

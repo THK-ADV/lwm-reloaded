@@ -2,11 +2,11 @@ package dao
 
 import java.sql.Timestamp
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
 
 import scala.concurrent.ExecutionContext.Implicits.global
 
-import base.DateGenerator
 import base.PostgresDbSpec
 import database._
 import database.helper.UserStatus
@@ -16,7 +16,7 @@ import play.api.libs.json.JsValue
 import play.api.libs.json.Json
 import security.LWMRole
 
-final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
+final class StudentSearchDaoSpec extends PostgresDbSpec {
 
   import profile.api._
   import utils.date.DateTimeOps.LocalDateConverter
@@ -69,8 +69,8 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
       labwork.id,
       s"card $index",
       today.sqlDate,
-      localTime(8).sqlTime,
-      localTime(9).sqlTime,
+      LocalTime.of(8, 0).sqlTime,
+      LocalTime.of(9, 0).sqlTime,
       room.id,
       index
     )
@@ -82,8 +82,8 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
     ReportCardRescheduledDb(
       first.id,
       today.plusDays(minute).sqlDate,
-      localTime(14).sqlTime,
-      localTime(15).sqlTime,
+      LocalTime.of(14, 0).sqlTime,
+      LocalTime.of(15, 0).sqlTime,
       newRoom.id,
       reason = Some("Privat"),
       lastModified = Timestamp.valueOf(today.atTime(12, minute)),

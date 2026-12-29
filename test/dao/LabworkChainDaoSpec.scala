@@ -1,10 +1,11 @@
 package dao
 
+import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
 
 import scala.concurrent.Future
 
-import base.DateGenerator
 import base.PostgresDbSpec
 import dao.helper.ModelAlreadyExists
 import dao.helper.NoEntityFound
@@ -23,7 +24,7 @@ import play.api.libs.json.Json
 import utils.date.DateTimeOps._
 
 /** The statements behind the labwork chain: applications, assignments, timetable, groups and schedule. */
-final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
+final class LabworkChainDaoSpec extends PostgresDbSpec {
 
   import AbstractDaoSpec._
   import profile.api._
@@ -39,7 +40,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
   private val lab      = LabworkDb("lab", "", semesters.head.id, course.id, degrees.head.id, subscribable = true)
   private val sibling  = lab.copy(label = "sibling", id = UUID.randomUUID)
   private val foreign  = lab.copy(label = "foreign", course = otherCourse.id, id = UUID.randomUUID)
-  private val day      = localDate(2026, 3, 29) // summer time starts
+  private val day      = LocalDate.of(2026, 3, 29) // summer time starts
   private val lecturer = employees.head
 
   protected override def dependencies =
@@ -58,10 +59,11 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
 
   "The schedule of a labwork" should {
 
-    val a    = PlannedGroup("A", students.take(3).map(_.id).toSet)
-    val b    = PlannedGroup("B", students.slice(3, 5).map(_.id).toSet)
-    val one  = PlannedEntry(day, localTime(8), localTime(9, 30), rooms.head.id, employees.take(2).map(_.id).toSet, a.id)
-    val two  = one.copy(start = localTime(10), end = localTime(11), supervisor = Set.empty, group = b.id)
+    val a   = PlannedGroup("A", students.take(3).map(_.id).toSet)
+    val b   = PlannedGroup("B", students.slice(3, 5).map(_.id).toSet)
+    val one =
+      PlannedEntry(day, LocalTime.of(8, 0), LocalTime.of(9, 30), rooms.head.id, employees.take(2).map(_.id).toSet, a.id)
+    val two  = one.copy(start = LocalTime.of(10, 0), end = LocalTime.of(11, 0), supervisor = Set.empty, group = b.id)
     val plan = SchedulePlan(lab.id, Vector(a, b), Vector(two, one))
 
     "reject empty plans, duplicate groups and groups without appointments before inserting" in {
@@ -227,9 +229,11 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
   }
 
   "The timetable of a labwork" should {
-    val global    = BlacklistDb("global", day.sqlDate, localTime(0).sqlTime, localTime(23, 59).sqlTime, global = true)
-    val local     = global.copy(label = "local", date = day.plusDays(1).sqlDate, global = false, id = UUID.randomUUID)
-    val slot      = TimetableEntry(employees.take(2).map(_.id).toSet, rooms.head.id, 1, localTime(8), localTime(9))
+    val global =
+      BlacklistDb("global", day.sqlDate, LocalTime.of(0, 0).sqlTime, LocalTime.of(23, 59).sqlTime, global = true)
+    val local = global.copy(label = "local", date = day.plusDays(1).sqlDate, global = false, id = UUID.randomUUID)
+    val slot  =
+      TimetableEntry(employees.take(2).map(_.id).toSet, rooms.head.id, 1, LocalTime.of(8, 0), LocalTime.of(9, 0))
     val late      = slot.copy(supervisor = Set.empty, dayIndex = 2)
     val timetable = TimetableDb(lab.id, Set(slot, late), day.sqlDate, Set(global.id, local.id))
 
@@ -287,7 +291,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
         plan.start shouldBe day
         plan.entries should contain theSameElementsAs Vector(slot, late)
         plan.blocked should contain theSameElementsAs
-          List(day, day.plusDays(1)).map(Interval(_, localTime(0), localTime(23, 59)))
+          List(day, day.plusDays(1)).map(Interval(_, LocalTime.of(0, 0), LocalTime.of(23, 59)))
       }
     }
 
@@ -347,7 +351,8 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
       create()
       val other = timetable.copy(labwork = foreign.id, localBlacklist = Set.empty, id = UUID.randomUUID)
       async(timetableDao.createIn(otherCourse.id, other))(_ => ())
-      val exam  = BlacklistDb("exam", day.sqlDate, localTime(10).sqlTime, localTime(12).sqlTime, global = false)
+      val exam =
+        BlacklistDb("exam", day.sqlDate, LocalTime.of(10, 0).sqlTime, LocalTime.of(12, 0).sqlTime, global = false)
       val again = exam.copy(id = UUID.randomUUID)
 
       async(timetableDao.addBlacklist(course.id, timetable.id, exam))(
@@ -366,7 +371,7 @@ final class LabworkChainDaoSpec extends PostgresDbSpec with DateGenerator {
 
     "change its own local blacklists only" in {
       create()
-      val moved = local.copy(label = "moved", start = localTime(8).sqlTime, end = localTime(9).sqlTime)
+      val moved = local.copy(label = "moved", start = LocalTime.of(8, 0).sqlTime, end = LocalTime.of(9, 0).sqlTime)
 
       async(timetableDao.updateBlacklist(course.id, timetable.id, moved)) { raw =>
         (json(raw) \\ "label").map(_.as[String]) should contain("moved")

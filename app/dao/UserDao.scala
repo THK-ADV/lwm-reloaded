@@ -46,8 +46,6 @@ trait UserDao extends AbstractDao[UserTable, UserDb, User] {
   /** The CampusID of a possible partner and whether they have chosen the requester for the labwork too. */
   def buddy(requesterId: UUID, campusId: String, labwork: UUID): Future[Option[(String, Boolean)]]
 
-  private[dao] def makeUserModel(profile: KeycloakUser): Future[UserDb]
-
   def login(profile: KeycloakUser): Future[(User, RawJson)]
 
   def syncAccounts(): Future[Seq[(UUID, String)]]
@@ -160,7 +158,7 @@ final class UserDaoImpl @Inject() (
       db.run(action.transactionally)
     }
 
-  private[dao] def makeUserModel(profile: KeycloakUser): Future[UserDb] =
+  private def makeUserModel(profile: KeycloakUser): Future[UserDb] =
     if (profile.status == StudentStatus) degreeDao.campusDegrees().map(profile.toUserDb)
     else Future.successful(profile.toUserDb(Map.empty))
 

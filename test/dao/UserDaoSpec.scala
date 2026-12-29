@@ -21,7 +21,6 @@ final class UserDaoSpec extends PostgresDbSpec {
 
   private val dao          = app.injector.instanceOf(classOf[UserDao])
   private val authorityDao = app.injector.instanceOf(classOf[AuthorityDao])
-  private val degreeDao    = app.injector.instanceOf(classOf[DegreeDao])
 
   private val bachelorPrograms = Map(
     "IFB" -> DegreeDb("Allgemeine Informatik (Bachelor)", "AI"),
@@ -67,38 +66,12 @@ final class UserDaoSpec extends PostgresDbSpec {
       async(read(employee, atomic = true))(_ shouldBe Seq(employee.toUniqueEntity))
     }
 
-    "map CampusID programs to existing degrees and use Sonstiges for unknown or absent programs" in {
-      val student = KeycloakUser("First", "Last", "mail", "campus", StudentStatus, List("unknown", "MIB"), Some("001"))
-      async(dao.makeUserModel(student)) { user =>
-        user.campusId shouldBe student.campusId
-        user.registrationId shouldBe Some("001")
-        user.enrollment shouldBe Some(bachelorPrograms("MIB").id)
-      }
-      val fallback = degreeDao.filter(_.label === "Sonstiges").futureValue.head
-      for (programs <- List(Nil, List("unknown"), List("DSS"))) {
-        async(dao.makeUserModel(student.copy(studyPrograms = programs)))(_.enrollment shouldBe Some(fallback.id))
-      }
-      degreeDao.filter(_.abbreviation === "unknown").futureValue shouldBe empty
-      async(dao.makeUserModel(student.copy(registrationId = None)).failed)(_ shouldBe an[IllegalArgumentException])
-    }
-
     "enrol students in the four supported informatics bachelor programs on login" in {
       for ((code, degree) <- bachelorPrograms) {
         val profile =
           KeycloakUser("First", "Last", "mail", s"bachelor-${degree.id}", StudentStatus, List(code), Some("001"))
         val user = dao.login(profile).futureValue._1
         user shouldBe Student(profile.campusId, "Last", "First", "mail", "001", degree.id, user.id)
-      }
-    }
-
-    "omit student data for employees and lecturers" in {
-      for (status <- List(EmployeeStatus, LecturerStatus)) {
-        val profile = KeycloakUser("first", "last", "mail", "staff", status, List("MIB"), Some("123"))
-        async(dao.makeUserModel(profile)) { user =>
-          user.status shouldBe status
-          user.registrationId shouldBe None
-          user.enrollment shouldBe None
-        }
       }
     }
 

@@ -2,11 +2,11 @@ package keycloakapi
 
 import auth.KeycloakRealm
 import database.helper.UserStatus._
-import base.FileSpec
 import base.LwmFakeApplication
 import base.TestBaseDefinition
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
+import play.api.libs.json.JsObject
 import play.api.libs.json.Json
 import play.api.libs.ws.WSClient
 import play.api.mvc.Results._
@@ -17,8 +17,33 @@ class KeycloakApiServiceSpec
     extends AnyWordSpec
     with TestBaseDefinition
     with GuiceOneAppPerSuite
-    with LwmFakeApplication
-    with FileSpec {
+    with LwmFakeApplication {
+
+  private val bearerToken = Json.obj("access_token" -> "access", "token_type" -> "bearer")
+
+  private def account(username: String, firstname: String, lastname: String, attributes: JsObject) =
+    Json.obj(
+      "username"   -> username,
+      "firstName"  -> firstname,
+      "lastName"   -> lastname,
+      "email"      -> s"$username@example.org",
+      "enabled"    -> true,
+      "attributes" -> attributes
+    )
+
+  private val student = account(
+    "avram",
+    "Robert",
+    "Avram",
+    Json.obj(
+      "campus-affiliation-type" -> List("student", "member"),
+      "student-id"              -> List("12345678"),
+      "campus-study-program"    -> List("MIB")
+    )
+  )
+
+  private val employee =
+    account("lwmadmin", "LWM2", "Admin", Json.obj("campus-affiliation-type" -> List("employee", "member")))
 
   private val service = app.injector.instanceOf(classOf[KeycloakApiService])
 
@@ -32,8 +57,6 @@ class KeycloakApiServiceSpec
       seconds: Int
   )(test: (KeycloakApiService, java.util.concurrent.atomic.AtomicInteger) => Unit): Unit = {
     val requests = new java.util.concurrent.atomic.AtomicInteger
-    val token    = Json.parse(readTestResourceFile("bearer_token.json"))
-    val bearer   = "bearer " + (token \ "access_token").as[String]
     Server.withRouterFromComponents(
       play.core.server.ServerConfig(mode = play.api.Mode.Test, address = "127.0.0.1", port = Some(0))
     ) { components =>
@@ -48,13 +71,13 @@ class KeycloakApiServiceSpec
             )
             if (request.body.asFormUrlEncoded.contains(expected)) {
               requests.incrementAndGet()
-              Ok(token.as[play.api.libs.json.JsObject] ++ Json.obj("expires_in" -> seconds))
+              Ok(bearerToken ++ Json.obj("expires_in" -> seconds))
             } else Unauthorized
           }
         case GET(p"/auth/admin/realms/test/users" ? q"username=$name") =>
           defaultActionBuilder { request =>
             if (
-              !request.headers.get("Authorization").contains(bearer) || !request
+              !request.headers.get("Authorization").contains("bearer access") || !request
                 .getQueryString("exact")
                 .contains("true")
             ) Unauthorized
@@ -62,8 +85,8 @@ class KeycloakApiServiceSpec
               name match {
                 case "reject"                       => Unauthorized
                 case "renew" if requests.get() == 1 => Unauthorized
-                case "avram" | "renew"              => Ok(Json.parse(readTestResourceFile("keycloak_student.json")))
-                case "lwmadmin"                     => Ok(Json.parse(readTestResourceFile("keycloak_employee.json")))
+                case "avram" | "renew"              => Ok(Json.arr(student))
+                case "lwmadmin"                     => Ok(Json.arr(employee))
                 case _                              => Ok(Json.arr())
               }
           }
@@ -88,9 +111,8 @@ class KeycloakApiServiceSpec
     }
 
     "reject disabled accounts and LDAP records with a matching username" in {
-      val account = Json.parse(readTestResourceFile("keycloak_student.json")).as[List[play.api.libs.json.JsObject]].head
       for (patch <- List(Json.obj("enabled" -> false), Json.obj("federationLink" -> "ldap"))) {
-        (account ++ patch).validate[KeycloakUser].isError shouldBe true
+        (student ++ patch).validate[KeycloakUser].isError shouldBe true
       }
     }
 
@@ -120,7 +142,7 @@ class KeycloakApiServiceSpec
       async(service.fetchUser("avram")) { student =>
         student.status shouldBe StudentStatus
         student.campusId shouldBe "avram"
-        student.email shouldBe "foo@foo.com"
+        student.email shouldBe "avram@example.org"
         student.lastname shouldBe "Avram"
         student.firstname shouldBe "Robert"
         student.studyPrograms shouldBe List("MIB")
@@ -135,7 +157,7 @@ class KeycloakApiServiceSpec
     "fetch an employee" in withKeycloak { service =>
       async(service.fetchUser("lwmadmin")) { employee =>
         employee.status shouldBe EmployeeStatus
-        employee.email shouldBe "uwe.muesse@th-koeln.de"
+        employee.email shouldBe "lwmadmin@example.org"
         employee.lastname shouldBe "Admin"
         employee.firstname shouldBe "LWM2"
         employee.studyPrograms shouldBe empty

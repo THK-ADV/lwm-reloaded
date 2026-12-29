@@ -20,7 +20,8 @@ trait TestBaseDefinition
   implicit override lazy val patienceConfig: PatienceConfig =
     PatienceConfig(org.scalatest.time.Span(60, org.scalatest.time.Seconds))
 
-  final def async[R](future: Future[R]): (R => Unit) => Unit = whenReady(future, timeout(60.seconds))
+  final def async[R](future: Future[R])(assert: R => Assertion | Unit): Unit =
+    whenReady(future, timeout(60.seconds))(assert): Unit
 
   final def failing(message: String)(future: Future[Any]): Unit =
     async(future.failed)(_.getMessage should include(message))

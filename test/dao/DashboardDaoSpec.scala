@@ -3,11 +3,11 @@ package dao
 import java.sql.Timestamp
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.util.UUID
 
 import scala.concurrent.ExecutionContext.Implicits.global
 
-import base.DateGenerator
 import base.PostgresDbSpec
 import database._
 import database.helper.UserStatus
@@ -18,7 +18,7 @@ import play.api.libs.json.JsValue
 import play.api.libs.json.Json
 import security.LWMRole
 
-final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
+final class DashboardDaoSpec extends PostgresDbSpec {
 
   import profile.api._
   import utils.date.DateTimeOps.LocalDateConverter
@@ -64,8 +64,8 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
   private def entry(labwork: LabworkDb, group: GroupDb, day: Int) =
     ScheduleEntryDb(
       labwork.id,
-      localTime(8).sqlTime,
-      localTime(9, 30).sqlTime,
+      LocalTime.of(8, 0).sqlTime,
+      LocalTime.of(9, 30).sqlTime,
       today.plusDays(day).sqlDate,
       room.id,
       Set.empty,
@@ -84,8 +84,8 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
       labwork.id,
       s"card $index",
       today.plusDays(index).sqlDate,
-      localTime(8).sqlTime,
-      localTime(9).sqlTime,
+      LocalTime.of(8, 0).sqlTime,
+      LocalTime.of(9, 0).sqlTime,
       room.id,
       index
     )
@@ -102,8 +102,8 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
     ReportCardRescheduledDb(
       moved.id,
       today.plusDays(day).sqlDate,
-      localTime(14).sqlTime,
-      localTime(15).sqlTime,
+      LocalTime.of(14, 0).sqlTime,
+      LocalTime.of(15, 0).sqlTime,
       newRoom.id,
       lastModified = Timestamp.valueOf(today.atTime(12, minute)),
     )
