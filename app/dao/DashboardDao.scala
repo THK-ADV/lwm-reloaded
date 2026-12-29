@@ -1,20 +1,19 @@
 package dao
 
-import java.util.UUID
 import javax.inject.Inject
 
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import dao.helper.JsonSql
-import database.helper.UserStatus.StudentStatus
+import database.LwmPostgresProfile.api._
 import models.RawJson
-import slick.jdbc.PostgresProfile.api._
+import security.CurrentUser
 
 trait DashboardDao {
 
   /** The landing page of a user in the current semester. Its content depends on whether the user is a student. */
-  def dashboard(user: UUID, ownEntriesOnly: Boolean): Future[RawJson]
+  def dashboard(user: CurrentUser, ownEntriesOnly: Boolean): Future[RawJson]
 }
 
 /**
@@ -52,9 +51,7 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
         join "ROOMS" r on r."ID" = e."ROOM"
         join "GROUP" g on g."ID" = e."GROUP"
         where l."SEMESTER" = viewer."SEMESTER"
-          and l."COURSE" in (
-            select a."COURSE" from ${AuthorityDao.validGrants} where a."USER" = viewer."ID"
-          )
+          and l."COURSE" = any(viewer.courses)
           and (not viewer.own_entries_only or exists (
             select from "SCHEDULE_ENTRY_SUPERVISOR" v
             where v."SCHEDULE_ENTRY" = e."ID" and v."SUPERVISOR" = viewer."ID"
@@ -125,29 +122,27 @@ final class DashboardDaoImpl @Inject() (db: Database, private implicit val execu
       where e."STUDENT" = viewer."ID"
     )"""
 
-  override def dashboard(user: UUID, ownEntriesOnly: Boolean): Future[RawJson] =
+  private val studentContent =
+    s"""'user', json_build_object('id', viewer."ID"),
+        'labworks', $labworksToApplyFor,
+        'labworkApplications', $labworkApplications,
+        'reportCards', $reportCards,
+        'evaluationResults', $evaluationResults,"""
+
+  override def dashboard(user: CurrentUser, ownEntriesOnly: Boolean): Future[RawJson] = {
+    val content = if (user.isStaff) "" else studentContent
+
     db.run(sql"""
       with viewer as materialized (
-        select u."ID", u."STATUS", u."ENROLLMENT", $ownEntriesOnly as own_entries_only, s."ID" as "SEMESTER",
-          json_build_object('label', s."LABEL", 'start', s."START", 'end', s."END") as semester
+        select u."ID", u."ENROLLMENT", $ownEntriesOnly as own_entries_only, ${user.courses} as courses,
+          s."ID" as "SEMESTER", json_build_object('label', s."LABEL", 'start', s."START", 'end', s."END") as semester
         from "USERS" u cross join "SEMESTERS" s
-        where u."ID" = $user and u."DISABLED_AT" is null
-          and current_date between s."START" and s."END"
+        where u."ID" = ${user.id} and current_date between s."START" and s."END"
         limit 1
       )
-      select case when viewer."STATUS" = ${StudentStatus.label} then json_build_object(
-        'user', json_build_object('id', viewer."ID"),
-        'semester', viewer.semester,
-        'labworks', #$labworksToApplyFor,
-        'labworkApplications', #$labworkApplications,
-        'reportCards', #$reportCards,
-        'evaluationResults', #$evaluationResults,
-        'schedules', #$schedules
-      ) else json_build_object(
-        'semester', viewer.semester,
-        'schedules', #$schedules
-      ) end
+      select json_build_object(#$content 'semester', viewer.semester, 'schedules', #$schedules)
       from viewer
     """.as[RawJson].headOption)
-      .map(_.getOrElse(throw new NoSuchElementException(s"no user $user or no current semester")))
+      .map(_.getOrElse(throw new NoSuchElementException(s"no user ${user.id} or no current semester")))
+  }
 }

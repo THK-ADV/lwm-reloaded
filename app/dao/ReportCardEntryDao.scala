@@ -68,7 +68,7 @@ trait ReportCardEntryDao extends TableDao[ReportCardEntryTable, ReportCardEntryD
    */
   def participantsOf(course: UUID, scheduleEntry: UUID): Future[RawJson] = {
     db.run(sql"""
-      with slot as materialized (
+      with slot as (
         select s.* from "SCHEDULE_ENTRY" s
         join "LABWORK" l on l."ID" = s."LABWORK"
         where s."ID" = $scheduleEntry and l."COURSE" = $course
@@ -154,7 +154,7 @@ trait ReportCardEntryDao extends TableDao[ReportCardEntryTable, ReportCardEntryD
    */
   def rescheduleCandidates(course: UUID, semester: UUID): Future[RawJson] = {
     db.run(sql"""
-      with cards as materialized (
+      with cards as (
         select r.* from "REPORT_CARD_ENTRY" r
         join "LABWORK" l on l."ID" = r."LABWORK"
         where l."COURSE" = $course and l."SEMESTER" = $semester

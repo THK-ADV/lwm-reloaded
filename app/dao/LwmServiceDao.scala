@@ -82,10 +82,10 @@ final class LwmServiceDaoImpl @Inject() (
     val cards = cardsOf(labwork, student)
 
     changeGroups(course, labwork, group)(for {
-      _ <- LabworkScope.ensureUnevaluated(labwork, Some(student))
-      _ <- ensureRemaining(group, "removal")
-      _ <- leave(student, group)
-      _ <- labworkApplicationDao.tableQuery.filter(a => a.labwork === labwork && a.user === student).delete
+      _       <- LabworkScope.ensureUnevaluated(labwork, Some(student))
+      _       <- ensureRemaining(group, "removal")
+      _       <- leave(student, group)
+      _       <- labworkApplicationDao.tableQuery.filter(a => a.labwork === labwork && a.user === student).delete
       removed <- cards.delete
     } yield removed)
   }

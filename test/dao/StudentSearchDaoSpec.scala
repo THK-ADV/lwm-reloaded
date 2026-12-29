@@ -5,6 +5,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
 
+import scala.concurrent.ExecutionContext.Implicits.global
+
 import base.DateGenerator
 import base.PostgresDbSpec
 import database._
@@ -21,8 +23,9 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
   import utils.date.DateTimeOps.LocalDateConverter
   import utils.date.DateTimeOps.LocalTimeConverter
 
-  private val dao   = app.injector.instanceOf(classOf[StudentSearchDao])
-  private val today = LocalDate.now
+  private val dao         = app.injector.instanceOf(classOf[StudentSearchDao])
+  private val authorities = app.injector.instanceOf(classOf[AuthorityDao])
+  private val today       = LocalDate.now
   Timestamp.valueOf(LocalDateTime.of(2026, 10, 1, 12, 30, 59))
 
   private def semester(label: String, start: LocalDate) =
@@ -91,7 +94,10 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
   private val moves = List(move(2), move(1))
 
   private def search(viewer: UserDb, target: UserDb = student)(assert: JsValue => Unit): Unit =
-    async(dao.reportCards(viewer.id, target.id))(json => assert(Json.parse(json.value)))
+    async(reportCards(viewer, target.id))(json => assert(Json.parse(json.value)))
+
+  private def reportCards(viewer: UserDb, target: UUID) =
+    authorities.currentUser(viewer.campusId).flatMap(user => dao.reportCards(user.get, target))
 
   private def visible(json: JsValue) =
     (json \ "courses").as[List[JsObject]].map { c =>
@@ -116,14 +122,14 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
 
     "refuse users without a valid admin role or course authority" in
       List(student, former, exAdmin).foreach { viewer =>
-        async(dao.reportCards(viewer.id, student.id).failed)(_ shouldBe a[NoSuchElementException])
+        async(reportCards(viewer, student.id).failed)(_ shouldBe a[NoSuchElementException])
       }
 
     "hide profiles outside the viewer's courses, including with a legacy course-bound admin grant" in {
       val legacy = AuthorityDb(assistant.id, adminRole.id, Some(courseC.id))
       runAsyncSequence(TableQuery[AuthorityTable].forceInsert(legacy))
       search(assistant)(visible(_) shouldBe List("B" -> Seq("currentB")))
-      async(dao.reportCards(assistant.id, newcomer.id).failed)(_ shouldBe a[NoSuchElementException])
+      async(reportCards(assistant, newcomer.id).failed)(_ shouldBe a[NoSuchElementException])
       runAsyncSequence(
         TableQuery[AuthorityTable].filter(_.id === legacy.id).delete,
         TableQuery[LabworkApplicationTable].forceInsert(LabworkApplicationDb(currentB.id, newcomer.id, Set.empty))
@@ -131,9 +137,8 @@ final class StudentSearchDaoSpec extends PostgresDbSpec with DateGenerator {
       search(assistant, newcomer)(visible(_) shouldBe empty)
     }
 
-    "fail for unknown students and searching users" in {
-      async(dao.reportCards(admin.id, UUID.randomUUID).failed)(_ shouldBe a[NoSuchElementException])
-      async(dao.reportCards(UUID.randomUUID, student.id).failed)(_ shouldBe a[NoSuchElementException])
+    "fail for unknown students" in {
+      async(reportCards(admin, UUID.randomUUID).failed)(_ shouldBe a[NoSuchElementException])
     }
 
     "return a student without report cards" in

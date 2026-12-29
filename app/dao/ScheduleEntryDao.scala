@@ -47,6 +47,7 @@ trait ScheduleEntryDao extends TableDao[ScheduleEntryTable, ScheduleEntryDb] {
       from "SCHEDULE_ENTRY" s
       join "LABWORK" l on l."ID" = s."LABWORK"
       join "ROOMS" r on r."ID" = s."ROOM"
+      -- counting once per group instead of once per appointment
       join (
         select g."ID", g."LABEL", count(m."ID") as size from "GROUP" g
         left join "GROUP_MEMBERSHIP" m on m."GROUP" = g."ID"

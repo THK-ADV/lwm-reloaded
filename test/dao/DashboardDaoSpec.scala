@@ -5,6 +5,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
 
+import scala.concurrent.ExecutionContext.Implicits.global
+
 import base.DateGenerator
 import base.PostgresDbSpec
 import database._
@@ -22,9 +24,10 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
   import utils.date.DateTimeOps.LocalDateConverter
   import utils.date.DateTimeOps.LocalTimeConverter
 
-  private val dao   = app.injector.instanceOf(classOf[DashboardDao])
-  private val today = LocalDate.now
-  private val stamp = Timestamp.valueOf(LocalDateTime.of(2026, 10, 1, 12, 30, 59))
+  private val dao         = app.injector.instanceOf(classOf[DashboardDao])
+  private val authorities = app.injector.instanceOf(classOf[AuthorityDao])
+  private val today       = LocalDate.now
+  private val stamp       = Timestamp.valueOf(LocalDateTime.of(2026, 10, 1, 12, 30, 59))
 
   private def semester(label: String, start: LocalDate) =
     SemesterDb(label, label, start.sqlDate, start.plusDays(60).sqlDate, start.plusDays(50).sqlDate)
@@ -108,7 +111,9 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
   private val application = LabworkApplicationDb(open.id, student.id, Set(friend.id), stamp)
 
   private def dashboard(user: UserDb, ownEntriesOnly: Boolean = true)(assert: JsValue => Unit): Unit =
-    async(dao.dashboard(user.id, ownEntriesOnly))(json => assert(Json.parse(json.value)))
+    async(authorities.currentUser(user.campusId).flatMap(u => dao.dashboard(u.get, ownEntriesOnly)))(json =>
+      assert(Json.parse(json.value))
+    )
 
   private def scheduled(json: JsValue) =
     (json \ "schedules").as[List[JsObject]].map { l =>
@@ -210,7 +215,9 @@ final class DashboardDaoSpec extends PostgresDbSpec with DateGenerator {
     }
 
     "fail for unknown users" in
-      async(dao.dashboard(UUID.randomUUID, ownEntriesOnly = true).failed)(_ shouldBe a[NoSuchElementException])
+      async(dao.dashboard(security.CurrentUser(UUID.randomUUID, Nil, isStaff = false), ownEntriesOnly = true).failed)(
+        _ shouldBe a[NoSuchElementException]
+      )
   }
 
   protected override def dependencies: DBIOAction[Unit, NoStream, Effect.Write] = {

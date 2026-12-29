@@ -33,7 +33,7 @@ final class StudentSearchController @Inject() (
 
       (for {
         user  <- request.currentUser.toFuture
-        cards <- studentSearchDao.reportCards(user.id, student)
+        cards <- studentSearchDao.reportCards(user, student)
       } yield cards).rawResult
     }
 
