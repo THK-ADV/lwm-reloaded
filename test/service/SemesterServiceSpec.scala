@@ -4,7 +4,6 @@ import base.TestBaseDefinition
 import dao.SemesterDao
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar.mock
-import service.actor.NaturalDescribableYear
 
 class SemesterServiceSpec extends AnyWordSpec with TestBaseDefinition {
 
@@ -12,16 +11,14 @@ class SemesterServiceSpec extends AnyWordSpec with TestBaseDefinition {
 
   "A SemesterServiceSpec" should {
     "create summer semester by year" in {
-      val year   = NaturalDescribableYear(2018)
-      val summer = service.summerSemester(year)
+      val summer = service.summerSemester(2018)
 
       summer.label shouldBe "Sommersemester 2018"
       summer.abbreviation shouldBe "SoSe 18"
     }
 
     "create winter semester by year" in {
-      val year   = NaturalDescribableYear(2018)
-      val winter = service.winterSemester(year)
+      val winter = service.winterSemester(2018)
 
       winter.label shouldBe "Wintersemester 2018/2019"
       winter.abbreviation shouldBe "WS 18/19"

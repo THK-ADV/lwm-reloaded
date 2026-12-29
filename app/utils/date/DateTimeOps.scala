@@ -10,8 +10,6 @@ import java.time.LocalTime
 
 import scala.util.Try
 
-import models.helper.TimetableDateEntry
-
 object DateTimeOps extends DateTimeFormatterPattern {
 
   implicit class LocalDateConverter(val date: LocalDate) {
@@ -42,19 +40,6 @@ object DateTimeOps extends DateTimeFormatterPattern {
     def localDate: Try[LocalDate] = Try(LocalDate.parse(string, dateFormatter))
 
     def localTime: Try[LocalTime] = Try(LocalTime.parse(string, timeFormatter))
-  }
-
-  def toLocalDateTime(entry: TimetableDateEntry): LocalDateTime = {
-    entry.date.atTime(entry.start)
-  }
-
-  def mapUntil[A](start: LocalDate, end: LocalDate, f: (LocalDate) => A): Seq[A] = {
-    val days = ChronoUnit.DAYS.between(start, end)
-    (0L until days).map(f.compose(start.plusDays))
-  }
-
-  def mapTo[A](start: LocalDate, end: LocalDate, f: (LocalDate) => A): Seq[A] = {
-    mapUntil(start, end.plusDays(1), f)
   }
 
   final case class Interval(start: LocalDateTime, end: LocalDateTime) {

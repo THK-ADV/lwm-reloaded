@@ -16,8 +16,8 @@ import pdi.jwt.JwtAlgorithm
 import pdi.jwt.JwtJson
 import pdi.jwt.JwtOptions
 import play.api.libs.json._
+import play.api.libs.ws.WSClient
 import play.api.mvc.Request
-import service.Webservice
 
 object KeycloakAuthorization {
   private case class KeycloakCert(
@@ -39,7 +39,7 @@ object KeycloakAuthorization {
 
 class KeycloakAuthorization @Inject() (
     realm: KeycloakRealm,
-    ws: Webservice
+    ws: WSClient
 ) extends OAuthAuthorization {
 
   import KeycloakAuthorization._
@@ -91,8 +91,8 @@ class KeycloakAuthorization @Inject() (
   }
 
   private def fetchSigningKeys(): Future[SigningKeys] =
-    ws.get(realm.jwksUrl) { json =>
-      val certs = (json \ "keys")
+    ws.url(realm.jwksUrl).get().map { response =>
+      val certs = (response.json \ "keys")
         .as[Seq[JsValue]]
         .flatMap(_.asOpt[KeycloakCert])
         .filter(c => c.kty == "RSA" && c.use.forall(_ == "sig") && c.alg.forall(_ == "RS256"))

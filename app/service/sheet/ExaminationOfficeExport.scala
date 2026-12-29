@@ -1,7 +1,5 @@
 package service.sheet
 
-import java.time.format.DateTimeFormatter
-
 import scala.util.Try
 
 import models.Graduate
@@ -12,8 +10,17 @@ import org.apache.poi.ss.usermodel.BorderStyle
 import org.apache.poi.ss.usermodel.IndexedColors
 import org.apache.poi.ss.util.CellRangeAddress
 import org.apache.poi.ss.util.RegionUtil
+import service.sheet.SheetService._
 
-object ExaminationOfficeExport extends DefaultExportTemplate {
+object ExaminationOfficeExport {
+
+  private val columns = List(
+    Column("#", Small),
+    Column("Nachname"),
+    Column("Vorname"),
+    Column("MatNr.", Medium),
+    Column("Datum", Medium)
+  )
 
   def createSheet(
       graduates: Seq[Graduate],
@@ -21,54 +28,21 @@ object ExaminationOfficeExport extends DefaultExportTemplate {
       firstName: String,
       lastName: String
   ): Try[ByteArrayOutputStream] = {
-    val header = defaultHeader(labwork.course, labwork.lecturer, labwork.degree)
-    val sheet  = Sheet(labwork.degree, header, rowHeader(), content(graduates), defaultFooter())
-
-    SheetService.createSheet(sheet) { sheet0 =>
-      createClosing(sheet0, signature(firstName, lastName), sheet.rowContent.size, sheet.rowContent.head.size)
+    val rows = graduates.zipWithIndex.map {
+      case (g, index) =>
+        List((index + 1).toString, g.lastname, g.firstname, g.registrationId, g.lastModified.format(DateFormat))
+    }
+    val left = s"${labwork.course}\n${labwork.lecturer}"
+    SheetService.createSheet(Sheet(labwork.degree, left, labwork.degree, columns, rows)) {
+      sign(_, rows.size + 3, s"Für die Richtigkeit der Angaben: ${firstName.charAt(0)}. $lastName")
     }
   }
 
-  private def createClosing(sheet: HSSFSheet, signature: Signature, lastRow: Int, maxCol: Int): Unit = {
-    val row         = sheet.createRow(lastRow + 3)
-    val mergeRegion = new CellRangeAddress(row.getRowNum, row.getRowNum, maxCol - 3, maxCol - 1)
-    sheet.addMergedRegion(mergeRegion)
-    val cell = row.createCell(maxCol - 3)
-
-    RegionUtil.setBorderTop(BorderStyle.MEDIUM, mergeRegion, sheet)
-    RegionUtil.setTopBorderColor(IndexedColors.BLACK.index, mergeRegion, sheet)
-
-    cell.setCellValue(signature.text)
+  private def sign(sheet: HSSFSheet, rowIndex: Int, signature: String): Unit = {
+    val region = new CellRangeAddress(rowIndex, rowIndex, columns.size - 3, columns.size - 1)
+    sheet.createRow(rowIndex).createCell(columns.size - 3).setCellValue(signature)
+    sheet.addMergedRegion(region)
+    RegionUtil.setBorderTop(BorderStyle.MEDIUM, region, sheet)
+    RegionUtil.setTopBorderColor(IndexedColors.BLACK.index, region, sheet)
   }
-
-  private def rowHeader(): RowHeader = {
-    import Fraction._
-
-    RowHeader(
-      List(
-        Row("#")        -> Low,
-        Row("Nachname") -> AutoFit,
-        Row("Vorname")  -> AutoFit,
-        Row("MatNr.")   -> Medium,
-        Row("Datum")    -> Medium
-      ),
-      IndexedColors.GREY_25_PERCENT,
-      repeating = true
-    )
-  }
-
-  private def content(graduates: Seq[Graduate]): List[List[Row]] =
-    graduates.iterator.zipWithIndex.map {
-      case (graduate, index) =>
-        List(
-          Row((index + 1).toString),
-          Row(graduate.lastname),
-          Row(graduate.firstname),
-          Row(graduate.registrationId),
-          Row(graduate.lastModified.format(DateTimeFormatter.ofPattern("dd.MM.yy"))),
-        )
-    }.toList
-
-  private def signature(firstName: String, lastName: String): Signature =
-    Signature(s"Für die Richtigkeit der Angaben: ${firstName.charAt(0)}. ${lastName}")
 }

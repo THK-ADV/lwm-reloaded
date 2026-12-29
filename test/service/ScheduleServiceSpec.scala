@@ -102,8 +102,8 @@ final class ScheduleServiceSpec extends AnyWordSpec with TestBaseDefinition {
 
     "keep every group together across rounds when no conflict can be resolved" in {
       val rivals  = Vector(rival(9, 10, student))
-      val preview = service.generate(lab, plan(slot(1, 9)), Vector(group), Vector(1), rivals, generations = Some(3))
-      preview.fitness shouldBe 3
+      val preview = service.generate(lab, plan(slot(1, 9)), Vector(group), Vector(1), rivals)
+      preview.fitness shouldBe 5
       preview.conflicts shouldBe Vector(Conflict(monday, hour(9), hour(10), "A", Vector(student)))
       preview.plan.groups shouldBe Vector(group)
     }

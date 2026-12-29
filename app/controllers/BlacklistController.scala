@@ -31,7 +31,6 @@ import utils.date.DateTimeJsonFormatter.readLocalDate
 import utils.date.DateTimeOps.LocalDateConverter
 import utils.date.DateTimeOps.LocalTimeConverter
 import utils.date.DateTimeOps.StringConverter
-import utils.Ops.unwrapTrys
 
 object BlacklistController {
   case class BlacklistRangeCreationRequest(label: String, start: LocalDate, end: LocalDate)
@@ -84,7 +83,7 @@ final class BlacklistController @Inject() (
       (for {
         blacklists     <- blacklistService.fetchLegalHolidays(year)
         partialCreated <- blacklistDao.createManyPartial(blacklists)
-        (succeeded, failed) = unwrapTrys(partialCreated)
+        (failed, succeeded) = partialCreated.partitionMap(_.toEither)
       } yield (blacklists.map(_.toUniqueEntity), succeeded.map(_.toUniqueEntity), failed)).jsonResult
     }
 

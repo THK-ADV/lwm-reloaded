@@ -7,15 +7,15 @@ import java.time.Clock
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.Base64
 
-import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 import base.AsyncSpec
 import database.helper.UserStatus._
 import keycloakapi.KeycloakUser
 import base.TestBaseDefinition
-import di.KeycloakRealmProvider
+import org.mockito.Mockito.when
 import org.scalatest.wordspec.AnyWordSpec
+import org.scalatestplus.mockito.MockitoSugar.mock
 import play.api.Configuration
 import play.api.Environment
 import play.api.Mode
@@ -23,11 +23,12 @@ import pdi.jwt.JwtAlgorithm
 import pdi.jwt.JwtClaim
 import pdi.jwt.JwtHeader
 import pdi.jwt.JwtJson
-import play.api.inject.DefaultApplicationLifecycle
 import play.api.libs.json.JsValue
 import play.api.libs.json.Json
+import play.api.libs.ws.WSClient
+import play.api.libs.ws.WSRequest
+import play.api.libs.ws.WSResponse
 import play.api.test.FakeRequest
-import service.Webservice
 
 final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinition with AsyncSpec {
 
@@ -49,12 +50,15 @@ final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinitio
 
   private val requests = new AtomicInteger
 
-  private val ws = new Webservice(null, new DefaultApplicationLifecycle) {
-    override def get[A](url: String)(parse: JsValue => A)(implicit executor: ExecutionContext): Future[A] =
-      if (url == "https://auth.example.org/auth/realms/LWM/protocol/openid-connect/certs") {
-        requests.incrementAndGet()
-        Future(parse(jwks))
-      } else Future.failed(new Throwable(s"unexpected url $url"))
+  private val ws = {
+    val (client, request, response) = (mock[WSClient], mock[WSRequest], mock[WSResponse])
+    when(client.url("https://auth.example.org/auth/realms/LWM/protocol/openid-connect/certs")).thenReturn(request)
+    when(response.json).thenReturn(jwks)
+    when(request.get()).thenAnswer { _ =>
+      requests.incrementAndGet()
+      Future.successful(response)
+    }
+    client
   }
 
   private val auth = new KeycloakAuthorization(realm, ws)
@@ -93,8 +97,8 @@ final class KeycloakAuthorizationSpec extends AnyWordSpec with TestBaseDefinitio
 
     "select only the deployed frontend client in production" in {
       val config = Configuration("keycloak.authUrl" -> realm.authServerUrl, "keycloak.realm" -> realm.realm)
-      val prod   = new KeycloakRealmProvider(Environment.simple(mode = Mode.Prod), config).get
-      val dev    = new KeycloakRealmProvider(Environment.simple(mode = Mode.Dev), config).get
+      val prod   = KeycloakRealm.from(Environment.simple(mode = Mode.Prod), config)
+      val dev    = KeycloakRealm.from(Environment.simple(mode = Mode.Dev), config)
       dev shouldBe realm
       val deployed                = new KeycloakAuthorization(prod, ws)
       def request(client: String) = {

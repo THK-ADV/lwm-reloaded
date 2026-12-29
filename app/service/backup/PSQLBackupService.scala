@@ -5,7 +5,6 @@ import java.nio.file.Files
 import java.sql.Connection
 import java.time.format.DateTimeFormatter
 import java.time.LocalDateTime
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,18 +25,16 @@ final class PSQLBackupService @Inject() (private val db: Database) extends Backu
 
   import PSQLBackupService._
 
-  override def backup(rootFolder: File, shouldOverride: Boolean): Future[Vector[File]] = {
+  override def backup(rootFolder: File): Future[Vector[File]] = {
     val timestamp = LocalDateTime.now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HH:mm:ss"))
     val folder    = new File(rootFolder, s"Backup_$timestamp")
 
-    def file(name: String) =
-      new File(folder, if (shouldOverride) s"$name.json" else s"${UUID.randomUUID.hashCode}_$name.json")
-
     val writeAll = SimpleDBIO { context =>
-      try {
-        Files.createDirectories(folder.toPath)
-        entities.flatMap { case (name, query) => write(context.connection, query, file(name)) }
-      } catch {
+      Files.createDirectories(rootFolder.toPath)
+      Files.createDirectory(folder.toPath) // fails if another backup is writing there
+      try
+        entities.flatMap { case (name, query) => write(context.connection, query, new File(folder, s"$name.json")) }
+      catch {
         case NonFatal(e) =>
           FileUtils.deleteQuietly(folder) // an incomplete backup must not look like a complete one
           throw e

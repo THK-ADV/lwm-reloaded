@@ -74,7 +74,7 @@ final class ReportCardEntryController @Inject() (
 
   def renderStatSheet(course: UUID, labwork: UUID) =
     restrictedContext(course)(Create).asyncAction { _ =>
-      whenNonEmpty(reportCardEntryDao.summaries(course, labwork))(() => "no report cards found")
+      whenNonEmpty(reportCardEntryDao.summaries(course, labwork))("no report cards found")
         .map(rows => toResult(ReportCardEntryExport.createSheet(rows.map(_._2), rows.head._1)))
     }
 

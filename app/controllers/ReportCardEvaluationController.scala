@@ -81,7 +81,7 @@ final class ReportCardEvaluationController @Inject() (
   def renderEvaluationSheet(course: UUID, labwork: UUID) =
     restrictedContext(course)(Create).asyncAction { request =>
       for {
-        rows <- whenNonEmpty(evaluationDao.graduates(course, labwork))(() => "no graduates found")
+        rows <- whenNonEmpty(evaluationDao.graduates(course, labwork))("no graduates found")
         token = request.userToken if token.isDefined
       } yield toResult(
         ExaminationOfficeExport.createSheet(

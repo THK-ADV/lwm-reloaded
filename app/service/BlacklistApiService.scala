@@ -8,34 +8,17 @@ import scala.concurrent.Future
 
 import database.BlacklistDb
 import play.api.libs.json.JsObject
-import play.api.libs.json.JsValue
-import utils.date.DateTimeFormatterPattern
+import play.api.libs.ws.WSClient
 
-trait BlacklistApiService {
-  def fetchLegalHolidays(year: Int)(implicit executor: ExecutionContext): Future[List[BlacklistDb]]
+class BlacklistApiService @Inject() (ws: WSClient) {
 
-  protected def shortLegalHolidayLabel(year: Int) = s"NRW $year"
-
-  protected def legalHolidayLabel(year: Int, holiday: String) = s"${shortLegalHolidayLabel(year)} - $holiday"
-
-  protected def uri(year: Int) = s"http://feiertage.jarmedia.de/api/?jahr=$year&nur_land=NW"
-}
-
-final class BlacklistApiServiceImpl @Inject() (ws: Webservice)
-    extends BlacklistApiService
-    with DateTimeFormatterPattern {
-
-  def fetchLegalHolidays(year: Int)(implicit executor: ExecutionContext): Future[List[BlacklistDb]] = {
-    ws.get(uri(year))(j => parse(j, year))
-  }
-
-  def parse(json: JsValue, year: Int): List[BlacklistDb] = {
-    val blacklists = for {
-      (key, value) <- json.asOpt[JsObject].toList.flatMap(_.fields) if (value \ "datum").isDefined
-      dateString = (value \ "datum").as[String]
-      date       = LocalDate.parse(dateString, dateFormatter)
-    } yield BlacklistDb.entireDay(legalHolidayLabel(year, key), date, global = true)
-
-    blacklists.toList
-  }
+  def fetchLegalHolidays(year: Int)(implicit executor: ExecutionContext): Future[List[BlacklistDb]] =
+    ws.url(s"https://feiertage-api.de/api/?jahr=$year&nur_land=NW").get().map { response =>
+      if (response.status != 200) throw new IllegalStateException(s"holiday download failed (${response.status})")
+      // Entries without a date are remarks. A malformed date fails, otherwise a holiday would be missing unnoticed.
+      for {
+        (name, holiday) <- response.json.as[JsObject].fields.toList
+        date            <- (holiday \ "datum").validateOpt[LocalDate].get
+      } yield BlacklistDb.entireDay(s"NRW $year - $name", date, global = true)
+    }
 }

@@ -111,7 +111,7 @@ final class BackupServiceSpec extends PostgresDbSpec {
       val fallbackId = db.run(TableQuery[DegreeTable].filter(_.label === "Sonstiges").map(_.id).result.head).futureValue
       val fallback   = Degree("Sonstiges", "Sonstiges", fallbackId)
 
-      async(service.backup(destFolder, shouldOverride = true)) { files =>
+      async(service.backup(destFolder)) { files =>
         val actual   = files.map(f => f.getName -> read(f)).toMap
         val expected = Map(
           "User.json"               -> json((lecturer :: employees ++ students).map(_.toUniqueEntity)),
@@ -147,17 +147,11 @@ final class BackupServiceSpec extends PostgresDbSpec {
       }
     }
 
-    "use distinct file names unless files should be overridden" in {
-      async(service.backup(new File(destFolder, "distinct"), shouldOverride = false)) {
-        _.map(_.getName).filter(_.endsWith("Degree.json")).head should fullyMatch regex "-?\\d+_Degree\\.json"
-      }
-    }
-
     "leave no incomplete backup behind" in {
       val folder = new File(destFolder, "failing")
 
       runAsyncSequence(sqlu"""alter table "GROUP" rename to "GROUP_"""")
-      try async(service.backup(folder, shouldOverride = false).failed)(_.getMessage should include("GROUP"))
+      try async(service.backup(folder).failed)(_.getMessage should include("GROUP"))
       finally runAsyncSequence(sqlu"""alter table "GROUP_" rename to "GROUP"""")
 
       folder.list() shouldBe empty
